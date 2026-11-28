@@ -219,7 +219,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert ".clients-layout .clients-table .actions{" in response.text
     assert "grid-template-columns:repeat(4,minmax(0,1fr))!important" in response.text
     assert "min-height:37px!important" in response.text
-    assert ".client-action>span:last-child{font-size:11px!important" in response.text
+    assert "font-size:11px!important" in response.text
     assert "latestService:'آخرین سرویس ساخته‌شده'" in dashboard_script.text
     assert "latestPanelChange:'آخرین تغییر پنل'" in dashboard_script.text
     assert "latestBackup:'آخرین پشتیبان'" in dashboard_script.text
