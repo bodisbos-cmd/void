@@ -1493,3 +1493,70 @@ def test_global_search_targets_panel_actions_and_keeps_client_filter_separate(cl
     assert "Small eclipse insignia" not in page
     assert "background:transparent!important;border:0!important;border-radius:0!important;" in page
     assert "aside.sidebar>.abyss-utility-links" in page
+
+
+def test_telegram_support_prompt_is_shown_once_and_persists_after_relogin(client):
+    csrf = admin_client(client)
+    first = client.get("/api/telegram-support-prompt")
+    assert first.status_code == 200
+    assert first.json() == {"show": True}
+
+    invalid = client.post(
+        "/api/telegram-support-prompt",
+        json={"decision": "maybe"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert invalid.status_code == 422
+    assert client.get("/api/telegram-support-prompt").json() == {"show": True}
+
+    no_csrf = client.post(
+        "/api/telegram-support-prompt",
+        json={"decision": "skipped"},
+    )
+    assert no_csrf.status_code == 403
+
+    dismissed = client.post(
+        "/api/telegram-support-prompt",
+        json={"decision": "skipped"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert dismissed.status_code == 200
+    assert dismissed.json() == {"dismissed": True}
+    assert client.get("/api/telegram-support-prompt").json() == {"show": False}
+
+    client.get("/logout")
+    admin_client(client)
+    assert client.get("/api/telegram-support-prompt").json() == {"show": False}
+
+
+def test_telegram_support_prompt_is_owner_only_and_dashboard_wires_both_actions(client):
+    admin_client(client)
+    page = client.get("/")
+    assert page.status_code == 200
+    assert 'id="telegramSupportDialog"' in page.text
+    assert "همراه ما باش" in page.text
+    assert "برای حمایت از ادامه‌ی توسعه و همراهی با ما" in page.text
+    assert 'href="https://t.me/AbyssTunnel"' in page.text
+    assert "عضویت در کانال تلگرام" in page.text
+    assert "رد کردن" in page.text
+
+    dashboard_js = client.get("/dashboard.js").text
+    assert "async function checkTelegramSupportPrompt()" in dashboard_js
+    assert "async function dismissTelegramSupport(decision)" in dashboard_js
+    assert "await checkTelegramSupportPrompt()" in dashboard_js
+    assert "decision})" in dashboard_js
+
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE panel_admins SET role='admin' WHERE username='admin'"
+        )
+    client.get("/logout")
+    login_page = client.get("/login")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', login_page.text).group(1)
+    response = client.post(
+        "/login",
+        data={"username": "admin", "password": "admin", "csrf_token": html.unescape(token)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    assert client.get("/api/telegram-support-prompt").status_code == 403

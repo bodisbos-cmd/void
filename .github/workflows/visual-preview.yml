@@ -177,6 +177,18 @@ jobs:
                 const e=document.getElementById('dashboardComponentStatus');
                 return e && e.querySelectorAll('.dashboard-component').length === 4;
               }""", timeout=10000)
+              # Verify the first-login Telegram prompt in the real browser, then dismiss it
+              # so the remaining dashboard regression checks can interact with the page.
+              prompt_dialog = page.locator("#telegramSupportDialog")
+              page.wait_for_function("document.getElementById('telegramSupportDialog')?.open === true", timeout=10000)
+              if not prompt_dialog.is_visible():
+                  raise SystemExit("The first-login Telegram support prompt did not become visible.")
+              capture_screenshot(page, out / "20-telegram-support-prompt.png", full_page=False)
+              prompt_dialog.locator(".telegram-support-dismiss").click()
+              page.wait_for_function("document.getElementById('telegramSupportDialog')?.open === false", timeout=10000)
+              prompt_state = page.evaluate("async () => await (await fetch('/api/telegram-support-prompt')).json()")
+              if prompt_state.get("show") is not False:
+                  raise SystemExit("Dismissing the Telegram support prompt was not persisted.")
               # Wait for the chart API to return history; the isolated preview seeds deterministic
               # synthetic samples, so the check must not depend on live minute-based telemetry.
               page.wait_for_function("""async () => {
