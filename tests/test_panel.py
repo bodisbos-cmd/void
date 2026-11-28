@@ -714,7 +714,7 @@ def test_subscription_diagnostics_only_probe_profiles_in_that_subscription(clien
     assert response.json()["measurement_type"] == "server_route_response"
     assert response.json()["is_device_ping"] is False
     assert response.json()["is_speed_test"] is False
-    assert "not device-side tunnel ping" in response.json()["note"]
+    assert "not device-side ping" in response.json()["note"]
 
 
 def _stub_profile_probe(monkeypatch, http_status):
