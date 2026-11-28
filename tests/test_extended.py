@@ -184,7 +184,7 @@ def test_subscription_diagnostics_help_and_official_downloads(client):
     assert 'id="measureProfileLatency"' in page.text
     assert 'data-profile-choice="ws"' in page.text
     assert "تست پینگ کانفیگ‌ها" in page.text
-    assert "زمان پاسخ مسیرها از سمت سرور" in page.text
+    assert "زمان تقریبی پاسخ مسیر هر کانفیگ از سمت سرور" in page.text
     assert "data-latency-save" not in page.text
     assert "data-latency-input" not in page.text
     assert 'data-mark="ok"' not in page.text and 'data-mark="fail"' not in page.text
