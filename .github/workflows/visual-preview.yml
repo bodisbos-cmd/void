@@ -521,11 +521,30 @@ jobs:
               subscription.wait_for_selector(".profile-choice", timeout=5000)
               if subscription.locator(".profile-choice").count() < 3 or not subscription.locator(".hero h1").count():
                   raise SystemExit("Subscription page is missing its service overview or connection profiles")
-              profile_meta_count=subscription.locator(".profile-choice .profile-service-meta").count()
-              profile_card_count=subscription.locator(".profile-choice").count()
-              profile_meta_text=" ".join(subscription.locator(".profile-choice .profile-service-meta").all_text_contents())
-              if profile_meta_count!=profile_card_count or "GB" not in profile_meta_text or "روز باقی‌مانده" not in profile_meta_text:
-                  raise SystemExit("Each subscription profile must show used/total volume and remaining days: " + profile_meta_text)
+              if subscription.locator(".profile-choice .profile-service-meta").count()!=0:
+                  raise SystemExit("Usage and expiry must not be rendered as extra rows under every profile on the subscription page")
+              imported_name_state=subscription.evaluate("""async () => {
+                const rawUrl=document.body.dataset.subUrl;
+                const response=await fetch(rawUrl,{cache:'no-store'});
+                const encoded=(await response.text()).trim();
+                const decode64=value=>new TextDecoder().decode(Uint8Array.from(atob(value),ch=>ch.charCodeAt(0)));
+                const configs=decode64(encoded).split(/\\r?\\n/).filter(Boolean);
+                const names=configs.map(line=>{
+                  if(line.startsWith('vmess://')) return JSON.parse(decode64(line.slice(8))).ps;
+                  return decodeURIComponent(line.slice(line.lastIndexOf('#')+1));
+                });
+                const base='AbyssTunnel 🇳🇱';
+                const decorated=names.filter(name=>name!==base);
+                return {http:response.status,count:configs.length,names,decorated,otherNamesClean:names.filter(name=>name===base).length===names.length-1};
+              }""")
+              print("SUBSCRIPTION_IMPORTED_CONFIG_NAMES=" + repr(imported_name_state))
+              if imported_name_state["http"]!=200 or imported_name_state["count"]<2 or len(imported_name_state["decorated"])!=1 or not imported_name_state["otherNamesClean"]:
+                  raise SystemExit("Exactly one imported config must carry usage and validity in its name: " + repr(imported_name_state))
+              detail_name=imported_name_state["decorated"][0]
+              if not detail_name.startswith("AbyssTunnel 🇳🇱 | 45.20 GB / 100.0 GB ✅ | ") or "روز باقی‌مانده" not in detail_name:
+                  raise SystemExit("The single detailed config name is missing expected volume or remaining days: " + detail_name)
+              if subscription.locator(".profile-choice .profile-service-meta").count()!=0:
+                  raise SystemExit("Subscription profile cards unexpectedly show separate quota/expiry rows")
               ping_button=subscription.locator("#measureProfileLatency")
               if not ping_button.is_visible() or "تست پینگ" not in ping_button.inner_text():
                   raise SystemExit("Subscription page is missing its clear ping-test button")
@@ -607,10 +626,8 @@ jobs:
               print("SUBSCRIPTION_MOBILE_OVERFLOW=" + repr(sub_overflow))
               if max(sub_overflow["documentWidth"],sub_overflow["bodyWidth"]) > sub_overflow["viewport"] + 1:
                   raise SystemExit("Subscription page has horizontal overflow: " + repr(sub_overflow))
-              mobile_profile_meta=subscription_mobile.locator(".profile-choice .profile-service-meta").count()
-              mobile_profile_count=subscription_mobile.locator(".profile-choice").count()
-              if mobile_profile_meta!=mobile_profile_count:
-                  raise SystemExit("Mobile subscription cards are missing volume/expiry metadata")
+              if subscription_mobile.locator(".profile-choice .profile-service-meta").count()!=0:
+                  raise SystemExit("Mobile subscription page must not duplicate quota/expiry under every config card")
               sub_mobile_layout = subscription_mobile.evaluate("""() => {
                 const box = selector => {
                   const e = document.querySelector(selector);

@@ -831,10 +831,10 @@ def test_subscription_landing_page_and_qr_are_responsive_and_private(client):
     assert "تست پینگ کانفیگ‌ها" in page.text
     assert "زمان تقریبی پاسخ مسیر هر کانفیگ از سمت سرور" in page.text
     assert "پینگ گوشی یا سرعت دانلود و آپلود نیست" in page.text
-    assert "profile-service-meta" in page.text
-    assert "9.15 GB / 20.0 GB" in page.text
-    assert "روز باقی‌مانده" in page.text
-    assert page.text.count('class="profile-service-meta"') == page.text.count('class="profile-choice"')
+    # Usage/validity must be shown in one imported config name, not as extra rows on this page.
+    assert "profile-service-meta" not in page.text
+    assert "9.15 GB / 20.0 GB" not in page.text
+    assert "روز باقی‌مانده" not in page.text
     assert page.headers["cache-control"] == "no-store"
     assert "noindex, nofollow" in page.headers["x-robots-tag"]
 
@@ -948,6 +948,47 @@ def test_expiry_monitor_disables_expired_client(client, monkeypatch, tmp_path):
     assert not row["enabled"]
 
 
+def test_usage_and_remaining_days_are_in_only_one_imported_config_name(client):
+    csrf = admin_client(client)
+    created = client.post(
+        "/api/clients",
+        json={"name": "Single decorated config", "duration_days": 10, "quota_gb": 20},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 200, created.text
+    client_id = created.json()["id"]
+    expires_at = (
+        panel.datetime.now(panel.timezone.utc) + panel.timedelta(days=10)
+    ).isoformat(timespec="seconds")
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE clients SET used_bytes=?,expires_at=? WHERE id=?",
+            (int(9.15 * 1024**3), expires_at, client_id),
+        )
+
+    subscription = client.get(f"/api/clients/{client_id}/subscription")
+    assert subscription.status_code == 200, subscription.text
+    raw = client.get(subscription.json()["url"].replace("https://testserver", "http://testserver"))
+    assert raw.status_code == 200, raw.text
+    links = base64.b64decode(raw.text).decode().splitlines()
+    assert links
+
+    names = []
+    for line in links:
+        if line.startswith("vmess://"):
+            names.append(json.loads(base64.b64decode(line[len("vmess://"):]))["ps"])
+        else:
+            names.append(unquote(urlsplit(line).fragment))
+
+    decorated = [name for name in names if name != "AbyssTunnel 🇳🇱"]
+    assert len(decorated) == 1
+    assert decorated[0] == "AbyssTunnel 🇳🇱 | 9.15 GB / 20.0 GB ✅ | 10 روز باقی‌مانده"
+    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(names) - 1)
+    assert "AbyssTunnel 🇳🇱" in names
+    # The preferred config is VLESS WebSocket; all other imported config names stay clean.
+    assert urlsplit(links[0]).query.startswith("type=ws&")
+
+
 def test_profile_settings_update_xray_and_subscription(client):
     csrf = admin_client(client)
     headers = {"X-CSRF-Token": csrf}
@@ -983,7 +1024,9 @@ def test_profile_settings_update_xray_and_subscription(client):
             names.append(json.loads(base64.b64decode(line[len("vmess://"):]))["ps"])
         else:
             names.append(unquote(urlsplit(line).fragment))
-    assert names == ["abysstunnel 🇳🇱"] * len(links)
+    assert len(names) == len(links) == 7
+    assert names[0] == "AbyssTunnel 🇳🇱 | 0.00 GB / نامحدود ✅ | بدون انقضا"
+    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(links) - 1)
     assert not any("Profile%20test" in line or "Profile test" in line for line in links)
     assert any("mode=auto" in line for line in links)
     query_by_scheme = [urlsplit(line) for line in links if not line.startswith("vmess://")]
