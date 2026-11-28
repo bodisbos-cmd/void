@@ -787,7 +787,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <section class="card" id="adminUsersCard" data-section-page="admins" data-owner-only><div class="section-title">مدیریت حساب‌های مدیر</div><div class="small">برای همکاران حساب جدا بساز. مشاهده‌گر فقط می‌تواند اطلاعات را ببیند.</div><div class="fields"><input id="adminUsername" maxlength="32" placeholder="نام کاربری"><input id="adminPassword" type="password" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRole"><option value="admin">مدیر</option><option value="viewer">مشاهده‌گر</option></select><button class="primary" onclick="createPanelAdmin()">ساخت حساب</button></div><div id="adminUsersList" style="margin-top:12px"></div></section>
 <section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">API و اتصال ربات</div><div class="small">کلید کامل فقط یک بار نمایش داده می‌شود؛ آن را در متغیر امن ربات نگه دار و داخل GitHub نگذار.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
 <section id="panelHealthCard" class="card" data-section-page="dashboard"><div class="section-title">وضعیت سرویس‌ها</div><div id="status" class="small">در حال بررسی اتصال داشبورد…</div><div class="dashboard-component-list" id="dashboardComponentStatus"><div class="small">در حال دریافت وضعیت Nginx، Xray، Database و Panel…</div></div></section><section id="dashboardQuickCard" class="card" data-section-page="dashboard"><div class="section-title" data-i18n="quickDetails">جزئیات سریع</div><div id="dashboardQuickDetails" class="quick-detail-list" role="list" aria-label="جزئیات سریع"><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestService">آخرین سرویس ساخته‌شده</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestPanelChange">آخرین تغییر پنل</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestBackup">آخرین پشتیبان</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div></div><div class="dashboard-quick-actions" aria-label="اقدامات سریع"><button type="button" onclick="showSection('create')"><span aria-hidden="true">＋</span><span><b>ساخت سرویس</b><small>افزودن کانفیگ جدید</small></span></button><button type="button" onclick="showSection('clients')"><span aria-hidden="true">▤</span><span><b>مدیریت کاربران</b><small>مشاهده و کپی اشتراک</small></span></button><button type="button" onclick="showSection('diagnostics')"><span aria-hidden="true">⌁</span><span><b>عیب‌یابی</b><small>بررسی وضعیت اتصال</small></span></button><button type="button" onclick="showSection('metrics')"><span aria-hidden="true">↗</span><span><b>پایش زنده</b><small>مصرف و منابع سرور</small></span></button></div><div id="dashboardActionStatus" class="dashboard-action-status" role="status" aria-live="polite"></div><div id="dashboardStatusAccessible" class="quick-detail-list dashboard-status-sr-only" role="status" aria-live="polite"><div class="quick-detail-row"><span class="small">وضعیت Xray</span><strong>در حال بررسی</strong></div><div class="quick-detail-row"><span class="small">کاربران فعال</span><strong>در انتظار اطلاعات</strong></div></div><div id="recentActivityList" class="report-events" hidden aria-hidden="true"><div class="small">در انتظار دریافت اطلاعات…</div></div></section>
-<section class="card" data-section-page="events"><div class="section-title" data-i18n="events">رویدادهای اخیر</div><div id="events"></div></section></div></main><dialog id="subDialog"><div class="modal-top"><div><h2 data-i18n="subTitle">مدیریت لینک اشتراک</h2><div id="subClientName" class="small"></div></div><button onclick="closeSub()" aria-label="بستن">✕</button></div><div class="sub-layout"><div><div class="sub-field"><label for="pageUrl">لینک واحد اشتراک (مرورگر + برنامهٔ سازگار)</label><input id="pageUrl" readonly></div><div class="sub-buttons"><button class="primary" onclick="copyField('pageUrl',this)" aria-label="کپی لینک واحد اشتراک">کپی لینک</button><span id="copyStatus" class="small" aria-live="polite"></span><a class="button-link" id="openPage" target="_blank" rel="noopener">باز کردن صفحه اشتراک</a></div><p class="small">برای برنامهٔ سازگار هم همین لینک را وارد کن؛ حجم و زمان از هدر استاندارد اشتراک به برنامه‌های سازگار ارسال می‌شود.</p></div><div><img id="subQr" class="qr-preview" alt="QR code" width="170" height="170"><div class="small" style="text-align:center" data-i18n="qrHint">برای واردکردن سریع، QR را اسکن کن.</div></div></div></dialog><dialog id="profilesDialog"><div class="modal-top"><div><h2>پروفایل‌های این سرویس</h2><div id="profilesClientName" class="small"></div></div><button onclick="document.getElementById('profilesDialog').close()" aria-label="بستن">✕</button></div><div class="small">چند پروفایل را هم‌زمان فعال کن. پروفایل خاموش در تنظیمات اصلی قابل انتخاب نیست.</div><div id="editClientProfileChoices" class="profile-grid"></div><div class="tools" style="margin-top:16px"><button class="primary" onclick="saveClientProfiles()">ذخیرهٔ پروفایل‌ها</button><button onclick="document.getElementById('profilesDialog').close()">انصراف</button></div></dialog><dialog id="panelHelpDialog"><div class="modal-top"><div><h2>راهنمای پنل</h2><div class="small">راهنمای سریع بخش‌های اصلی</div></div><button type="button" onclick="document.getElementById('panelHelpDialog').close()" aria-label="بستن">✕</button></div><div class="help-dialog-grid"><article><b>کاربران</b><p class="small">مشاهده و جست‌وجوی سرویس‌ها، وضعیت مصرف و لینک اشتراک.</p></article><article><b>ساخت سرویس</b><p class="small">نام، مدت، حجم و پروفایل‌های فعال را انتخاب کن.</p></article><article><b>سرورها و پروتکل‌ها</b><p class="small">وضعیت واقعی همین استقرار و پروفایل‌های موجود را ببین.</p></article><article><b>گزارش‌ها</b><p class="small">خطاهای پیکربندی و مسیرهای داخلی را بررسی کن. پاسخ مسیر وب به‌تنهایی اتصال واقعی کاربر را ثابت نمی‌کند.</p></article><article><b>اشتراک</b><p class="small">از جزئیات هر سرویس، لینک اشتراک و QR Code را باز یا کپی کن.</p></article></div></dialog><script src="/dashboard.js?v=20261018-chart-stallfix1" defer></script></body></html>'''
+<section id="dashboardActivityCard" class="card" data-section-page="dashboard" aria-labelledby="dashboardActivityTitle"><div class="dashboard-activity-head"><div><div class="section-title" id="dashboardActivityTitle">فعالیت‌های اخیر</div><div class="small">آخرین تغییرات ثبت‌شده در پنل</div></div><button type="button" class="dashboard-activity-more" onclick="showSection('events')">مشاهده همه رویدادها ↗</button></div><div id="dashboardActivityList" class="dashboard-activity-grid" role="list" aria-live="polite"><div class="dashboard-activity-empty">در انتظار دریافت رویدادها…</div></div></section><section class="card" data-section-page="events"><div class="section-title" data-i18n="events">رویدادهای اخیر</div><div id="events"></div></section></div></main><dialog id="subDialog"><div class="modal-top"><div><h2 data-i18n="subTitle">مدیریت لینک اشتراک</h2><div id="subClientName" class="small"></div></div><button onclick="closeSub()" aria-label="بستن">✕</button></div><div class="sub-layout"><div><div class="sub-field"><label for="pageUrl">لینک واحد اشتراک (مرورگر + برنامهٔ سازگار)</label><input id="pageUrl" readonly></div><div class="sub-buttons"><button class="primary" onclick="copyField('pageUrl',this)" aria-label="کپی لینک واحد اشتراک">کپی لینک</button><span id="copyStatus" class="small" aria-live="polite"></span><a class="button-link" id="openPage" target="_blank" rel="noopener">باز کردن صفحه اشتراک</a></div><p class="small">برای برنامهٔ سازگار هم همین لینک را وارد کن؛ حجم و زمان از هدر استاندارد اشتراک به برنامه‌های سازگار ارسال می‌شود.</p></div><div><img id="subQr" class="qr-preview" alt="QR code" width="170" height="170"><div class="small" style="text-align:center" data-i18n="qrHint">برای واردکردن سریع، QR را اسکن کن.</div></div></div></dialog><dialog id="profilesDialog"><div class="modal-top"><div><h2>پروفایل‌های این سرویس</h2><div id="profilesClientName" class="small"></div></div><button onclick="document.getElementById('profilesDialog').close()" aria-label="بستن">✕</button></div><div class="small">چند پروفایل را هم‌زمان فعال کن. پروفایل خاموش در تنظیمات اصلی قابل انتخاب نیست.</div><div id="editClientProfileChoices" class="profile-grid"></div><div class="tools" style="margin-top:16px"><button class="primary" onclick="saveClientProfiles()">ذخیرهٔ پروفایل‌ها</button><button onclick="document.getElementById('profilesDialog').close()">انصراف</button></div></dialog><dialog id="panelHelpDialog"><div class="modal-top"><div><h2>راهنمای پنل</h2><div class="small">راهنمای سریع بخش‌های اصلی</div></div><button type="button" onclick="document.getElementById('panelHelpDialog').close()" aria-label="بستن">✕</button></div><div class="help-dialog-grid"><article><b>کاربران</b><p class="small">مشاهده و جست‌وجوی سرویس‌ها، وضعیت مصرف و لینک اشتراک.</p></article><article><b>ساخت سرویس</b><p class="small">نام، مدت، حجم و پروفایل‌های فعال را انتخاب کن.</p></article><article><b>سرورها و پروتکل‌ها</b><p class="small">وضعیت واقعی همین استقرار و پروفایل‌های موجود را ببین.</p></article><article><b>گزارش‌ها</b><p class="small">خطاهای پیکربندی و مسیرهای داخلی را بررسی کن. پاسخ مسیر وب به‌تنهایی اتصال واقعی کاربر را ثابت نمی‌کند.</p></article><article><b>اشتراک</b><p class="small">از جزئیات هر سرویس، لینک اشتراک و QR Code را باز یا کپی کن.</p></article></div></dialog><script src="/dashboard.js?v=20261018-chart-stallfix1" defer></script></body></html>'''
 
 DASH_JS=r'''let csrf='',allClients=[],latestOverview=null,lang=localStorage.getItem('abyss-lang')||'fa';
 const words={
@@ -883,7 +883,7 @@ let editingProfileClientId='';
 async function editClientProfiles(id){const c=allClients.find(x=>x.id===id);if(!c)return;editingProfileClientId=id;document.getElementById('profilesClientName').textContent=c.name;try{const d=await api('/api/settings');let selected=null;try{selected=c.profile_keys?JSON.parse(c.profile_keys):null}catch(e){}document.getElementById('editClientProfileChoices').innerHTML=(d.profiles||[]).map(p=>'<label class="profile-setting"><input type="checkbox" name="editClientProfile" value="'+esc(p.key)+'" '+((selected===null?p.enabled:selected.includes(p.key))&&p.enabled?'checked':'')+(p.enabled?'':' disabled')+'><span>'+esc(p.label)+(p.enabled?'':' · غیرفعال')+'</span><span class="help-dot" title="این پروفایل برای همین سرویس فعال یا غیرفعال می‌شود.">؟</span></label>').join('');document.getElementById('profilesDialog').showModal()}catch(e){alert('دریافت پروفایل‌ها ناموفق بود: '+e.message)}}
 async function saveClientProfiles(){const profiles=[...document.querySelectorAll('input[name="editClientProfile"]:checked')].map(x=>x.value);if(!profiles.length){alert('حداقل یک پروفایل فعال را انتخاب کن.');return}try{await api('/api/clients/'+editingProfileClientId,{method:'PATCH',body:JSON.stringify({profiles})});document.getElementById('profilesDialog').close();await load()}catch(e){alert('ذخیرهٔ پروفایل‌ها ناموفق بود: '+e.message)}}
 function improveFieldLabels(){document.querySelectorAll('.workspace .fields > input[placeholder],.workspace .fields > select').forEach(el=>{if(el.closest('.field'))return;const title=el.getAttribute('placeholder')||el.getAttribute('aria-label')||el.options?.[el.selectedIndex]?.text||'تنظیم';const wrap=document.createElement('label');wrap.className='field';const caption=document.createElement('span');caption.textContent=title;if(el.dataset.i18nPlaceholder)caption.dataset.i18n=el.dataset.i18nPlaceholder;el.parentNode.insertBefore(wrap,el);wrap.append(caption,el);el.removeAttribute('placeholder')})}
-async function load(){try{improveFieldLabels();applyLanguage();let d=await api('/api/overview');latestOverview=d;csrf=d.csrf;window.abyssRole=d.role;allClients=d.clients||[];const accountName=document.getElementById('accountUsername');if(accountName)accountName.textContent=d.user?.username||'مدیر پنل';const accountRole=document.getElementById('accountRole');if(accountRole)accountRole.textContent=d.user?.role==='owner'?'مدیر کل':d.user?.role==='reseller'?'نماینده':'مدیر';const backupCard=document.getElementById('backupCard'),settingsCard=document.getElementById('settingsCard');if(backupCard)backupCard.classList.toggle('hidden',d.role!=='root');if(settingsCard)settingsCard.classList.toggle('hidden',d.role!=='root');rootOnly(d.role==='root');const allocation=document.getElementById('allocationStatus');if(allocation)allocation.textContent=d.role==='root'?'مدیریت سهمیه و حساب‌های نمایندگی':('حجم باقی‌مانده برای تخصیص: '+(Number(d.remaining_bytes||0)/1073741824).toFixed(2)+' GB');renderResellers(d.resellers||[]);const total=document.getElementById('total'),active=document.getElementById('active'),xray=document.getElementById('xray'),events=document.getElementById('events');const sideUser=document.getElementById('sidebarAccountUsername'),sideRole=document.getElementById('sidebarAccountRole');if(sideUser)sideUser.textContent=d.user?.username||'admin';if(sideRole)sideRole.textContent=d.role==='root'?'مدیر کل':d.role==='reseller'?'نماینده':'مدیر';if(total)total.textContent=d.total;if(active)active.textContent=d.active;if(xray)xray.textContent=d.xray.running?tr('online'):d.xray.installed?tr('starting'):tr('notInstalled');const eventText=message=>{const value=String(message||''),plain=value.endsWith('.')?value.slice(0,-1):value;if(plain.startsWith('Administrator signed in as ')){if(plain.endsWith('(owner)'))return 'ورود مدیر کل انجام شد';if(plain.endsWith('(viewer)'))return 'ورود ناظر انجام شد';return 'ورود مدیر انجام شد'}if(plain.startsWith('Reseller ')&&plain.endsWith(' signed in'))return 'ورود نماینده انجام شد';if(plain==='Rejected administrator sign-in attempt')return 'تلاش ناموفق برای ورود مدیر ثبت شد';if(plain.startsWith('Visual preview: service created for '))return 'سرویس آزمایشی برای '+plain.slice('Visual preview: service created for '.length)+' ساخته شد';if(plain.startsWith('Created client ')||plain.startsWith('Bot API created client '))return 'سرویس جدید ساخته شد';if(plain.startsWith('Updated client ')||plain.startsWith('Bot API updated client '))return 'تنظیمات سرویس به‌روزرسانی شد';if(plain.startsWith('Reset usage for client ')||plain.startsWith('Bot API reset usage for client '))return 'مصرف ثبت‌شده سرویس صفر شد';if(plain.startsWith('Revoked client ')||plain.startsWith('Bot API revoked client '))return 'سرویس لغو شد';if(plain.startsWith('Client ')&&plain.includes(' automatically disabled: '))return 'سرویس به‌دلیل پایان اعتبار یا سهمیه غیرفعال شد';if(plain==='Updated enabled connection profiles')return 'پروفایل‌های اتصال فعال به‌روزرسانی شدند';if(plain==='Restarting stopped Xray process')return 'پردازش Xray متوقف شده بود و دوباره راه‌اندازی شد';if(plain.startsWith('Xray recovery failed:')||plain.startsWith('Automatic Xray repair failed:'))return 'بازیابی خودکار Xray ناموفق بود';if(plain.startsWith('Profile update rolled back'))return 'تغییر پروفایل‌ها به‌دلیل خطای Xray بازگردانده شد';if(plain.startsWith('Client creation rolled back'))return 'ساخت سرویس به‌دلیل خطای Xray لغو شد';if(plain.startsWith('Client update rolled back'))return 'تغییرات سرویس به‌دلیل خطای Xray بازگردانده شد';if(plain.startsWith('Client revocation rolled back'))return 'لغو سرویس به‌دلیل خطای Xray بازگردانده شد';if(plain==='Administrator created a database backup'||plain==='Administrator downloaded a database backup')return 'نسخه پشتیبان پایگاه داده آماده شد';if(plain==='Database restore completed; a pre-restore database copy was retained'||plain==='Administrator restored a panel database backup')return 'بازیابی پایگاه داده انجام شد و نسخه قبلی نگه‌داری شد';if(plain.startsWith('Created reseller '))return 'حساب نمایندگی با سهمیه ساخته شد';if(plain.startsWith('Created panel account '))return 'حساب مدیریتی جدید ساخته شد';if(plain.startsWith('Updated panel account '))return 'حساب مدیریتی به‌روزرسانی شد';if(plain.startsWith('Owner reset password for panel account '))return 'رمز عبور حساب مدیریتی بازنشانی شد';if(plain.startsWith('Created bot API key '))return 'کلید جدید ربات API ساخته شد';if(plain.startsWith('Revoked bot API key '))return 'کلید ربات API لغو شد';if(plain.startsWith('Safe Xray repair completed:'))return 'تعمیر ایمن Xray انجام شد';if(plain==='Account password changed')return 'رمز عبور حساب تغییر کرد';return value};const eventLevel=level=>({INFO:'اطلاعات',WARNING:'هشدار',WARN:'هشدار',ERROR:'خطا',DEBUG:'اشکال‌زدایی'}[String(level||'').toUpperCase()]||String(level||'—'));if(events)events.innerHTML=(d.events||[]).map(e=>'<div class="small">'+esc(e.at)+' · '+esc(eventLevel(e.level))+' · '+esc(eventText(e.message))+'</div>').join('')||'—';const recent=document.getElementById('recentActivityList');if(recent)recent.innerHTML=(d.events||[]).slice(0,4).map(e=>'<article class="report-event"><span class="event-message"><b>'+esc(eventText(e.message))+'</b></span><span class="event-meta">'+esc(String(e.at||'').replace('T',' ').slice(0,16))+' · '+esc(eventLevel(e.level))+'</span></article>').join('')||'<div class="small">هنوز رویدادی ثبت نشده است.</div>';const quickRows=document.querySelectorAll('#dashboardStatusAccessible .quick-detail-row strong');if(quickRows[0])quickRows[0].textContent=d.xray?.running?'متصل':d.xray?.installed?'متوقف':'نصب نشده';if(quickRows[1])quickRows[1].textContent=String(d.active??0)+' / '+String(d.total??0);renderDashboardQuickDetails(d);renderClients();const settings=await api('/api/settings');renderSettings(settings.profiles);renderProtocolCatalog(settings.profiles);renderClientProfileChoices(settings.profiles);const status=document.getElementById('status');if(status)status.textContent=tr('connected');if(d.role==='root'){await Promise.all([loadAdminUsers(),loadApiKeys()])}await loadMetrics();loadDashboardHealth()}catch(e){const status=document.getElementById('status');if(status)status.textContent=tr('apiError')+e.message;else console.error('Abyss dashboard load failed:',e)}}
+async function load(){try{improveFieldLabels();applyLanguage();let d=await api('/api/overview');latestOverview=d;csrf=d.csrf;window.abyssRole=d.role;allClients=d.clients||[];const accountName=document.getElementById('accountUsername');if(accountName)accountName.textContent=d.user?.username||'مدیر پنل';const accountRole=document.getElementById('accountRole');if(accountRole)accountRole.textContent=d.user?.role==='owner'?'مدیر کل':d.user?.role==='reseller'?'نماینده':'مدیر';const backupCard=document.getElementById('backupCard'),settingsCard=document.getElementById('settingsCard');if(backupCard)backupCard.classList.toggle('hidden',d.role!=='root');if(settingsCard)settingsCard.classList.toggle('hidden',d.role!=='root');rootOnly(d.role==='root');const allocation=document.getElementById('allocationStatus');if(allocation)allocation.textContent=d.role==='root'?'مدیریت سهمیه و حساب‌های نمایندگی':('حجم باقی‌مانده برای تخصیص: '+(Number(d.remaining_bytes||0)/1073741824).toFixed(2)+' GB');renderResellers(d.resellers||[]);const total=document.getElementById('total'),active=document.getElementById('active'),xray=document.getElementById('xray'),events=document.getElementById('events');const sideUser=document.getElementById('sidebarAccountUsername'),sideRole=document.getElementById('sidebarAccountRole');if(sideUser)sideUser.textContent=d.user?.username||'admin';if(sideRole)sideRole.textContent=d.role==='root'?'مدیر کل':d.role==='reseller'?'نماینده':'مدیر';if(total)total.textContent=d.total;if(active)active.textContent=d.active;if(xray)xray.textContent=d.xray.running?tr('online'):d.xray.installed?tr('starting'):tr('notInstalled');const eventText=message=>{const value=String(message||''),plain=value.endsWith('.')?value.slice(0,-1):value;if(plain.startsWith('Administrator signed in as ')){if(plain.endsWith('(owner)'))return 'ورود مدیر کل انجام شد';if(plain.endsWith('(viewer)'))return 'ورود ناظر انجام شد';return 'ورود مدیر انجام شد'}if(plain.startsWith('Reseller ')&&plain.endsWith(' signed in'))return 'ورود نماینده انجام شد';if(plain==='Rejected administrator sign-in attempt')return 'تلاش ناموفق برای ورود مدیر ثبت شد';if(plain.startsWith('Visual preview: service created for '))return 'سرویس آزمایشی برای '+plain.slice('Visual preview: service created for '.length)+' ساخته شد';if(plain.startsWith('Created client ')||plain.startsWith('Bot API created client '))return 'سرویس جدید ساخته شد';if(plain.startsWith('Updated client ')||plain.startsWith('Bot API updated client '))return 'تنظیمات سرویس به‌روزرسانی شد';if(plain.startsWith('Reset usage for client ')||plain.startsWith('Bot API reset usage for client '))return 'مصرف ثبت‌شده سرویس صفر شد';if(plain.startsWith('Revoked client ')||plain.startsWith('Bot API revoked client '))return 'سرویس لغو شد';if(plain.startsWith('Client ')&&plain.includes(' automatically disabled: '))return 'سرویس به‌دلیل پایان اعتبار یا سهمیه غیرفعال شد';if(plain==='Updated enabled connection profiles')return 'پروفایل‌های اتصال فعال به‌روزرسانی شدند';if(plain==='Restarting stopped Xray process')return 'پردازش Xray متوقف شده بود و دوباره راه‌اندازی شد';if(plain.startsWith('Xray recovery failed:')||plain.startsWith('Automatic Xray repair failed:'))return 'بازیابی خودکار Xray ناموفق بود';if(plain.startsWith('Profile update rolled back'))return 'تغییر پروفایل‌ها به‌دلیل خطای Xray بازگردانده شد';if(plain.startsWith('Client creation rolled back'))return 'ساخت سرویس به‌دلیل خطای Xray لغو شد';if(plain.startsWith('Client update rolled back'))return 'تغییرات سرویس به‌دلیل خطای Xray بازگردانده شد';if(plain.startsWith('Client revocation rolled back'))return 'لغو سرویس به‌دلیل خطای Xray بازگردانده شد';if(plain==='Administrator created a database backup'||plain==='Administrator downloaded a database backup')return 'نسخه پشتیبان پایگاه داده آماده شد';if(plain==='Database restore completed; a pre-restore database copy was retained'||plain==='Administrator restored a panel database backup')return 'بازیابی پایگاه داده انجام شد و نسخه قبلی نگه‌داری شد';if(plain.startsWith('Created reseller '))return 'حساب نمایندگی با سهمیه ساخته شد';if(plain.startsWith('Created panel account '))return 'حساب مدیریتی جدید ساخته شد';if(plain.startsWith('Updated panel account '))return 'حساب مدیریتی به‌روزرسانی شد';if(plain.startsWith('Owner reset password for panel account '))return 'رمز عبور حساب مدیریتی بازنشانی شد';if(plain.startsWith('Created bot API key '))return 'کلید جدید ربات API ساخته شد';if(plain.startsWith('Revoked bot API key '))return 'کلید ربات API لغو شد';if(plain.startsWith('Safe Xray repair completed:'))return 'تعمیر ایمن Xray انجام شد';if(plain==='Account password changed')return 'رمز عبور حساب تغییر کرد';return value};const eventLevel=level=>({INFO:'اطلاعات',WARNING:'هشدار',WARN:'هشدار',ERROR:'خطا',DEBUG:'اشکال‌زدایی'}[String(level||'').toUpperCase()]||String(level||'—'));if(events)events.innerHTML=(d.events||[]).map(e=>'<div class="small">'+esc(e.at)+' · '+esc(eventLevel(e.level))+' · '+esc(eventText(e.message))+'</div>').join('')||'—';const recent=document.getElementById('recentActivityList');if(recent)recent.innerHTML=(d.events||[]).slice(0,4).map(e=>'<article class="report-event"><span class="event-message"><b>'+esc(eventText(e.message))+'</b></span><span class="event-meta">'+esc(String(e.at||'').replace('T',' ').slice(0,16))+' · '+esc(eventLevel(e.level))+'</span></article>').join('')||'<div class="small">هنوز رویدادی ثبت نشده است.</div>';const dashboardActivity=document.getElementById('dashboardActivityList');if(dashboardActivity){const activityRows=(d.events||[]).slice(0,4);dashboardActivity.innerHTML=activityRows.length?activityRows.map(e=>{const level=String(e.level||'INFO').toUpperCase(),kind=level==='ERROR'?'bad':level==='WARNING'||level==='WARN'?'warning':'info';return '<article class="dashboard-activity-item '+kind+'" role="listitem"><div class="dashboard-activity-item-meta"><span class="dashboard-activity-level">'+esc(eventLevel(e.level))+'</span><time>'+esc(String(e.at||'').replace('T',' ').slice(0,16))+'</time></div><strong>'+esc(eventText(e.message))+'</strong></article>'}).join(''):'<div class="dashboard-activity-empty">هنوز رویدادی ثبت نشده است.</div>'}const quickRows=document.querySelectorAll('#dashboardStatusAccessible .quick-detail-row strong');if(quickRows[0])quickRows[0].textContent=d.xray?.running?'متصل':d.xray?.installed?'متوقف':'نصب نشده';if(quickRows[1])quickRows[1].textContent=String(d.active??0)+' / '+String(d.total??0);renderDashboardQuickDetails(d);renderClients();const settings=await api('/api/settings');renderSettings(settings.profiles);renderProtocolCatalog(settings.profiles);renderClientProfileChoices(settings.profiles);const status=document.getElementById('status');if(status)status.textContent=tr('connected');if(d.role==='root'){await Promise.all([loadAdminUsers(),loadApiKeys()])}await loadMetrics();loadDashboardHealth()}catch(e){const status=document.getElementById('status');if(status)status.textContent=tr('apiError')+e.message;else console.error('Abyss dashboard load failed:',e)}}
 function switchCreationTab(tab){const allowed=['general','limits','profiles'];if(!allowed.includes(tab))return;document.querySelectorAll('[data-creation-panel]').forEach(p=>{const active=p.dataset.creationPanel===tab;p.hidden=!active;p.classList.toggle('is-active',active)});document.querySelectorAll('.creation-tab[role="tab"]').forEach(b=>{const active=b.id===({general:'creationTabGeneral',limits:'creationTabLimits',profiles:'creationTabProfiles'}[tab]);b.classList.toggle('is-active',active);b.setAttribute('aria-selected',String(active))})}
 async function add(){const input=document.getElementById('name'),days=document.getElementById('days'),quota=document.getElementById('quota'),note=document.getElementById('note'),hint=document.getElementById('creationFormHint'),submit=document.querySelector('.creation-submit-row button');if(!input||!days||!quota||!note){if(hint)hint.textContent='فرم ساخت کامل بارگذاری نشده است؛ صفحه را تازه‌سازی کن.';return}if(!input.value.trim()){switchCreationTab('general');input.focus();if(hint)hint.textContent='نام سرویس را وارد کن.';return}const profiles=[...document.querySelectorAll('input[name="clientProfile"]:checked')].map(x=>x.value);if(!profiles.length){switchCreationTab('profiles');if(hint)hint.textContent='حداقل یک پروفایل فعال را انتخاب کن.';return}const originalText=submit?.textContent||'ساخت سرویس';if(submit){submit.disabled=true;submit.textContent='در حال ساخت…'}try{const created=await api('/api/clients',{method:'POST',body:JSON.stringify({name:input.value.trim(),duration_days:days.value?Number(days.value):null,quota_gb:quota.value?Number(quota.value):null,note:note.value,profiles})});input.value='';days.value='';quota.value='';note.value='';await load();showSection('dashboard');const status=document.getElementById('dashboardActionStatus');if(status)status.textContent='سرویس «'+(created.name||'')+'» ساخته شد؛ شمارنده‌ها و آخرین سرویس داشبورد به‌روز شدند.';if(hint)hint.textContent='سرویس با موفقیت ساخته شد.'}catch(e){if(hint)hint.textContent='ساخت سرویس ناموفق بود: '+e.message;else alert(tr('createError')+e.message)}finally{if(submit){submit.disabled=false;submit.textContent=originalText}}}
 async function toggle(id,enabled){try{await api('/api/clients/'+id,{method:'PATCH',body:JSON.stringify({enabled})});await load()}catch(e){alert(e.message)}}
@@ -3537,6 +3537,225 @@ html body main.app-shell .workspace .global-search-results,html body main.app-sh
  html body main.app-shell>.workspace>#createServiceCard .creation-submit-row button{width:100%!important}
  html body main.app-shell>.workspace .clients-table .actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%!important}
  html body main.app-shell>.workspace .clients-table .actions .client-action{width:100%!important;white-space:normal!important}
+}
+
+/* Desktop dashboard completion: show the real recent-event feed under the monitoring row. */
+html body main.app-shell>.workspace>#dashboardActivityCard:not(.nav-hidden){
+ grid-column:1/-1!important;
+ grid-row:4!important;
+ display:block!important;
+ width:100%!important;
+ min-width:0!important;
+ margin:0!important;
+ padding:16px!important;
+ min-height:160px!important;
+ height:auto!important;
+ align-self:start!important;
+ background:linear-gradient(145deg,#101011,#070708)!important;
+ border:1px solid rgba(195,197,203,.16)!important;
+ border-radius:16px!important;
+ box-shadow:0 12px 30px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.025)!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-head{
+ display:flex!important;
+ align-items:center!important;
+ justify-content:space-between!important;
+ gap:12px!important;
+ flex-wrap:wrap!important;
+ margin-bottom:12px!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-head .section-title{
+ margin:0 0 3px!important;
+ font-size:14px!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-more{
+ display:inline-flex!important;
+ align-items:center!important;
+ justify-content:center!important;
+ width:auto!important;
+ min-width:0!important;
+ min-height:36px!important;
+ padding:8px 12px!important;
+ border:1px solid #414147!important;
+ border-radius:9px!important;
+ background:#171719!important;
+ color:#e5e5e8!important;
+ font-size:11px!important;
+ font-weight:650!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-grid{
+ display:grid!important;
+ grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ gap:10px!important;
+ min-width:0!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item{
+ display:flex!important;
+ flex-direction:column!important;
+ justify-content:space-between!important;
+ gap:11px!important;
+ min-width:0!important;
+ min-height:88px!important;
+ padding:11px 12px!important;
+ border:1px solid rgba(185,188,196,.15)!important;
+ border-radius:12px!important;
+ background:linear-gradient(145deg,rgba(22,22,24,.94),rgba(10,10,11,.94))!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.bad{
+ border-color:rgba(209,117,117,.32)!important;
+ background:linear-gradient(145deg,rgba(43,22,23,.58),rgba(12,10,11,.95))!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.warning{
+ border-color:rgba(195,160,98,.28)!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item-meta{
+ display:flex!important;
+ align-items:center!important;
+ justify-content:space-between!important;
+ gap:8px!important;
+ min-width:0!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-level{
+ display:inline-flex!important;
+ align-items:center!important;
+ min-height:21px!important;
+ padding:3px 7px!important;
+ border:1px solid rgba(190,193,201,.16)!important;
+ border-radius:7px!important;
+ color:#c7c8cd!important;
+ font-size:9px!important;
+ line-height:1.2!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.bad .dashboard-activity-level{
+ color:#f0b7b7!important;
+ border-color:rgba(209,117,117,.34)!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.warning .dashboard-activity-level{
+ color:#e2c998!important;
+ border-color:rgba(195,160,98,.3)!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item time{
+ color:#92939a!important;
+ font-size:10px!important;
+ line-height:1.4!important;
+ direction:ltr!important;
+ font-variant-numeric:tabular-nums!important;
+ white-space:nowrap!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item>strong{
+ display:block!important;
+ min-width:0!important;
+ color:#e6e6e9!important;
+ font-size:12px!important;
+ font-weight:650!important;
+ line-height:1.7!important;
+ overflow-wrap:anywhere!important;
+}
+html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-empty{
+ grid-column:1/-1!important;
+ min-height:64px!important;
+ display:flex!important;
+ align-items:center!important;
+ padding:12px!important;
+ color:#a9a9af!important;
+ border:1px dashed rgba(185,188,196,.2)!important;
+ border-radius:11px!important;
+ font-size:11px!important;
+}
+
+/* Give desktop users room to read and click every client operation. */
+@media(min-width:1151px){
+ html body main.app-shell>.workspace .clients-layout{
+  grid-template-columns:minmax(0,1.65fr) minmax(285px,.85fr)!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table{
+  width:100%!important;
+  min-width:760px!important;
+  table-layout:fixed!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table th:nth-child(1),
+ html body main.app-shell>.workspace .clients-layout .clients-table td:nth-child(1){width:15%!important}
+ html body main.app-shell>.workspace .clients-layout .clients-table th:nth-child(2),
+ html body main.app-shell>.workspace .clients-layout .clients-table td:nth-child(2){width:11%!important}
+ html body main.app-shell>.workspace .clients-layout .clients-table th:nth-child(3),
+ html body main.app-shell>.workspace .clients-layout .clients-table td:nth-child(3){width:16%!important}
+ html body main.app-shell>.workspace .clients-layout .clients-table th:nth-child(4),
+ html body main.app-shell>.workspace .clients-layout .clients-table td:nth-child(4){width:13%!important}
+ html body main.app-shell>.workspace .clients-layout .clients-table th:nth-child(5),
+ html body main.app-shell>.workspace .clients-layout .clients-table td:nth-child(5){width:45%!important}
+ html body main.app-shell>.workspace .clients-layout .clients-table td:last-child{min-width:330px!important}
+ html body main.app-shell>.workspace .clients-layout .clients-table .actions{
+  display:grid!important;
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+  align-items:stretch!important;
+  justify-content:stretch!important;
+  gap:6px!important;
+  width:100%!important;
+  min-width:0!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:5px!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:37px!important;
+  height:auto!important;
+  padding:7px 5px!important;
+  border-radius:9px!important;
+  font-size:11.5px!important;
+  font-weight:650!important;
+  line-height:1.35!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action>span:first-child{
+  flex:0 0 auto!important;
+  font-size:12px!important;
+  line-height:1!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action>span:last-child{
+  min-width:0!important;
+  font-size:11px!important;
+  line-height:1.3!important;
+  text-align:center!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action-copy{
+  background:linear-gradient(145deg,#d0d1d4,#a6a8ad)!important;
+  color:#111113!important;
+  border-color:#dedfe2!important;
+ }
+ html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action:focus-visible{
+  outline:2px solid #d5d6d9!important;
+  outline-offset:2px!important;
+ }
+}
+@media(min-width:851px) and (max-width:1150px){
+ html body main.app-shell>.workspace>#dashboardActivityCard:not(.nav-hidden){
+  grid-column:1/-1!important;grid-row:auto!important;width:100%!important;min-height:0!important;
+ }
+ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+}
+@media(max-width:850px){
+ html body main.app-shell>.workspace>#dashboardActivityCard:not(.nav-hidden){
+  grid-column:1!important;grid-row:auto!important;width:100%!important;min-height:0!important;
+  padding:12px!important;margin:0!important;
+ }
+ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-grid{
+  grid-template-columns:minmax(0,1fr)!important;gap:7px!important;
+ }
+ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item{
+  min-height:0!important;padding:10px!important;gap:7px!important;
+ }
+ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item>strong{
+  font-size:11px!important;
+ }
+ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-more{
+  min-height:34px!important;font-size:10px!important;padding:7px 9px!important;
+ }
 }
 </style>"""
 
