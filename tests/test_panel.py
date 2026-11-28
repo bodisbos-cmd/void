@@ -192,6 +192,11 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert 'id="dashboardQuickCard"' in response.text
     assert 'id="dashboardQuickDetails"' in response.text
     assert 'data-i18n="quickDetails"' in response.text
+    assert 'class="dashboard-quick-actions"' in response.text
+    assert 'onclick="showSection(\'create\')"' in response.text
+    assert 'onclick="showSection(\'clients\')"' in response.text
+    assert 'id="dashboardActionStatus"' in response.text
+    assert "Final UI quality pass" in response.text
     assert 'id="dashboardStatusAccessible"' in response.text
     assert 'id="globalSearch"' in response.text
     assert 'id="panelHelpDialog"' in response.text
@@ -200,6 +205,8 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     dashboard_script = client.get("/dashboard.js")
     assert dashboard_script.status_code == 200
     assert "function runGlobalSearch()" in dashboard_script.text
+    assert "کپی ساب" in dashboard_script.text
+    assert "ریست حجم" in dashboard_script.text
     assert 'oninput="scheduleClientRender()"' in response.text
     assert "function scheduleClientRender()" in dashboard_script.text
     assert "activeSection==='dashboard'||activeSection==='metrics'" in dashboard_script.text
@@ -704,6 +711,10 @@ def test_subscription_diagnostics_only_probe_profiles_in_that_subscription(clien
     assert [item["key"] for item in response.json()["route_checks"]] == ["ws"]
     assert response.json()["checked_profiles"] == ["ws"]
     assert "ws" in response.json()["enabled_profiles"]
+    assert response.json()["measurement_type"] == "server_route_response"
+    assert response.json()["is_device_ping"] is False
+    assert response.json()["is_speed_test"] is False
+    assert "not device-side ping" in response.json()["note"]
 
 
 def _stub_profile_probe(monkeypatch, http_status):
@@ -794,11 +805,14 @@ def test_subscription_landing_page_and_qr_are_responsive_and_private(client):
     csrf = admin_client(client)
     created = client.post(
         "/api/clients",
-        json={"name": "Portal user", "duration_days": 14, "quota_gb": 8},
+        json={"name": "Portal user", "duration_days": 14, "quota_gb": 20},
         headers={"X-CSRF-Token": csrf},
     )
     assert created.status_code == 200
     cid = created.json()["id"]
+    future_expiry=(panel.datetime.now(panel.timezone.utc)+panel.timedelta(days=10,hours=12)).isoformat(timespec="seconds")
+    with panel.db() as conn:
+        conn.execute("UPDATE clients SET used_bytes=?,expires_at=? WHERE id=?",(int(9.15*1024**3),future_expiry,cid))
     info = client.get(f"/api/clients/{cid}/subscription").json()
     assert info["url"].startswith("https://testserver/sub/")
     assert info["page_url"] == info["url"] and info["page_url"].startswith("https://testserver/sub/")
@@ -813,6 +827,14 @@ def test_subscription_landing_page_and_qr_are_responsive_and_private(client):
     assert "Portal user" in page.text
     assert "XHTTP" in page.text and "auto" in page.text and "packet-up" in page.text
     assert "stream-up" not in page.text and "stream-one" not in page.text
+    assert 'id="measureProfileLatency"' in page.text
+    assert "تست پینگ کانفیگ‌ها" in page.text
+    assert "زمان تقریبی پاسخ مسیر هر کانفیگ از سمت سرور" in page.text
+    assert "پینگ گوشی یا سرعت دانلود و آپلود نیست" in page.text
+    assert "profile-service-meta" in page.text
+    assert "9.15 GB / 20.0 GB" in page.text
+    assert "روز باقی‌مانده" in page.text
+    assert page.text.count('class="profile-service-meta"') == page.text.count('class="profile-choice"')
     assert page.headers["cache-control"] == "no-store"
     assert "noindex, nofollow" in page.headers["x-robots-tag"]
 
