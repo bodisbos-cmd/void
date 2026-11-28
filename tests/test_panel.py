@@ -986,7 +986,7 @@ def test_usage_and_remaining_days_are_in_only_one_imported_config_name(client):
     assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(names) - 1)
     assert "AbyssTunnel 🇳🇱" in names
     # The preferred config is VLESS WebSocket; all other imported config names stay clean.
-    assert "path=%2Fws%3Fed%3D2560" in links[0]
+    assert urlsplit(links[0]).query.startswith("type=ws&")
 
 
 def test_profile_settings_update_xray_and_subscription(client):
