@@ -26,6 +26,7 @@ RUN pip install --no-cache-dir --no-compile -r requirements.txt
 COPY app ./app
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/site.html /etc/nginx/html/site.html
 COPY scripts/start.sh /usr/local/bin/abyss-start
 RUN chmod 0755 /usr/local/bin/abyss-start \
  && useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin abyss \
@@ -35,5 +36,5 @@ RUN chmod 0755 /usr/local/bin/abyss-start \
 # Start as root only so the mounted Railway volume can be fixed at runtime.
 # The web application itself is launched as the unprivileged abyss user.
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 CMD curl -fsS http://127.0.0.1:8080/health || exit 1
+HEALTHCHECK --interval=60s --timeout=10s --start-period=90s --retries=3 CMD curl -fsS http://127.0.0.1:8080/health || exit 1
 CMD ["/usr/local/bin/abyss-start"]
