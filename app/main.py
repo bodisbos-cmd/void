@@ -3781,6 +3781,39 @@ def active_subscription_client(token):
         raise HTTPException(404,"Subscription not found, expired, or disabled")
     return dict(client)
 
+def subscription_config_display_name(client, include_usage=False):
+    """Build a clean client name; optionally add usage/validity to one imported config."""
+    name="AbyssTunnel "+ABYSS_LOCATION_FLAG
+    if not include_usage:
+        return name
+    used=max(0,int(client.get("used_bytes") or 0))
+    quota=client.get("quota_bytes")
+    used_text=f"{used/1024**3:.2f} GB"
+    total_text="نامحدود" if quota is None else f"{max(0,int(quota))/1024**3:.1f} GB"
+    quota_ok=quota is None or used<int(quota)
+    expiry=client.get("expires_at")
+    if not expiry:
+        days_text="بدون انقضا"
+        expiry_ok=True
+    else:
+        try:
+            expiry_dt=datetime.fromisoformat(str(expiry).replace("Z","+00:00"))
+            if expiry_dt.tzinfo is None:
+                expiry_dt=expiry_dt.replace(tzinfo=timezone.utc)
+            seconds_left=(expiry_dt-datetime.now(timezone.utc)).total_seconds()
+            expiry_ok=seconds_left>0
+            if expiry_ok:
+                days_left=max(0,int((seconds_left+86399)//86400))
+                days_text=f"{days_left} روز باقی‌مانده"
+            else:
+                days_text="منقضی‌شده"
+        except (TypeError,ValueError,OverflowError):
+            expiry_ok=False
+            days_text="اعتبار نامشخص"
+    status="✅" if quota_ok and expiry_ok else "⚠️"
+    return f"{name} | {used_text} / {total_text} {status} | {days_text}"
+
+
 def make_subscription_links(client, r):
     try: selected_profiles=json.loads(client.get("profile_keys") or "null")
     except (TypeError,ValueError): selected_profiles=None
@@ -3788,16 +3821,25 @@ def make_subscription_links(client, r):
     host=urlsplit(base).hostname or PUBLIC_DOMAIN or "YOUR-RAILWAY-DOMAIN"
     links=[]
     flags=get_profile_flags()
-    for profile in PROFILES:
-        if not flags[profile["key"]]: continue
-        if selected_profiles is not None and profile["key"] not in selected_profiles: continue
+    available_profiles=[
+        profile for profile in PROFILES
+        if flags.get(profile["key"],False)
+        and (selected_profiles is None or profile["key"] in selected_profiles)
+    ]
+    # Put the usage/validity suffix on one stable profile only. Prefer VLESS WebSocket;
+    # if it is not part of this client's subscription, use the first available profile.
+    metadata_profile_key=next(
+        (profile["key"] for profile in available_profiles if profile["key"]=="ws"),
+        available_profiles[0]["key"] if available_profiles else None,
+    )
+    for profile in available_profiles:
         network,path,mode=profile["network"],profile["path"],profile["mode"]
         proto=profile.get("protocol","vless")
         label=profile.get("subscription_label",profile["key"].replace("_","-"))
         uid=client["client_uuid"]
-        # Client apps already display protocol/transport below each entry. Keep the visible
-        # name clean and append only the service brand plus deployment-location flag.
-        display_name="abysstunnel "+ABYSS_LOCATION_FLAG
+        display_name=subscription_config_display_name(
+            client,include_usage=profile["key"]==metadata_profile_key
+        )
         title=quote(display_name)
         if profile.get("security")=="reality":
             reality=get_reality_tcp_settings()
@@ -3861,24 +3903,6 @@ def render_subscription_page(client, links, sub_url, qr_url, usage_history=None)
     remaining_text="نامحدود" if quota is None else f"{max(0,int(quota)-used_bytes)/1024**3:.2f} GB"
     expiry_raw=client.get("expires_at")
     expiry=str(expiry_raw)[:10] if expiry_raw else "بدون انقضا"
-    remaining_days=None
-    expired=False
-    if expiry_raw:
-        try:
-            expiry_dt=datetime.fromisoformat(str(expiry_raw).replace("Z","+00:00"))
-            if expiry_dt.tzinfo is None:
-                expiry_dt=expiry_dt.replace(tzinfo=timezone.utc)
-            seconds_left=(expiry_dt-datetime.now(timezone.utc)).total_seconds()
-            expired=seconds_left<=0
-            remaining_days=max(0,int((max(0,seconds_left)+86399)//86400))
-        except (TypeError,ValueError,OverflowError):
-            remaining_days=None
-    days_text="بدون انقضا" if remaining_days is None else ("منقضی‌شده" if expired else f"{remaining_days} روز باقی‌مانده")
-    quota_ok=quota is None or used_bytes<int(quota)
-    time_ok=not expired
-    service_mark="✅" if quota_ok and time_ok else "⚠️"
-    usage_total_text="نامحدود" if quota is None else f"{quota/1024**3:.1f} GB"
-    usage_card_text=f"{usage:.2f} GB / {usage_total_text}"
     created_display=str(client.get("created_at") or "")[:10] or "—"
     profile_labels=[item["label"] for item in links]
     profile_summary="، ".join(profile_labels[:3]) + (f" و {len(profile_labels)-3} مورد دیگر" if len(profile_labels)>3 else "")
@@ -3887,14 +3911,11 @@ def render_subscription_page(client, links, sub_url, qr_url, usage_history=None)
         '<a class="profile" href="'+html_escape(item["url"],quote=True)+'"><span class="profile-icon" aria-hidden="true">↗</span>'
         '<span class="profile-main"><b>'+html_escape(item["label"])+'</b><small>TLS · '+html_escape(item["label"])+'</small></span>'
         '<span class="profile-open">باز کردن</span></a>'
-        '<div class="profile-service-meta" aria-label="وضعیت حجم و اعتبار">'
-        '<strong class="profile-volume">'+html_escape(usage_card_text)+' <span>'+service_mark+'</span></strong>'
-        '<small class="profile-days">'+html_escape(days_text)+'</small></div>'
         '<div class="profile-latency" data-latency="'+html_escape(item["key"],quote=True)+'">پینگ تقریبی مسیر: <span>—</span></div></div>'
         for item in links
     )
     template="""<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400..800&display=swap" rel="stylesheet"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#080b12"><title>Abyss Tunnel · اشتراک خصوصی</title><style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,rgba(190,192,200,.065) 0,transparent 48%),#050506;color:#e6e6ea;font:15px system-ui,-apple-system,sans-serif}.shell{width:min(820px,100%);margin:auto;padding:28px 16px 44px}.top,.row,.profile{display:flex;align-items:center;justify-content:space-between;gap:14px}.brand{font-size:12px;letter-spacing:.18em;color:#8de8d6;font-weight:800}.badge{font-size:11px;color:#8de8d6;border:1px solid #275c58;padding:7px 10px;border-radius:99px}.hero{margin:25px 0 16px;padding:25px;border:1px solid #25434b;border-radius:24px;background:linear-gradient(135deg,rgba(18,39,49,.96),rgba(13,20,32,.97));box-shadow:0 22px 70px #0005}.eyebrow{font-size:11px;color:#8de8d6;letter-spacing:.12em}.hero h1{font-size:clamp(25px,6vw,38px);line-height:1.2;margin:12px 0 8px;overflow-wrap:anywhere}.muted,small{color:#91a3b4;line-height:1.8}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.metric,.panel{background:#101722;border:1px solid #222f3f;border-radius:16px;padding:16px;min-width:0}.metric small{display:block;font-size:11px}.metric b{display:block;font-size:16px;margin-top:7px;overflow-wrap:anywhere}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.section-head h2{font-size:16px;margin:0}.profiles{display:grid;gap:9px}.profile{padding:13px;text-decoration:none;color:#edf5f7;border:1px solid #263447;border-radius:13px;background:#0b111b;min-width:0}.profile:hover{border-color:#76e4d1;background:#101e27}.profile-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#173b3c;color:#8de8d6;flex-shrink:0}.profile>span:nth-child(2){flex:1;min-width:0}.profile b,.profile small{display:block;overflow-wrap:anywhere}.profile-open{font-size:12px;color:#8de8d6;white-space:nowrap}.profile-choice{min-width:0;overflow:hidden;border:1px solid #263447;border-radius:13px;background:linear-gradient(145deg,#101217,#0a0b0e);transition:border-color .18s,background .18s}.profile-choice:hover{border-color:#59616c}.profile-choice .profile{border:0;border-radius:0;background:transparent}.profile-choice .profile:hover{background:rgba(255,255,255,.025)}.profile-latency{display:flex;align-items:center;gap:5px;padding:0 13px 10px;font-size:11px;color:#91a3b4}.profile-latency span{color:#d8d9dd;font-weight:800;font-variant-numeric:tabular-nums}.profile-service-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 13px 7px;min-width:0}.profile-volume{font-size:12px;font-weight:800;color:#e6e6e9;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.profile-volume span{margin-inline-start:4px}.profile-days{font-size:11px;color:#c1c2c7;white-space:nowrap}.carrier-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;align-items:center;margin-bottom:13px;padding:13px;border:1px solid #263748;border-radius:12px;background:#0b111b}.share{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:16px;align-items:center}.linkbox{direction:ltr;text-align:left;width:100%;background:#080d15;color:#c6d6df;border:1px solid #2a3b4d;border-radius:10px;padding:12px;font:12px ui-monospace,monospace;overflow-wrap:anywhere}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:9px;padding:11px 14px;border-radius:10px;border:1px solid #2b4651;background:#152630;color:#eaf8f6;font:inherit;cursor:pointer;text-decoration:none}.btn.primary{background:#8de8d6;color:#061412;border-color:#8de8d6;font-weight:800}.qr{display:block;width:160px;max-width:100%;padding:9px;border-radius:13px;background:#fff;aspect-ratio:1}.footer{text-align:center;font-size:11px;color:#65778a;margin-top:24px;line-height:1.9}.warning{color:#d8c58a;font-size:12px;margin-top:12px;line-height:1.8}.usage-panel{margin:0 0 14px}.usage-track{height:7px;margin:12px 0;border-radius:99px;background:var(--ab-line);overflow:hidden}.usage-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ab-accent),var(--ab-accent-hi));transition:width .2s ease}.usage-visual{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center}.usage-gauge{width:142px;max-width:100%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--ab-accent) calc(var(--usage)*1%),var(--ab-line) 0);box-shadow:0 8px 22px rgba(0,0,0,.09),inset 0 1px rgba(255,255,255,.06);position:relative}.usage-gauge:before{content:"";position:absolute;inset:10px;border-radius:50%;background:var(--ab-panel);border:1px solid var(--ab-line)}.usage-gauge>span{position:relative;z-index:1;font-size:21px;font-weight:800;text-align:center}.usage-gauge small{display:block;font-size:10px;font-weight:500}.usage-detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.usage-detail>div{padding:14px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}.usage-detail small,.usage-detail b{display:block}.usage-detail b{margin-top:7px;font-size:17px;overflow-wrap:anywhere}.usage-chart-ranges{display:flex;gap:5px;flex-shrink:0}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -15%,rgba(190,192,200,.065) 0,transparent 48%),#050506;color:#e6e6ea;font:15px system-ui,-apple-system,sans-serif}.shell{width:min(820px,100%);margin:auto;padding:28px 16px 44px}.top,.row,.profile{display:flex;align-items:center;justify-content:space-between;gap:14px}.brand{font-size:12px;letter-spacing:.18em;color:#8de8d6;font-weight:800}.badge{font-size:11px;color:#8de8d6;border:1px solid #275c58;padding:7px 10px;border-radius:99px}.hero{margin:25px 0 16px;padding:25px;border:1px solid #25434b;border-radius:24px;background:linear-gradient(135deg,rgba(18,39,49,.96),rgba(13,20,32,.97));box-shadow:0 22px 70px #0005}.eyebrow{font-size:11px;color:#8de8d6;letter-spacing:.12em}.hero h1{font-size:clamp(25px,6vw,38px);line-height:1.2;margin:12px 0 8px;overflow-wrap:anywhere}.muted,small{color:#91a3b4;line-height:1.8}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.metric,.panel{background:#101722;border:1px solid #222f3f;border-radius:16px;padding:16px;min-width:0}.metric small{display:block;font-size:11px}.metric b{display:block;font-size:16px;margin-top:7px;overflow-wrap:anywhere}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}.section-head h2{font-size:16px;margin:0}.profiles{display:grid;gap:9px}.profile{padding:13px;text-decoration:none;color:#edf5f7;border:1px solid #263447;border-radius:13px;background:#0b111b;min-width:0}.profile:hover{border-color:#76e4d1;background:#101e27}.profile-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#173b3c;color:#8de8d6;flex-shrink:0}.profile>span:nth-child(2){flex:1;min-width:0}.profile b,.profile small{display:block;overflow-wrap:anywhere}.profile-open{font-size:12px;color:#8de8d6;white-space:nowrap}.profile-choice{min-width:0;overflow:hidden;border:1px solid #263447;border-radius:13px;background:linear-gradient(145deg,#101217,#0a0b0e);transition:border-color .18s,background .18s}.profile-choice:hover{border-color:#59616c}.profile-choice .profile{border:0;border-radius:0;background:transparent}.profile-choice .profile:hover{background:rgba(255,255,255,.025)}.profile-latency{display:flex;align-items:center;gap:5px;padding:0 13px 10px;font-size:11px;color:#91a3b4}.profile-latency span{color:#d8d9dd;font-weight:800;font-variant-numeric:tabular-nums}.carrier-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;align-items:center;margin-bottom:13px;padding:13px;border:1px solid #263748;border-radius:12px;background:#0b111b}.share{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:16px;align-items:center}.linkbox{direction:ltr;text-align:left;width:100%;background:#080d15;color:#c6d6df;border:1px solid #2a3b4d;border-radius:10px;padding:12px;font:12px ui-monospace,monospace;overflow-wrap:anywhere}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:9px;padding:11px 14px;border-radius:10px;border:1px solid #2b4651;background:#152630;color:#eaf8f6;font:inherit;cursor:pointer;text-decoration:none}.btn.primary{background:#8de8d6;color:#061412;border-color:#8de8d6;font-weight:800}.qr{display:block;width:160px;max-width:100%;padding:9px;border-radius:13px;background:#fff;aspect-ratio:1}.footer{text-align:center;font-size:11px;color:#65778a;margin-top:24px;line-height:1.9}.warning{color:#d8c58a;font-size:12px;margin-top:12px;line-height:1.8}.usage-panel{margin:0 0 14px}.usage-track{height:7px;margin:12px 0;border-radius:99px;background:var(--ab-line);overflow:hidden}.usage-track span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ab-accent),var(--ab-accent-hi));transition:width .2s ease}.usage-visual{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center}.usage-gauge{width:142px;max-width:100%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--ab-accent) calc(var(--usage)*1%),var(--ab-line) 0);box-shadow:0 8px 22px rgba(0,0,0,.09),inset 0 1px rgba(255,255,255,.06);position:relative}.usage-gauge:before{content:"";position:absolute;inset:10px;border-radius:50%;background:var(--ab-panel);border:1px solid var(--ab-line)}.usage-gauge>span{position:relative;z-index:1;font-size:21px;font-weight:800;text-align:center}.usage-gauge small{display:block;font-size:10px;font-weight:500}.usage-detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.usage-detail>div{padding:14px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}.usage-detail small,.usage-detail b{display:block}.usage-detail b{margin-top:7px;font-size:17px;overflow-wrap:anywhere}.usage-chart-ranges{display:flex;gap:5px;flex-shrink:0}
 
 /* Desktop reference correction: align the subscriber usage chart heading and period controls. */
 @media(min-width:851px){
