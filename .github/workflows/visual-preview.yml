@@ -231,6 +231,7 @@ jobs:
                 const chart=rect('dashboardUsageCard'), health=rect('panelHealthCard'), quick=rect('dashboardQuickCard'), stats=rect('overviewStats'), top=rect('sectionTitle'), activityCard=rect('dashboardActivityCard');
                 const dashboardActivityRows=[...document.querySelectorAll('#dashboardActivityList .dashboard-activity-item')];
                 const activityLabels=dashboardActivityRows.map(item=>item.querySelector('strong')?.textContent?.trim()||'');
+                const activityGridColumns=getComputedStyle(document.getElementById('dashboardActivityList')).gridTemplateColumns.split(' ').length;
                 const recent=document.querySelector('#dashboardQuickCard #recentActivityList');
                 const activity=recent?{count:recent.querySelectorAll('.report-event').length,clientHeight:recent.clientHeight,scrollHeight:recent.scrollHeight,hidden:getComputedStyle(recent).display==='none'}:null;
                 const quickDetailRows=[...document.querySelectorAll('#dashboardQuickDetails .quick-detail-row')];
@@ -243,7 +244,7 @@ jobs:
                 const monitoringBottom=Math.max(chart.y+chart.height,health.y+health.height,quick.y+quick.height);
                 const activityBelowMonitoring=activityCard.y>=monitoringBottom+1;
                 const activityOverlapsMonitoring=[chart,health,quick].some(card=>!(activityCard.y>=card.y+card.height||card.y>=activityCard.y+activityCard.height));
-                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,top,stats,chart,health,quick,activityCard,activityCount:dashboardActivityRows.length,activityLabels,activityBelowMonitoring,activityOverlapsMonitoring,sameRow,activity,quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues,quickActionCount:quickActionButtons.length,quickActionLabels,
+                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,top,stats,chart,health,quick,activityCard,activityCount:dashboardActivityRows.length,activityLabels,activityGridColumns,activityBelowMonitoring,activityOverlapsMonitoring,sameRow,activity,quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues,quickActionCount:quickActionButtons.length,quickActionLabels,
                   chartXBeforeHealth:chart.x<health.x,healthXBeforeQuick:health.x<quick.x,
                   statsChartOverlap:overlaps(stats,chart),statsHealthOverlap:overlaps(stats,health),statsQuickOverlap:overlaps(stats,quick),
                   chartHealthOverlap:overlaps(chart,health),chartQuickOverlap:overlaps(chart,quick),healthQuickOverlap:overlaps(health,quick),
@@ -279,7 +280,7 @@ jobs:
                   raise SystemExit("Dashboard quick-details card must render its three reference rows: " + repr(dashboard_layout["quickDetailLabels"]))
               if dashboard_layout["quickActionCount"] != 4 or not all(any(label in text for text in dashboard_layout["quickActionLabels"]) for label in ("ساخت سرویس","مدیریت کاربران","عیب‌یابی","پایش زنده")):
                   raise SystemExit("Dashboard quick-action buttons are missing or unreadable: " + repr(dashboard_layout["quickActionLabels"]))
-              if dashboard_layout["activityCount"]<1 or not dashboard_layout["activityBelowMonitoring"] or dashboard_layout["activityOverlapsMonitoring"] or dashboard_layout["activityCard"]["height"]<135:
+              if dashboard_layout["activityCount"]<1 or dashboard_layout["activityGridColumns"]!=2 or not dashboard_layout["activityBelowMonitoring"] or dashboard_layout["activityOverlapsMonitoring"] or dashboard_layout["activityCard"]["height"]<230:
                   raise SystemExit("Dashboard must show a readable recent-activity section below the monitoring row: " + repr({"card":dashboard_layout["activityCard"],"count":dashboard_layout["activityCount"],"labels":dashboard_layout["activityLabels"]}))
               if any(not label for label in dashboard_layout["activityLabels"]):
                   raise SystemExit("Dashboard recent-activity cards contain an empty event label: " + repr(dashboard_layout["activityLabels"]))
