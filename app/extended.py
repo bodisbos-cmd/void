@@ -750,7 +750,7 @@ def install_extended(app, namespace):
           "profile_count":len(links),"used_bytes":used,"remaining_bytes":remaining,"expires_at":expires,
           "route_checks":route_checks,
           "measurement_type":"server_route_response","is_device_ping":False,"is_speed_test":False,
-          "note":"These are approximate HTTP route-response times measured from the server. They are not device-side tunnel ping or download/upload speed measurements."}
+          "note":"These are approximate HTTP route-response times measured from the server. They cannot prove a working tunnel and are not device-side ping or download/upload speed measurements."}
 
     @app.get("/s/{token}/help",response_class=HTMLResponse)
     async def subscription_help(token:str):
