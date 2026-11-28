@@ -127,15 +127,15 @@ def main():
     TARGET_HITS = 0
     TARGET_RESPONSES = 0
     profiles = [
-        ("vless", "ws", "/ws", None, 11081, False),
-        ("vless", "httpupgrade", "/httpupgrade", None, 11082, False),
-        ("vless", "xhttp", "/xhttp", "auto", 11083, False),
-        ("vless", "xhttp", "/xhttp-packet", "packet-up", 11084, False),
-        ("trojan", "ws", "/trojan-ws", None, 11087, False),
-        ("vmess", "ws", "/vmess-ws", None, 11088, False),
-        ("shadowsocks", "ws", "/ss-ws", None, 11089, False),
-        ("vless", "ws", "/connect", None, 11090, False),
-        ("vless", "httpupgrade", "/upgrade", None, 11091, False),
+        ("vless", "ws", "/assets/socket", None, 11081, False),
+        ("vless", "httpupgrade", "/assets/httpupgrade", None, 11082, False),
+        ("vless", "xhttp", "/assets/stream", "auto", 11083, False),
+        ("vless", "xhttp", "/assets/packet", "packet-up", 11084, False),
+        ("trojan", "ws", "/assets/trojan", None, 11087, False),
+        ("vmess", "ws", "/assets/vmess", None, 11088, False),
+        ("shadowsocks", "ws", "/assets/ss", None, 11089, False),
+        ("vless", "ws", "/assets/connect", None, 11090, False),
+        ("vless", "httpupgrade", "/assets/upgrade", None, 11091, False),
     ]
     errors = []
     try:
