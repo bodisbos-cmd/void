@@ -829,7 +829,7 @@ def test_subscription_landing_page_and_qr_are_responsive_and_private(client):
     assert "stream-up" not in page.text and "stream-one" not in page.text
     assert 'id="measureProfileLatency"' in page.text
     assert "تست پینگ کانفیگ‌ها" in page.text
-    assert "زمان پاسخ مسیر هر کانفیگ از سمت سرور" in page.text
+    assert "زمان تقریبی پاسخ مسیر هر کانفیگ از سمت سرور" in page.text
     assert "پینگ گوشی یا سرعت دانلود و آپلود نیست" in page.text
     assert "profile-service-meta" in page.text
     assert "9.15 GB / 20.0 GB" in page.text
