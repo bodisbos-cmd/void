@@ -228,7 +228,9 @@ jobs:
               assert_active_section("dashboard")
               dashboard_layout = page.evaluate("""() => {
                 const rect = id => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; };
-                const chart=rect('dashboardUsageCard'), health=rect('panelHealthCard'), quick=rect('dashboardQuickCard'), stats=rect('overviewStats'), top=rect('sectionTitle');
+                const chart=rect('dashboardUsageCard'), health=rect('panelHealthCard'), quick=rect('dashboardQuickCard'), stats=rect('overviewStats'), top=rect('sectionTitle'), activityCard=rect('dashboardActivityCard');
+                const dashboardActivityRows=[...document.querySelectorAll('#dashboardActivityList .dashboard-activity-item')];
+                const activityLabels=dashboardActivityRows.map(item=>item.querySelector('strong')?.textContent?.trim()||'');
                 const recent=document.querySelector('#dashboardQuickCard #recentActivityList');
                 const activity=recent?{count:recent.querySelectorAll('.report-event').length,clientHeight:recent.clientHeight,scrollHeight:recent.scrollHeight,hidden:getComputedStyle(recent).display==='none'}:null;
                 const quickDetailRows=[...document.querySelectorAll('#dashboardQuickDetails .quick-detail-row')];
@@ -238,7 +240,10 @@ jobs:
                 const quickActionLabels=quickActionButtons.map(button=>button.innerText.replace(/\s+/g,' ').trim());
                 const overlaps=(x,y)=>!(x.x+x.width<=y.x || y.x+y.width<=x.x || x.y+x.height<=y.y || y.y+y.height<=x.y);
                 const sameRow=Math.max(chart.y,health.y,quick.y)-Math.min(chart.y,health.y,quick.y)<2;
-                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,top,stats,chart,health,quick,sameRow,activity,quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues,quickActionCount:quickActionButtons.length,quickActionLabels,
+                const monitoringBottom=Math.max(chart.y+chart.height,health.y+health.height,quick.y+quick.height);
+                const activityBelowMonitoring=activityCard.y>=monitoringBottom+1;
+                const activityOverlapsMonitoring=[chart,health,quick].some(card=>!(activityCard.y>=card.y+card.height||card.y>=activityCard.y+activityCard.height));
+                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,top,stats,chart,health,quick,activityCard,activityCount:dashboardActivityRows.length,activityLabels,activityBelowMonitoring,activityOverlapsMonitoring,sameRow,activity,quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues,quickActionCount:quickActionButtons.length,quickActionLabels,
                   chartXBeforeHealth:chart.x<health.x,healthXBeforeQuick:health.x<quick.x,
                   statsChartOverlap:overlaps(stats,chart),statsHealthOverlap:overlaps(stats,health),statsQuickOverlap:overlaps(stats,quick),
                   chartHealthOverlap:overlaps(chart,health),chartQuickOverlap:overlaps(chart,quick),healthQuickOverlap:overlaps(health,quick),
@@ -274,6 +279,10 @@ jobs:
                   raise SystemExit("Dashboard quick-details card must render its three reference rows: " + repr(dashboard_layout["quickDetailLabels"]))
               if dashboard_layout["quickActionCount"] != 4 or not all(any(label in text for text in dashboard_layout["quickActionLabels"]) for label in ("ساخت سرویس","مدیریت کاربران","عیب‌یابی","پایش زنده")):
                   raise SystemExit("Dashboard quick-action buttons are missing or unreadable: " + repr(dashboard_layout["quickActionLabels"]))
+              if dashboard_layout["activityCount"]<1 or not dashboard_layout["activityBelowMonitoring"] or dashboard_layout["activityOverlapsMonitoring"] or dashboard_layout["activityCard"]["height"]<135:
+                  raise SystemExit("Dashboard must show a readable recent-activity section below the monitoring row: " + repr({"card":dashboard_layout["activityCard"],"count":dashboard_layout["activityCount"],"labels":dashboard_layout["activityLabels"]}))
+              if any(not label for label in dashboard_layout["activityLabels"]):
+                  raise SystemExit("Dashboard recent-activity cards contain an empty event label: " + repr(dashboard_layout["activityLabels"]))
               expected_quick_values = ("user123", "پروفایل‌های اتصال به‌روزرسانی شدند", "نسخهٔ پشتیبان آماده شد")
               if tuple(dashboard_layout["quickDetailValues"]) != expected_quick_values:
                   raise SystemExit("Dashboard quick-details data does not match the seeded reference fixture: " + repr(dashboard_layout["quickDetailValues"]))
@@ -332,6 +341,7 @@ jobs:
                       or sidebar_logo["wordmarkBorder"] != "none" or sidebar_logo["wordmarkBoxShadow"] != "none"):
                   raise SystemExit("Desktop sidebar brand must be plain text without a logo, box, background, border or shadow: " + repr(sidebar_logo))
               capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
+              capture_screenshot(page, out / "19-dashboard-activity-desktop.png", full_page=True)
               for nav, filename in [("clients","03-users-desktop.png"),("create","04-create-desktop.png"),("servers","05-servers-desktop.png"),("protocols","06-protocols-desktop.png"),("reports","07-reports-desktop.png"),("settings","08-settings-desktop.png")]:
                   locator = page.locator('[data-nav="' + nav + '"]').first
                   if not locator.count():
@@ -447,6 +457,10 @@ jobs:
                           pagination:!!document.querySelector('#clients .client-pagination'),
                           readableActions:document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child').length>=7,
                           actionLabels:[...document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child')].map(e=>e.textContent.trim()),
+                          actionGridColumns:getComputedStyle(document.querySelector('#clients .clients-table tbody .actions')).gridTemplateColumns.split(' ').length,
+                          actionButtonMinHeight:Math.min(...[...document.querySelectorAll('#clients .clients-table tbody .client-action')].map(e=>e.getBoundingClientRect().height)),
+                          actionLabelMinFont:Math.min(...[...document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child')].map(e=>parseFloat(getComputedStyle(e).fontSize)||0)),
+                          actionGridWidth:document.querySelector('#clients .clients-table tbody .actions')?.getBoundingClientRect().width||0,
                           table,details,
                           sameRow:!!table&&!!details&&Math.abs(table.y-details.y)<=2,
                           inspectorRightOfTable:!!table&&!!details&&table.x<details.x&&table.right<=details.x+2
@@ -455,7 +469,9 @@ jobs:
                       print("CLIENT_TABLE_VIEW=" + repr(client_view))
                       if (client_view["rows"]<1 or not client_view["detail"] or not client_view["pagination"] or not client_view["readableActions"]
                               or not client_view["sameRow"] or not client_view["inspectorRightOfTable"]
-                              or client_view["table"]["width"]<600 or client_view["details"]["width"]<250):
+                              or client_view["table"]["width"]<600 or client_view["details"]["width"]<250
+                              or client_view["actionGridColumns"]<4 or client_view["actionButtonMinHeight"]<34
+                              or client_view["actionLabelMinFont"]<10.5 or client_view["actionGridWidth"]<300):
                           raise SystemExit("Desktop client table/detail split diverged from the reference: " + repr(client_view))
                   elif nav == "protocols":
                       page.wait_for_function("""() => {
@@ -677,7 +693,12 @@ jobs:
                   raise SystemExit("Mobile layout has horizontal overflow: " + repr(mobile_overflow))
               if mobile_overflow["headerHeight"] is None or mobile_overflow["headerHeight"] > 430:
                   raise SystemExit("Mobile toolbar is excessively tall instead of using compact controls: " + repr(mobile_overflow))
+              mobile_activity=mobile.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,visible:getComputedStyle(document.getElementById('dashboardActivityCard')).display!=='none',rows:document.querySelectorAll('#dashboardActivityList .dashboard-activity-item').length,cardHeight:document.getElementById('dashboardActivityCard')?.getBoundingClientRect().height||0})""")
+              print("MOBILE_DASHBOARD_ACTIVITY=" + repr(mobile_activity))
+              if not mobile_activity["visible"] or mobile_activity["rows"]<1 or mobile_activity["documentWidth"]>mobile_activity["viewport"]+1:
+                  raise SystemExit("Mobile dashboard activity list is missing, empty, or overflowing: " + repr(mobile_activity))
               capture_screenshot(mobile, out / "09-dashboard-mobile.png", full_page=False)
+              capture_screenshot(mobile, out / "19-dashboard-activity-mobile.png", full_page=True)
               toggle = mobile.locator("#menuToggle")
               if not toggle.count():
                   raise SystemExit("Mobile drawer toggle is missing")
