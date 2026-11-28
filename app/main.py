@@ -3548,7 +3548,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard:not(.nav-hidden){
  min-width:0!important;
  margin:0!important;
  padding:16px!important;
- min-height:160px!important;
+ min-height:250px!important;
  height:auto!important;
  align-self:start!important;
  background:linear-gradient(145deg,#101011,#070708)!important;
@@ -3585,7 +3585,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-m
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-grid{
  display:grid!important;
- grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ grid-template-columns:repeat(2,minmax(0,1fr))!important;
  gap:10px!important;
  min-width:0!important;
 }
@@ -3595,8 +3595,8 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
  justify-content:space-between!important;
  gap:11px!important;
  min-width:0!important;
- min-height:88px!important;
- padding:11px 12px!important;
+ min-height:102px!important;
+ padding:13px 14px!important;
  border:1px solid rgba(185,188,196,.15)!important;
  border-radius:12px!important;
  background:linear-gradient(145deg,rgba(22,22,24,.94),rgba(10,10,11,.94))!important;
