@@ -85,7 +85,7 @@ def test_profile_paths_match_exact_nginx_asset_locations():
     source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
     nginx = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
     profile_paths = re.findall(r'"path":"(/assets/[^"]+)"', source.split("DATA_DIR=", 1)[0])
-    nginx_paths = re.findall(r"location\\s+(?:=\\s+|\\^~\\s+)?(/assets/[^\\s{]+)\\s*\\{", nginx)
+    nginx_paths = [line.strip().split()[2] for line in nginx.splitlines() if line.strip().startswith("location ") and "/assets/" in line]
     assert len(profile_paths) == 13
     assert len(set(profile_paths)) == 13
     assert set(profile_paths) == set(nginx_paths)
