@@ -191,6 +191,8 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert 'id="dashboardComponentStatus"' in response.text
     assert 'id="dashboardQuickCard"' in response.text
     assert 'id="dashboardQuickDetails"' in response.text
+    assert 'id="dashboardActivityCard"' in response.text
+    assert 'id="dashboardActivityList"' in response.text
     assert 'data-i18n="quickDetails"' in response.text
     assert 'class="dashboard-quick-actions"' in response.text
     assert 'onclick="showSection(\'create\')"' in response.text
@@ -211,6 +213,13 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert "function scheduleClientRender()" in dashboard_script.text
     assert "activeSection==='dashboard'||activeSection==='metrics'" in dashboard_script.text
     assert "function renderDashboardQuickDetails(data=latestOverview)" in dashboard_script.text
+    assert "const dashboardActivity=document.getElementById('dashboardActivityList')" in dashboard_script.text
+    assert "dashboard-activity-item" in dashboard_script.text
+    assert ".dashboard-activity-grid{grid-template-columns:repeat(4,minmax(0,1fr))" in dashboard_script.text or "dashboard-activity-grid" in response.text
+    assert ".clients-layout .clients-table .actions{" in response.text
+    assert "grid-template-columns:repeat(4,minmax(0,1fr))!important" in response.text
+    assert "min-height:37px!important" in response.text
+    assert "font-size:11px!important" in response.text
     assert "latestService:'آخرین سرویس ساخته‌شده'" in dashboard_script.text
     assert "latestPanelChange:'آخرین تغییر پنل'" in dashboard_script.text
     assert "latestBackup:'آخرین پشتیبان'" in dashboard_script.text
