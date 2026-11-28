@@ -234,9 +234,11 @@ jobs:
                 const quickDetailRows=[...document.querySelectorAll('#dashboardQuickDetails .quick-detail-row')];
                 const quickDetailLabels=quickDetailRows.map(row=>row.querySelector('.quick-detail-copy .small')?.textContent?.trim()||'');
                 const quickDetailValues=quickDetailRows.map(row=>row.querySelector('strong')?.textContent?.trim()||'');
+                const quickActionButtons=[...document.querySelectorAll('#dashboardQuickCard .dashboard-quick-actions button')];
+                const quickActionLabels=quickActionButtons.map(button=>button.innerText.replace(/\s+/g,' ').trim());
                 const overlaps=(x,y)=>!(x.x+x.width<=y.x || y.x+y.width<=x.x || x.y+x.height<=y.y || y.y+y.height<=x.y);
                 const sameRow=Math.max(chart.y,health.y,quick.y)-Math.min(chart.y,health.y,quick.y)<2;
-                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,top,stats,chart,health,quick,sameRow,activity,quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues,
+                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,top,stats,chart,health,quick,sameRow,activity,quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues,quickActionCount:quickActionButtons.length,quickActionLabels,
                   chartXBeforeHealth:chart.x<health.x,healthXBeforeQuick:health.x<quick.x,
                   statsChartOverlap:overlaps(stats,chart),statsHealthOverlap:overlaps(stats,health),statsQuickOverlap:overlaps(stats,quick),
                   chartHealthOverlap:overlaps(chart,health),chartQuickOverlap:overlaps(chart,quick),healthQuickOverlap:overlaps(health,quick),
@@ -270,6 +272,8 @@ jobs:
                   raise SystemExit("Dashboard cards overlap: " + repr(dashboard_layout))
               if dashboard_layout["quickDetailCount"] != 3 or any(not label for label in dashboard_layout["quickDetailLabels"]):
                   raise SystemExit("Dashboard quick-details card must render its three reference rows: " + repr(dashboard_layout["quickDetailLabels"]))
+              if dashboard_layout["quickActionCount"] != 4 or not all(any(label in text for text in dashboard_layout["quickActionLabels"]) for label in ("ساخت سرویس","مدیریت کاربران","عیب‌یابی","پایش زنده")):
+                  raise SystemExit("Dashboard quick-action buttons are missing or unreadable: " + repr(dashboard_layout["quickActionLabels"]))
               expected_quick_values = ("user123", "پروفایل‌های اتصال به‌روزرسانی شدند", "نسخهٔ پشتیبان آماده شد")
               if tuple(dashboard_layout["quickDetailValues"]) != expected_quick_values:
                   raise SystemExit("Dashboard quick-details data does not match the seeded reference fixture: " + repr(dashboard_layout["quickDetailValues"]))
@@ -363,6 +367,10 @@ jobs:
                       profile_checks = page.locator('#clientProfileChoices input[name="clientProfile"]')
                       if profile_checks.count() < 2:
                           raise SystemExit("Service creation must expose multiple selectable protocol profiles")
+                      for field_id in ("name","note","days","quota"):
+                          label=page.locator('label[for="' + field_id + '"]')
+                          if label.count()!=1:
+                              raise SystemExit("Service creation field is missing one visible label: " + field_id)
                       originally_checked = profile_checks.evaluate_all("(els) => els.map((e) => e.checked)")
                       profile_checks.nth(0).check()
                       profile_checks.nth(1).check()
@@ -371,6 +379,30 @@ jobs:
                       if checked_count < 2:
                           raise SystemExit("Service creation protocol choices behave as single-select instead of multi-select")
                       profile_checks.evaluate_all("(els, prior) => els.forEach((e, i) => { if (e.checked !== prior[i]) e.click(); })", originally_checked)
+                      # Submit a real service through the UI, then verify that the overview counters
+                      # and the latest-service row refresh without requiring a manual page reload.
+                      page.locator('#creationTabGeneral').click()
+                      page.locator('#name').fill("visual-created-client")
+                      page.locator('#note').fill("Created by browser regression test")
+                      page.locator('#creationTabLimits').click()
+                      page.locator('#days').fill("14")
+                      page.locator('#quota').fill("5")
+                      page.locator('#creationTabProfiles').click()
+                      page.locator('#clientProfileChoices input[name="clientProfile"]:enabled').first.check()
+                      total_before=int(page.locator('#total').inner_text().strip())
+                      page.locator('.creation-submit-row button').click()
+                      page.wait_for_function("document.getElementById('dashboardActionStatus')?.textContent.includes('visual-created-client')", timeout=15000)
+                      page.wait_for_function("document.querySelector('#dashboardQuickDetails .quick-detail-row strong')?.textContent.trim()==='visual-created-client'", timeout=10000)
+                      total_after=int(page.locator('#total').inner_text().strip())
+                      if total_after != total_before + 1:
+                          raise SystemExit("Creating a client did not refresh the dashboard total: " + repr({"before":total_before,"after":total_after}))
+                      capture_screenshot(page, out / "17-dashboard-after-create.png", full_page=False)
+                      page.locator('[data-nav="clients"]').first.click()
+                      page.wait_for_function("document.querySelector('#clients .clients-table tbody')?.innerText.includes('visual-created-client')", timeout=10000)
+                      capture_screenshot(page, out / "18-users-after-create-desktop.png", full_page=False)
+                      page.locator('[data-nav="create"]').first.click()
+                      assert_active_section("create")
+                      page.locator('#creationTabProfiles').click()
                   if nav == "servers":
                       page.wait_for_function("""() => {
                         const e=document.getElementById('serverStatusGrid');
@@ -413,13 +445,15 @@ jobs:
                           rows:document.querySelectorAll('#clients .clients-table tbody tr').length,
                           detail:!!document.querySelector('#clientDetailsPanel .client-detail-head'),
                           pagination:!!document.querySelector('#clients .client-pagination'),
+                          readableActions:document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child').length>=7,
+                          actionLabels:[...document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child')].map(e=>e.textContent.trim()),
                           table,details,
                           sameRow:!!table&&!!details&&Math.abs(table.y-details.y)<=2,
                           inspectorRightOfTable:!!table&&!!details&&table.x<details.x&&table.right<=details.x+2
                         };
                       }""")
                       print("CLIENT_TABLE_VIEW=" + repr(client_view))
-                      if (client_view["rows"]<1 or not client_view["detail"] or not client_view["pagination"]
+                      if (client_view["rows"]<1 or not client_view["detail"] or not client_view["pagination"] or not client_view["readableActions"]
                               or not client_view["sameRow"] or not client_view["inspectorRightOfTable"]
                               or client_view["table"]["width"]<600 or client_view["details"]["width"]<250):
                           raise SystemExit("Desktop client table/detail split diverged from the reference: " + repr(client_view))
@@ -487,6 +521,25 @@ jobs:
               subscription.wait_for_selector(".profile-choice", timeout=5000)
               if subscription.locator(".profile-choice").count() < 3 or not subscription.locator(".hero h1").count():
                   raise SystemExit("Subscription page is missing its service overview or connection profiles")
+              profile_meta_count=subscription.locator(".profile-choice .profile-service-meta").count()
+              profile_card_count=subscription.locator(".profile-choice").count()
+              profile_meta_text=" ".join(subscription.locator(".profile-choice .profile-service-meta").all_text_contents())
+              if profile_meta_count!=profile_card_count or "GB" not in profile_meta_text or "روز باقی‌مانده" not in profile_meta_text:
+                  raise SystemExit("Each subscription profile must show used/total volume and remaining days: " + profile_meta_text)
+              ping_button=subscription.locator("#measureProfileLatency")
+              if not ping_button.is_visible() or "تست پینگ" not in ping_button.inner_text():
+                  raise SystemExit("Subscription page is missing its clear ping-test button")
+              with subscription.expect_response(lambda response: response.url.endswith("/diagnostics") and response.request.method=="GET", timeout=10000) as ping_response:
+                  ping_button.click()
+              if ping_response.value.status!=200:
+                  raise SystemExit("Subscription ping route returned HTTP " + str(ping_response.value.status))
+              subscription.wait_for_function("document.querySelector('#profileLatencyStatus')?.textContent.includes('کانفیگ پاسخ دادند')", timeout=20000)
+              subscription.wait_for_function("document.querySelectorAll('.profile-choice[data-measurement-type=\"server-route-response\"]').length>0", timeout=5000)
+              if subscription.locator(".profile-choice[data-measured-ok=\"true\"]").count()<1:
+                  raise SystemExit("Subscription ping test returned no successful profile route measurements")
+              ping_note=subscription.locator("#profileLatencyStatus").inner_text()
+              if "پینگ گوشی" not in ping_note or "دانلود/آپلود" not in ping_note:
+                  raise SystemExit("Subscription ping disclaimer is missing: " + ping_note)
               subscription.locator("#clientUsageChart").wait_for(state="visible", timeout=5000)
               chart_checks = []
               for chart_days in (7, 30, 90):
@@ -554,6 +607,10 @@ jobs:
               print("SUBSCRIPTION_MOBILE_OVERFLOW=" + repr(sub_overflow))
               if max(sub_overflow["documentWidth"],sub_overflow["bodyWidth"]) > sub_overflow["viewport"] + 1:
                   raise SystemExit("Subscription page has horizontal overflow: " + repr(sub_overflow))
+              mobile_profile_meta=subscription_mobile.locator(".profile-choice .profile-service-meta").count()
+              mobile_profile_count=subscription_mobile.locator(".profile-choice").count()
+              if mobile_profile_meta!=mobile_profile_count:
+                  raise SystemExit("Mobile subscription cards are missing volume/expiry metadata")
               sub_mobile_layout = subscription_mobile.evaluate("""() => {
                 const box = selector => {
                   const e = document.querySelector(selector);
@@ -709,8 +766,9 @@ jobs:
                   noOverlap:!!table&&!!details&&(table.bottom<=details.y+1||details.bottom<=table.y+1)};
               }""")
               print("MOBILE_CLIENTS_LAYOUT=" + repr(mobile_clients))
-              if max(mobile_clients["documentWidth"],mobile_clients["bodyWidth"])>mobile_clients["viewport"]+1 or not mobile_clients["noOverlap"] or mobile_clients["rowDisplay"]!="grid" or mobile_clients["tableScrollWidth"]>mobile_clients["viewport"]+1:
-                  raise SystemExit("Mobile user-management layout overflows, clips a table, or overlaps: " + repr(mobile_clients))
+              mobile_action_labels=mobile.locator("#clients .clients-table tbody tr").first.locator(".client-action span:last-child").all_text_contents()
+              if max(mobile_clients["documentWidth"],mobile_clients["bodyWidth"])>mobile_clients["viewport"]+1 or not mobile_clients["noOverlap"] or mobile_clients["rowDisplay"]!="grid" or mobile_clients["tableScrollWidth"]>mobile_clients["viewport"]+1 or len(mobile_action_labels)<7:
+                  raise SystemExit("Mobile user-management layout overflows, clips a table, or has unclear controls: " + repr({"layout":mobile_clients,"actions":mobile_action_labels}))
               capture_screenshot(mobile, out / "13-users-mobile.png", full_page=True)
               # Navigation to another section closes the mobile drawer; reopen it before selecting the next page.
               mobile.evaluate("""() => {
