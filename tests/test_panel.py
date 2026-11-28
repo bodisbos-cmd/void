@@ -197,7 +197,6 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert 'onclick="showSection(\'clients\')"' in response.text
     assert 'id="dashboardActionStatus"' in response.text
     assert "Final UI quality pass" in response.text
-    assert "کپی ساب" in dashboard_script.text if "dashboard_script" in locals() else True
     assert 'id="dashboardStatusAccessible"' in response.text
     assert 'id="globalSearch"' in response.text
     assert 'id="panelHelpDialog"' in response.text
@@ -206,6 +205,8 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     dashboard_script = client.get("/dashboard.js")
     assert dashboard_script.status_code == 200
     assert "function runGlobalSearch()" in dashboard_script.text
+    assert "کپی ساب" in dashboard_script.text
+    assert "ریست حجم" in dashboard_script.text
     assert 'oninput="scheduleClientRender()"' in response.text
     assert "function scheduleClientRender()" in dashboard_script.text
     assert "activeSection==='dashboard'||activeSection==='metrics'" in dashboard_script.text
