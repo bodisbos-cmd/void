@@ -104,7 +104,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     profiles = client.get("/api/settings").json()["profiles"]
     websocket = next(p for p in profiles if p["key"] == "ws")
     assert websocket["network"] == "ws"
-    assert websocket["path"] == "/ws"
+    assert websocket["path"] == "/assets/socket"
     assert websocket["port"] == 10001
     assert websocket["protocol"] == "vless"
     assert any(p["experimental"] for p in profiles)
@@ -778,7 +778,7 @@ def test_profile_probe_does_not_mark_failed_upgrade_as_healthy(
 ):
     _stub_profile_probe(monkeypatch, http_status)
     profile = {
-        "key": "ws", "label": "WebSocket", "path": "/ws",
+        "key": "ws", "label": "WebSocket", "path": "/assets/socket",
         "port": 10001, "network": "ws", "mode": None,
         "protocol": "vless", "enabled": True,
     }
@@ -1066,10 +1066,10 @@ def test_dashboard_has_persian_english_toggle(client):
 
 def test_nginx_xhttp_uses_prefix_locations():
     config = (Path(__file__).resolve().parents[1] / "nginx" / "default.conf").read_text(encoding="utf-8")
-    assert "location ^~ /xhttp {" in config
-    assert "location ^~ /xhttp-packet {" in config
-    assert "location = /xhttp {" not in config
-    assert "location = /xhttp-packet {" not in config
+    assert "location ^~ /assets/stream {" in config
+    assert "location ^~ /assets/packet {" in config
+    assert "location = /assets/stream {" not in config
+    assert "location = /assets/packet {" not in config
 
 def test_health_endpoint(client):
     response = client.get("/health")
