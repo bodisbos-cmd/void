@@ -31,12 +31,12 @@ def test_nginx_connection_capacity_is_bounded_and_above_default():
 def test_nginx_xhttp_routes_use_matching_upstreams():
     config = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
     for route, upstream in (
-        ("/xhttp-stream-up-alt", "xray_xhttp_stream_up_alt"),
-        ("/xhttp-stream-one-alt", "xray_xhttp_stream_one_alt"),
-        ("/xhttp-stream-up", "xray_xhttp_stream_up"),
-        ("/xhttp-stream-one", "xray_xhttp_stream_one"),
-        ("/xhttp-packet", "xray_xhttp_packet"),
-        ("/xhttp", "xray_xhttp_auto"),
+        ("/assets/stream-up-alt", "xray_xhttp_stream_up_alt"),
+        ("/assets/stream-one-alt", "xray_xhttp_stream_one_alt"),
+        ("/assets/stream-up", "xray_xhttp_stream_up"),
+        ("/assets/stream-one", "xray_xhttp_stream_one"),
+        ("/assets/packet", "xray_xhttp_packet"),
+        ("/assets/stream", "xray_xhttp_auto"),
     ):
         assert f"location ^~ {route}" in config
         assert f"proxy_pass http://{upstream};" in config
