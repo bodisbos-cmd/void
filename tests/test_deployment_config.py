@@ -60,7 +60,9 @@ def test_docker_build_avoids_external_frontend_and_railway_invalid_cache_mount_i
     # two actual runtime image dependencies. BuildKit bundles a Dockerfile
     # frontend, so this project does not need an external syntax image.
     assert not dockerfile.startswith("# syntax=")
-    assert "pip install --no-cache-dir --no-compile -r requirements.txt" in dockerfile
+    assert "FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim@sha256:a3fdff607889036fef414975e3701d14a2b6734ffec10cbdd5ce60d2b6c8853a" in dockerfile
+    assert "uv pip install --system --no-cache -r requirements.txt" in dockerfile
+    assert "public.ecr.aws/docker/library/python" not in dockerfile
     assert "apt-get update" in dockerfile
     assert "apt-get install -y --no-install-recommends" in dockerfile
     assert "rm -rf /var/lib/apt/lists/*" in dockerfile
