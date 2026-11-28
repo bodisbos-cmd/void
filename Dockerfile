@@ -1,8 +1,8 @@
 FROM ghcr.io/xtls/xray-core:26.10.31 AS xray
 
-# Docker Official Images are mirrored here by Docker's verified ECR account.
-# This avoids depending on Docker Hub for the Python base image pull.
-FROM public.ecr.aws/docker/library/python:3.12-slim-bookworm
+# Pin the official Astral GHCR runtime image to avoid the Public ECR
+# data-limit 429s observed while building on CI and to keep Python at 3.12.
+FROM ghcr.io/astral-sh/uv:0.13.10-python3.12-trixie-slim@sha256:a3fdff607889036fef414975e3701d14a2b6734ffec10cbdd5ce60d2b6c8853a
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -21,8 +21,10 @@ RUN /usr/local/bin/xray version
 
 WORKDIR /app
 COPY requirements.txt ./requirements.txt
-# Runtime bytecode and pip's download cache are not needed in the final image.
-RUN pip install --no-cache-dir --no-compile -r requirements.txt
+# Install the locked runtime requirements into the image's system Python.
+RUN uv --version \
+ && python --version \
+ && uv pip install --system --no-cache -r requirements.txt
 COPY app ./app
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
