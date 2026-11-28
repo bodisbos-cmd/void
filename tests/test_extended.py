@@ -387,7 +387,8 @@ def test_all_protocol_profiles_generate_distinct_valid_uri_schemes(client):
             names.append(json.loads(base64.b64decode(item[len("vmess://"):]))["ps"])
         else:
             names.append(unquote(urlsplit(item).fragment))
-    assert names == ["abysstunnel 🇳🇱"] * len(decoded)
+    assert names[0] == "AbyssTunnel 🇳🇱 | 0.00 GB / نامحدود ✅ | بدون انقضا"
+    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(decoded) - 1)
     config = panel.make_xray_config()
     inbound = [x for x in config["inbounds"] if x.get("tag", "").startswith("in-")]
     assert len(inbound) == 9
