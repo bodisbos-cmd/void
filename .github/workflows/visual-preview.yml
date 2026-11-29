@@ -231,8 +231,8 @@ jobs:
                   if (not geometry["cardInsideViewport"] or not geometry["layoutInsideViewport"]
                       or not geometry["controlsInsideCard"] or geometry["footerOverlap"]
                       or not geometry["footerLinksVisible"] or not geometry["footerInsideDocument"]
-                      or geometry["overflowY"] not in ("auto","scroll","visible")
-                  or (width <= 1100 and (not geometry["cardCentered"] or not geometry["footerCentered"]))):
+                          or geometry["overflowY"] not in ("auto","scroll","visible")
+                      or (width <= 1100 and (not geometry["cardCentered"] or not geometry["footerCentered"]))):
                       raise SystemExit("Login elements are clipped, overlapping or unreachable on " + profile_name + ": " + repr(geometry))
                   if screenshot:
                       if not capture_screenshot(target, out / ("login-" + profile_name + ".png"), full_page=True):
