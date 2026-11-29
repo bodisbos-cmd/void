@@ -1319,7 +1319,7 @@ body.login-page .login-reference-footer{pointer-events:auto!important;max-width:
  html body.login-page .login-reference-footer a{font-size:10px!important;white-space:nowrap!important}
 }
 @media(max-width:700px){
- body.login-page .login-layout{
+ html body.login-page .login-layout{
   min-height:100svh!important;padding-top:max(18px,env(safe-area-inset-top))!important;
   padding-right:max(12px,env(safe-area-inset-right))!important;
   padding-left:max(12px,env(safe-area-inset-left))!important;
