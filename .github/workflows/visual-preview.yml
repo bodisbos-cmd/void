@@ -163,6 +163,92 @@ jobs:
                       or not login_geometry["logoSeparatedFromCard"] or not login_geometry["referenceScale"]):
                   raise SystemExit("Approved logo asset or login composition is incorrect: " + repr(login_geometry))
               capture_screenshot(page, out / "01-login-desktop.png", full_page=False)
+              # Exercise the real login UI on common phone, tablet, laptop, Mac and desktop viewports.
+              # Touch emulation models responsive behavior; it does not certify physical hardware or native Safari.
+              login_profiles = [
+                  ("phone-320x568",320,568,True,True,2,True),
+                  ("android-360x800",360,800,True,True,2,True),
+                  ("iphone-375x667",375,667,True,True,2,False),
+                  ("iphone-390x844",390,844,True,True,3,True),
+                  ("phone-430x932",430,932,True,True,3,False),
+                  ("phone-landscape-568x320",568,320,True,True,2,False),
+                  ("phone-landscape-844x390",844,390,True,True,2,True),
+                  ("ipad-portrait-768x1024",768,1024,True,True,2,True),
+                  ("ipad-portrait-810x1080",810,1080,True,True,2,False),
+                  ("ipad-landscape-1024x768",1024,768,True,True,2,True),
+                  ("laptop-1024x768",1024,768,False,False,1,False),
+                  ("laptop-1280x720",1280,720,False,False,1,False),
+                  ("laptop-1366x768",1366,768,False,False,1,True),
+                  ("macbook-1440x900",1440,900,False,False,2,True),
+                  ("desktop-1920x1080",1920,1080,False,False,1,True),
+                  ("ultrawide-2560x1440",2560,1440,False,False,1,False),
+              ]
+              login_results = []
+              for profile_name, width, height, mobile_mode, touch_mode, scale, screenshot in login_profiles:
+                  target = browser.new_page(
+                      viewport={"width":width,"height":height}, device_scale_factor=scale,
+                      is_mobile=mobile_mode, has_touch=touch_mode
+                  )
+                  target.set_default_timeout(6000)
+                  target.set_default_navigation_timeout(12000)
+                  target.on("pageerror", lambda e, name=profile_name: errors.append(name + ": " + str(e) + " | " + str(getattr(e, "stack", ""))))
+                  response = target.goto(base + "/login", wait_until="domcontentloaded")
+                  if response is None or response.status != 200:
+                      raise SystemExit("Login page failed to load on " + profile_name + ": " + repr(response.status if response else None))
+                  target.locator("#username").wait_for(state="visible")
+                  target.locator("#password").wait_for(state="visible")
+                  target.locator(".login-reference-footer a").first.wait_for(state="visible")
+                  geometry = target.evaluate("""() => {
+                    const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+                    const visible=e=>!!e&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&rect(e).width>0&&rect(e).height>0;
+                    const card=document.querySelector('.login-layout>.card'),footer=document.querySelector('.login-reference-footer'),layout=document.querySelector('.login-layout');
+                    const c=rect(card),f=rect(footer),l=rect(layout);
+                    const controls=['#username','#password','form button[type="submit"]'].map(s=>rect(document.querySelector(s)));
+                    const links=[...document.querySelectorAll('.login-reference-footer a')].map(e=>({text:e.textContent.trim(),href:e.getAttribute('href'),visible:visible(e),box:rect(e)}));
+                    const overlap=c&&f&&!(c.right<=f.x||f.right<=c.x||c.bottom<=f.y||f.bottom<=c.y);
+                    const within=(r,parent)=>!!r&&!!parent&&r.x>=parent.x-1&&r.right<=parent.right+1&&r.y>=parent.y-1&&r.bottom<=parent.bottom+1;
+                    return {
+                      viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,touch:navigator.maxTouchPoints>0},
+                      document:{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,bodyWidth:document.body.scrollWidth,bodyHeight:document.body.scrollHeight},
+                      overflowY:getComputedStyle(document.body).overflowY,layout:l,card:c,footer:f,footerPosition:getComputedStyle(footer).position,
+                      controls,controlsInsideCard:controls.every(r=>within(r,c)),
+                      footerOverlap:overlap,footerLinks:links,footerLinksVisible:links.length===3&&links.every(x=>x.visible),
+                      footerInsideDocument:!!f&&f.x>=-1&&f.right<=innerWidth+1&&f.y>=-1&&f.bottom<=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)+1,
+                      cardInsideViewport:!!c&&c.x>=-1&&c.right<=innerWidth+1&&c.y>=-1,
+                      layoutInsideViewport:!!l&&l.x>=-1&&l.right<=innerWidth+1
+                    };
+                  }""")
+                  print("LOGIN_RESPONSIVE_" + profile_name.upper().replace("-","_") + "=" + repr(geometry), flush=True)
+                  actual_width = max(geometry["document"]["width"],geometry["document"]["bodyWidth"])
+                  if actual_width > width + 1:
+                      raise SystemExit("Horizontal overflow on " + profile_name + ": " + repr(geometry))
+                  if (not geometry["cardInsideViewport"] or not geometry["layoutInsideViewport"]
+                      or not geometry["controlsInsideCard"] or geometry["footerOverlap"]
+                      or not geometry["footerLinksVisible"] or not geometry["footerInsideDocument"]
+                      or geometry["overflowY"] not in ("auto","scroll","visible")):
+                      raise SystemExit("Login elements are clipped, overlapping or unreachable on " + profile_name + ": " + repr(geometry))
+                  if screenshot:
+                      if not capture_screenshot(target, out / ("login-" + profile_name + ".png"), full_page=True):
+                          raise SystemExit("Could not save responsive login screenshot for " + profile_name)
+                  if profile_name in ("iphone-390x844","ipad-portrait-768x1024"):
+                      toggle=target.locator(".login-password-toggle")
+                      toggle.click()
+                      if target.locator("#password").get_attribute("type") != "text":
+                          raise SystemExit("Password visibility toggle did not open on " + profile_name)
+                      toggle.click()
+                      if target.locator("#password").get_attribute("type") != "password":
+                          raise SystemExit("Password visibility toggle did not close on " + profile_name)
+                      target.locator(".login-extra-row a").click()
+                      if not target.locator("#loginHelpDialog").evaluate("(e)=>e.open"):
+                          raise SystemExit("Password recovery dialog did not open on " + profile_name)
+                      target.locator("#loginHelpDialog .modal-top button").click()
+                      if target.locator("#loginHelpDialog").evaluate("(e)=>e.open"):
+                          raise SystemExit("Password recovery dialog did not close on " + profile_name)
+                  login_results.append({"profile":profile_name,"width":width,"height":height,"overflow":actual_width-width})
+                  target.close()
+              print("LOGIN_RESPONSIVE_MATRIX=" + repr(login_results), flush=True)
+              if len(login_results) != len(login_profiles):
+                  raise SystemExit("Responsive login matrix did not finish every viewport.")
               page.locator('input[name="username"]').fill("admin")
               page.locator('input[name="password"]').fill("admin")
               with page.expect_response(lambda response: response.url.endswith("/login") and response.request.method == "POST", timeout=10000) as login_response_info:
