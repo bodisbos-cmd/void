@@ -1542,7 +1542,22 @@ def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(c
     assert "رد کردن" in page.text
     assert "reopenTelegramSupport()" in page.text
     assert "↻ نمایش دوبارهٔ پیام حمایت" in page.text
-    assert 'href="https://t.me/AbyssTunnel"' in page.text.split("PRIVATE BY DESIGN")[-1]
+    created = client.post(
+        "/api/clients",
+        json={"name": "Telegram footer", "duration_days": 30, "quota_gb": 1},
+        headers={"X-CSRF-Token": admin_client(client)},
+    )
+    assert created.status_code == 200
+    subscription_url = client.get(
+        f"/api/clients/{created.json()['id']}/subscription"
+    ).json()["url"]
+    subscription_path = subscription_url.replace("https://testserver", "")
+    subscription_page = client.get(
+        subscription_path,
+        headers={"Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0 Chrome/130"},
+    )
+    assert subscription_page.status_code == 200
+    assert 'href="https://t.me/AbyssTunnel"' in subscription_page.text
 
     dashboard_js = client.get("/dashboard.js").text
     assert "async function checkTelegramSupportPrompt()" in dashboard_js
