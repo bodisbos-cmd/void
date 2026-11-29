@@ -111,7 +111,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     response = client.get("/")
     assert response.status_code == 200
     assert "no-store" in response.headers.get("cache-control", "")
-    assert '/dashboard.js?v=20261018-chart-stallfix1' in response.text
+    assert '/dashboard.js?v=telegram-prompt-roles-reopen1' in response.text
     assert 'id="abyss-theme-system"' in response.text
     assert 'id="abyss-theme-polish"' in response.text
     assert 'id="abyss-theme-controller"' in response.text
@@ -1566,15 +1566,19 @@ def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(c
     assert "function reopenTelegramSupport()" in dashboard_js
     assert "decision})" in dashboard_js
 
-    # An ordinary administrator has an independent first-visit decision.
+    # A separate ordinary administrator gets an independent first-visit decision.
+    now = panel.utc_now()
     with panel.db() as conn:
-        conn.execute("UPDATE panel_admins SET role='admin' WHERE username='admin'")
+        conn.execute(
+            "INSERT INTO panel_admins(id,username,password_hash,role,enabled,created_at,password_changed_at) VALUES(?,?,?,?,1,?,?)",
+            ("telegram-prompt-admin", "prompt_admin", panel.password_hash("StrongPassword123"), "admin", now, now),
+        )
     client.get("/logout")
     login_page = client.get("/login")
     token = re.search(r'name="csrf_token" value="([^"]+)"', login_page.text).group(1)
     response = client.post(
         "/login",
-        data={"username": "admin", "password": "admin", "csrf_token": html.unescape(token)},
+        data={"username": "prompt_admin", "password": "StrongPassword123", "csrf_token": html.unescape(token)},
         follow_redirects=False,
     )
     assert response.status_code == 303
@@ -1588,15 +1592,19 @@ def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(c
     assert dismissed.status_code == 200
     assert client.get("/api/telegram-support-prompt").json() == {"show": False}
 
-    # Read-only viewers may dismiss their own prompt without gaining write access elsewhere.
+    # A separate read-only viewer gets its own prompt and may dismiss only that prompt.
+    now = panel.utc_now()
     with panel.db() as conn:
-        conn.execute("UPDATE panel_admins SET role='viewer' WHERE username='admin'")
+        conn.execute(
+            "INSERT INTO panel_admins(id,username,password_hash,role,enabled,created_at,password_changed_at) VALUES(?,?,?,?,1,?,?)",
+            ("telegram-prompt-viewer", "prompt_viewer", panel.password_hash("StrongPassword123"), "viewer", now, now),
+        )
     client.get("/logout")
     login_page = client.get("/login")
     token = re.search(r'name="csrf_token" value="([^"]+)"', login_page.text).group(1)
     response = client.post(
         "/login",
-        data={"username": "admin", "password": "admin", "csrf_token": html.unescape(token)},
+        data={"username": "prompt_viewer", "password": "StrongPassword123", "csrf_token": html.unescape(token)},
         follow_redirects=False,
     )
     assert response.status_code == 303
