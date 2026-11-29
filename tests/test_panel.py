@@ -1530,7 +1530,7 @@ def test_telegram_support_prompt_is_shown_once_and_persists_after_relogin(client
     assert client.get("/api/telegram-support-prompt").json() == {"show": False}
 
 
-def test_telegram_support_prompt_is_owner_only_and_dashboard_wires_both_actions(client):
+def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(client):
     admin_client(client)
     page = client.get("/")
     assert page.status_code == 200
@@ -1540,17 +1540,20 @@ def test_telegram_support_prompt_is_owner_only_and_dashboard_wires_both_actions(
     assert 'href="https://t.me/AbyssTunnel"' in page.text
     assert "عضویت در کانال تلگرام" in page.text
     assert "رد کردن" in page.text
+    assert "reopenTelegramSupport()" in page.text
+    assert "↻ نمایش دوبارهٔ پیام حمایت" in page.text
+    assert 'href="https://t.me/AbyssTunnel"' in page.text.split("PRIVATE BY DESIGN")[-1]
 
     dashboard_js = client.get("/dashboard.js").text
     assert "async function checkTelegramSupportPrompt()" in dashboard_js
     assert "async function dismissTelegramSupport(decision)" in dashboard_js
-    assert "await checkTelegramSupportPrompt()" in dashboard_js
+    assert "void checkTelegramSupportPrompt()" in dashboard_js
+    assert "function reopenTelegramSupport()" in dashboard_js
     assert "decision})" in dashboard_js
 
+    # An ordinary administrator has an independent first-visit decision.
     with panel.db() as conn:
-        conn.execute(
-            "UPDATE panel_admins SET role='admin' WHERE username='admin'"
-        )
+        conn.execute("UPDATE panel_admins SET role='admin' WHERE username='admin'")
     client.get("/logout")
     login_page = client.get("/login")
     token = re.search(r'name="csrf_token" value="([^"]+)"', login_page.text).group(1)
@@ -1560,4 +1563,64 @@ def test_telegram_support_prompt_is_owner_only_and_dashboard_wires_both_actions(
         follow_redirects=False,
     )
     assert response.status_code == 303
-    assert client.get("/api/telegram-support-prompt").status_code == 403
+    admin_csrf = client.get("/api/overview").json()["csrf"]
+    assert client.get("/api/telegram-support-prompt").json() == {"show": True}
+    dismissed = client.post(
+        "/api/telegram-support-prompt",
+        json={"decision": "skipped"},
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert dismissed.status_code == 200
+    assert client.get("/api/telegram-support-prompt").json() == {"show": False}
+
+    # Read-only viewers may dismiss their own prompt without gaining write access elsewhere.
+    with panel.db() as conn:
+        conn.execute("UPDATE panel_admins SET role='viewer' WHERE username='admin'")
+    client.get("/logout")
+    login_page = client.get("/login")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', login_page.text).group(1)
+    response = client.post(
+        "/login",
+        data={"username": "admin", "password": "admin", "csrf_token": html.unescape(token)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    viewer_csrf = client.get("/api/overview").json()["csrf"]
+    assert client.get("/api/telegram-support-prompt").json() == {"show": True}
+    viewer_dismissed = client.post(
+        "/api/telegram-support-prompt",
+        json={"decision": "skipped"},
+        headers={"X-CSRF-Token": viewer_csrf},
+    )
+    assert viewer_dismissed.status_code == 200
+    assert client.get("/api/telegram-support-prompt").json() == {"show": False}
+
+    # Resellers also receive and can dismiss their own independent prompt.
+    client.get("/logout")
+    with panel.db() as conn:
+        conn.execute("UPDATE panel_admins SET role='owner' WHERE username='admin'")
+    owner_csrf = admin_client(client)
+    created = client.post(
+        "/api/resellers",
+        json={"username": "prompt_reseller", "password": "StrongPassword123", "quota_gb": 2},
+        headers={"X-CSRF-Token": owner_csrf},
+    )
+    assert created.status_code == 200, created.text
+    client.get("/logout")
+    login_page = client.get("/login")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', login_page.text).group(1)
+    response = client.post(
+        "/login",
+        data={"username": "prompt_reseller", "password": "StrongPassword123", "csrf_token": html.unescape(token)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    reseller_csrf = client.get("/api/overview").json()["csrf"]
+    assert client.get("/api/telegram-support-prompt").json() == {"show": True}
+    reseller_dismissed = client.post(
+        "/api/telegram-support-prompt",
+        json={"decision": "joined"},
+        headers={"X-CSRF-Token": reseller_csrf},
+    )
+    assert reseller_dismissed.status_code == 200
+    assert client.get("/api/telegram-support-prompt").json() == {"show": False}
