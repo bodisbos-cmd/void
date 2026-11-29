@@ -203,7 +203,7 @@ jobs:
                     const visible=e=>!!e&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&rect(e).width>0&&rect(e).height>0;
                     const card=document.querySelector('.login-layout>.card'),footer=document.querySelector('.login-reference-footer'),layout=document.querySelector('.login-layout');
                     const c=rect(card),f=rect(footer),l=rect(layout);
-                    const controls=['#username','#password','form button[type="submit"]'].map(s=>rect(document.querySelector(s)));
+                    const controls=['#username','#password','form button:not(.login-password-toggle)'].map(s=>rect(document.querySelector(s)));
                     const links=[...document.querySelectorAll('.login-reference-footer a')].map(e=>({text:e.textContent.trim(),href:e.getAttribute('href'),visible:visible(e),box:rect(e)}));
                     const overlap=c&&f&&!(c.right<=f.x||f.right<=c.x||c.bottom<=f.y||f.bottom<=c.y);
                     const within=(r,parent)=>!!r&&!!parent&&r.x>=parent.x-1&&r.right<=parent.right+1&&r.y>=parent.y-1&&r.bottom<=parent.bottom+1;
