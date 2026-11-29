@@ -1300,19 +1300,23 @@ body.login-page .login-layout>.card form>button[type="submit"]{min-height:48px!i
 body.login-page .login-layout>.card h1{max-width:100%;overflow-wrap:anywhere;line-height:1.55}
 body.login-page .login-reference-footer{pointer-events:auto!important;max-width:calc(100vw - 32px)!important}
 @media(max-width:1100px){
- body.login-page .login-layout{
-  grid-template-columns:minmax(0,1fr)!important;justify-items:center!important;align-content:safe center!important;
+ html body.login-page .login-layout{
+  grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important;
+  justify-items:center!important;align-content:safe center!important;
   gap:0!important;padding:clamp(18px,4vh,40px) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))!important;
  }
- body.login-page .login-visual{display:none!important}
- body.login-page .login-layout>.card{width:min(460px,100%)!important;max-width:460px!important}
- body.login-page .login-reference-footer{
+ html body.login-page .login-visual{display:none!important}
+ html body.login-page .login-layout>.card{
+  grid-column:1!important;grid-row:1!important;width:min(460px,100%)!important;max-width:460px!important;
+ }
+ html body.login-page .login-reference-footer{
+  grid-column:1!important;grid-row:2!important;justify-self:center!important;align-self:start!important;
   position:relative!important;left:auto!important;right:auto!important;bottom:auto!important;top:auto!important;
   width:min(560px,100%)!important;max-width:100%!important;margin:14px auto 0!important;
   justify-content:space-between!important;gap:12px!important;flex-wrap:wrap!important;
  }
- body.login-page .login-reference-footer .login-footer-links{display:flex!important;flex-wrap:wrap!important;gap:9px!important;min-width:0!important}
- body.login-page .login-reference-footer a{font-size:10px!important;white-space:nowrap!important}
+ html body.login-page .login-reference-footer .login-footer-links{display:flex!important;flex-wrap:wrap!important;gap:9px!important;min-width:0!important}
+ html body.login-page .login-reference-footer a{font-size:10px!important;white-space:nowrap!important}
 }
 @media(max-width:700px){
  body.login-page .login-layout{
