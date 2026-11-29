@@ -215,7 +215,9 @@ jobs:
                       footerOverlap:overlap,footerLinks:links,footerLinksVisible:links.length===3&&links.every(x=>x.visible),
                       footerInsideDocument:!!f&&f.x>=-1&&f.right<=innerWidth+1&&f.y>=-1&&f.bottom<=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)+1,
                       cardInsideViewport:!!c&&c.x>=-1&&c.right<=innerWidth+1&&c.y>=-1,
-                      layoutInsideViewport:!!l&&l.x>=-1&&l.right<=innerWidth+1
+                      layoutInsideViewport:!!l&&l.x>=-1&&l.right<=innerWidth+1,
+                      cardCentered:!!c&&Math.abs((c.x+c.right)/2-innerWidth/2)<=2,
+                      footerCentered:!!f&&Math.abs((f.x+f.right)/2-innerWidth/2)<=2
                     };
                   }""")
                   print("LOGIN_RESPONSIVE_" + profile_name.upper().replace("-","_") + "=" + repr(geometry), flush=True)
@@ -229,7 +231,8 @@ jobs:
                   if (not geometry["cardInsideViewport"] or not geometry["layoutInsideViewport"]
                       or not geometry["controlsInsideCard"] or geometry["footerOverlap"]
                       or not geometry["footerLinksVisible"] or not geometry["footerInsideDocument"]
-                      or geometry["overflowY"] not in ("auto","scroll","visible")):
+                          or geometry["overflowY"] not in ("auto","scroll","visible")
+                      or (width <= 1100 and (not geometry["cardCentered"] or not geometry["footerCentered"]))):
                       raise SystemExit("Login elements are clipped, overlapping or unreachable on " + profile_name + ": " + repr(geometry))
                   if screenshot:
                       if not capture_screenshot(target, out / ("login-" + profile_name + ".png"), full_page=True):
