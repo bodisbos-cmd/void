@@ -1531,7 +1531,7 @@ def test_telegram_support_prompt_is_shown_once_and_persists_after_relogin(client
 
 
 def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(client):
-    admin_client(client)
+    csrf = admin_client(client)
     page = client.get("/")
     assert page.status_code == 200
     assert 'id="telegramSupportDialog"' in page.text
@@ -1545,7 +1545,7 @@ def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(c
     created = client.post(
         "/api/clients",
         json={"name": "Telegram footer", "duration_days": 30, "quota_gb": 1},
-        headers={"X-CSRF-Token": admin_client(client)},
+        headers={"X-CSRF-Token": csrf},
     )
     assert created.status_code == 200
     subscription_url = client.get(
