@@ -65,6 +65,9 @@ def test_support_url_is_rendered_safely_on_login_and_dashboard(client, monkeypat
     expected_link = f'href="{support_url}" target="_blank" rel="noopener noreferrer"'
     assert expected_link in login.text
     assert 'href="#support-link-not-configured"' not in login.text
+    assert '<div class="login-footer-links">' in login.text
+    assert '<a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام ↗</a>' in login.text
+    assert ".login-reference-footer{position:fixed!important;left:clamp(20px,4.5vw,70px)!important" in login.text
 
     admin_client(client)
     dashboard = client.get("/")
