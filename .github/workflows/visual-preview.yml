@@ -219,9 +219,13 @@ jobs:
                     };
                   }""")
                   print("LOGIN_RESPONSIVE_" + profile_name.upper().replace("-","_") + "=" + repr(geometry), flush=True)
-                  actual_width = max(geometry["document"]["width"],geometry["document"]["bodyWidth"])
+                  actual_width = geometry["document"]["width"]
                   if actual_width > width + 1:
-                      raise SystemExit("Horizontal overflow on " + profile_name + ": " + repr(geometry))
+                      raise SystemExit("Horizontal document overflow on " + profile_name + ": " + repr(geometry))
+                  # body.scrollWidth can include the classic scrollbar gutter with fixed background layers.
+                  # The root scrollWidth is the actual page-level horizontal scroll range.
+                  if geometry["document"]["bodyWidth"] > width + 18:
+                      raise SystemExit("Unexpected body-level horizontal overflow on " + profile_name + ": " + repr(geometry))
                   if (not geometry["cardInsideViewport"] or not geometry["layoutInsideViewport"]
                       or not geometry["controlsInsideCard"] or geometry["footerOverlap"]
                       or not geometry["footerLinksVisible"] or not geometry["footerInsideDocument"]
