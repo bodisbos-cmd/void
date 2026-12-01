@@ -49,18 +49,18 @@ jobs:
           fi
           curl -fsS http://127.0.0.1:18080/health | grep -q '"ok":true'
           curl -fsS http://127.0.0.1:18080/login | grep -q 'name="username"'
-          for path in /assets/socket /assets/httpupgrade /assets/trojan /assets/vmess /assets/connect /assets/upgrade /assets/ss; do
+          for path in /media/ws /media/hu /media/trojan /media/vmess /media/connect /media/upgrade-alt /media/ss; do
             status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' "http://127.0.0.1:18080$path" || true)
             test "$status" != "502"
           done
-          for path in /assets/stream /assets/packet; do
+          for path in /media/stream /media/packet; do
             status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:18080$path" || true)
             test "$status" != "502"
           done
           # These four XHTTP stream-up/stream-one variants timed out in real tunnel
           # smoke tests over the HTTP/1.1 edge, so keep them off by default.
           # Their absent listeners should not be mistaken for a gateway regression.
-          for path in /assets/stream-up /assets/stream-one /assets/stream-up-alt /assets/stream-one-alt; do
+          for path in /media/stream-up /media/stream-one /media/stream-up-alt /media/stream-one-alt; do
             status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:18080$path" || true)
             test "$status" = "502"
           done

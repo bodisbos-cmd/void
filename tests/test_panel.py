@@ -351,19 +351,19 @@ def test_create_pause_subscription_and_revoke(client):
     assert sum(line.startswith("vmess://") for line in configs) == 1
     assert sum(line.startswith("ss://") for line in configs) == 1
     ss_uri = next(line for line in configs if line.startswith("ss://"))
-    assert "plugin=v2ray-plugin%3Btls%3Bhost%3Dtestserver%3Bpath%3D%2Fassets%2Fss" in ss_uri
+    assert "plugin=v2ray-plugin%3Btls%3Bhost%3Dtestserver%3Bpath%3D%2Fmedia%2Fss" in ss_uri
     assert any("type=ws" in line for line in configs)
     assert any("type=httpupgrade" in line for line in configs)
     httpupgrade_configs = [line for line in configs if "type=httpupgrade" in line]
     assert len(httpupgrade_configs) == 2
-    assert any("path=%2Fassets%2Fhttpupgrade" in line and "ed%3D2560" not in line for line in httpupgrade_configs)
-    assert any("path=%2Fassets%2Fupgrade" in line and "ed%3D2560" not in line for line in httpupgrade_configs)
+    assert any("path=%2Fmedia%2Fhu" in line and "ed%3D2560" not in line for line in httpupgrade_configs)
+    assert any("path=%2Fmedia%2Fupgrade-alt" in line and "ed%3D2560" not in line for line in httpupgrade_configs)
     websocket_configs = [line for line in configs if "type=ws" in line]
     assert len(websocket_configs) == 3
-    assert any("path=%2Fassets%2Fsocket%3Fed%3D2560" in line for line in websocket_configs)
-    assert any("path=%2Fassets%2Fconnect%3Fed%3D2560" in line for line in websocket_configs)
-    assert any("path=%2Fassets%2Ftrojan%3Fed%3D2560" in line for line in websocket_configs)
-    assert all("ed%3D2560" in line for line in websocket_configs)
+    assert any("path=%2Fmedia%2Fws" in line for line in websocket_configs)
+    assert any("path=%2Fmedia%2Fconnect" in line for line in websocket_configs)
+    assert any("path=%2Fmedia%2Ftrojan" in line for line in websocket_configs)
+    assert all("ed%3D2560" not in line for line in websocket_configs)
     assert not any("ed%3D2560" in line for line in configs if "type=xhttp" in line)
     assert sum("type=xhttp" in line for line in configs) == 2
     assert any("mode=auto" in line for line in configs)
@@ -1037,6 +1037,12 @@ def test_profile_settings_update_xray_and_subscription(client):
     assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(links) - 1)
     assert not any("Profile%20test" in line or "Profile test" in line for line in links)
     assert any("mode=auto" in line for line in links)
+    query_by_scheme = [urlsplit(line) for line in links if not line.startswith("vmess://")]
+    httpupgrade_paths = [u for u in query_by_scheme if "type=httpupgrade" in u.query]
+    assert httpupgrade_paths and all("ed=2560" not in u.query and "ed%3D2560" not in u.query for u in httpupgrade_paths)
+    assert "ed=2560" not in next(line for line in links if "ss://" in line)
+    inbounds = {item["tag"]: item for item in panel.make_xray_config()["inbounds"]}
+    assert "maxEarlyData" not in inbounds["in-ss_ws"]["streamSettings"]["wsSettings"]
 
 
     rejected = client.patch(
