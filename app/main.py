@@ -19,19 +19,19 @@ APP_NAME="Void"
 # Short location marker shown in client names. Override when deploying outside the Netherlands.
 ABYSS_LOCATION_FLAG=os.getenv("ABYSS_LOCATION_FLAG","🇳🇱").strip() or "🌐"
 PROFILES=[
-    {"key":"ws","label":"WebSocket","network":"ws","path":"/assets/socket","port":10001,"mode":None},
-    {"key":"httpupgrade","label":"HTTPUpgrade","network":"httpupgrade","path":"/assets/httpupgrade","port":10002,"mode":None},
-    {"key":"xhttp_auto","label":"XHTTP · auto","network":"xhttp","path":"/assets/stream","port":10003,"mode":"auto"},
-    {"key":"xhttp_packet_up","label":"XHTTP · packet-up","network":"xhttp","path":"/assets/packet","port":10004,"mode":"packet-up"},
-    {"key":"xhttp_stream_up","label":"XHTTP · stream-up · آزمایشی","network":"xhttp","path":"/assets/stream-up","port":10005,"mode":"stream-up","experimental":True},
-    {"key":"xhttp_stream_one","label":"XHTTP · stream-one · آزمایشی","protocol":"vless","network":"xhttp","path":"/assets/stream-one","port":10006,"mode":"stream-one","experimental":True},
-    {"key":"trojan_ws","label":"Trojan · WebSocket TLS","protocol":"trojan","network":"ws","path":"/assets/trojan","port":10007,"mode":None},
-    {"key":"vmess_ws","label":"VMess · WebSocket TLS","protocol":"vmess","network":"ws","path":"/assets/vmess","port":10008,"mode":None},
-    {"key":"ws_alt","label":"WebSocket · مسیر جایگزین","network":"ws","path":"/assets/connect","port":10010,"mode":None,"subscription_label":"vless-ws-alt"},
-    {"key":"httpupgrade_alt","label":"HTTPUpgrade · مسیر جایگزین","network":"httpupgrade","path":"/assets/upgrade","port":10011,"mode":None,"subscription_label":"vless-httpupgrade-alt"},
-    {"key":"xhttp_stream_up_alt","label":"XHTTP · stream-up · مسیر جایگزین · آزمایشی","network":"xhttp","path":"/assets/stream-up-alt","port":10012,"mode":"stream-up","experimental":True,"subscription_label":"xhttp-stream-up-alt"},
-    {"key":"xhttp_stream_one_alt","label":"XHTTP · stream-one · مسیر جایگزین · آزمایشی","network":"xhttp","path":"/assets/stream-one-alt","port":10013,"mode":"stream-one","experimental":True,"subscription_label":"xhttp-stream-one-alt"},
-    {"key":"ss_ws","label":"Shadowsocks 2022 · WebSocket TLS","protocol":"shadowsocks","network":"ws","path":"/assets/ss","port":10009,"mode":None},
+    {"key":"ws","label":"WebSocket","network":"ws","path":"/media/ws","port":10001,"mode":None},
+    {"key":"httpupgrade","label":"HTTPUpgrade","network":"httpupgrade","path":"/media/hu","port":10002,"mode":None},
+    {"key":"xhttp_auto","label":"XHTTP · auto","network":"xhttp","path":"/media/stream","port":10003,"mode":"auto"},
+    {"key":"xhttp_packet_up","label":"XHTTP · packet-up","network":"xhttp","path":"/media/packet","port":10004,"mode":"packet-up"},
+    {"key":"xhttp_stream_up","label":"XHTTP · stream-up · آزمایشی","network":"xhttp","path":"/media/stream-up","port":10005,"mode":"stream-up","experimental":True},
+    {"key":"xhttp_stream_one","label":"XHTTP · stream-one · آزمایشی","protocol":"vless","network":"xhttp","path":"/media/stream-one","port":10006,"mode":"stream-one","experimental":True},
+    {"key":"trojan_ws","label":"Trojan · WebSocket TLS","protocol":"trojan","network":"ws","path":"/media/trojan","port":10007,"mode":None},
+    {"key":"vmess_ws","label":"VMess · WebSocket TLS","protocol":"vmess","network":"ws","path":"/media/vmess","port":10008,"mode":None},
+    {"key":"ws_alt","label":"WebSocket · مسیر جایگزین","network":"ws","path":"/media/connect","port":10010,"mode":None,"subscription_label":"vless-ws-alt"},
+    {"key":"httpupgrade_alt","label":"HTTPUpgrade · مسیر جایگزین","network":"httpupgrade","path":"/media/upgrade-alt","port":10011,"mode":None,"subscription_label":"vless-httpupgrade-alt"},
+    {"key":"xhttp_stream_up_alt","label":"XHTTP · stream-up · مسیر جایگزین · آزمایشی","network":"xhttp","path":"/media/stream-up-alt","port":10012,"mode":"stream-up","experimental":True,"subscription_label":"xhttp-stream-up-alt"},
+    {"key":"xhttp_stream_one_alt","label":"XHTTP · stream-one · مسیر جایگزین · آزمایشی","network":"xhttp","path":"/media/stream-one-alt","port":10013,"mode":"stream-one","experimental":True,"subscription_label":"xhttp-stream-one-alt"},
+    {"key":"ss_ws","label":"Shadowsocks 2022 · WebSocket TLS","protocol":"shadowsocks","network":"ws","path":"/media/ss","port":10009,"mode":None},
 ]
 DATA_DIR=Path(os.getenv("DATA_DIR") or os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or "/data"); DATA_DIR.mkdir(parents=True,exist_ok=True)
 DB_PATH=DATA_DIR/"panel.sqlite3"; XRAY_CONFIG=DATA_DIR/"xray.json"; XRAY_PID_FILE=DATA_DIR/"xray.pid"
@@ -289,10 +289,6 @@ def make_xray_config():
         transport_settings={"ws":"wsSettings","httpupgrade":"httpupgradeSettings","xhttp":"xhttpSettings"}
         if network in transport_settings:
             transport_config={"path":path,**({"mode":profile["mode"]} if profile["mode"] else {})}
-            # Early data is a WebSocket feature: pair the client's ?ed=2560 path
-            # with the matching inbound limit/header so connection setup can save a round trip.
-            if network=="ws" and profile.get("protocol","vless") in {"vless","trojan","vmess"}:
-                transport_config.update({"maxEarlyData":2560,"earlyDataHeaderName":"Sec-WebSocket-Protocol"})
             stream[transport_settings[network]]=transport_config
         elif network!="raw":
             raise ValueError("Unsupported Xray network: "+network)
@@ -522,7 +518,8 @@ async def monitor():
     global _XRAY_RESTART_FAILURES, _XRAY_NEXT_RESTART_AT
     last_memory_warning=0.0
     while True:
-        await asyncio.sleep(10)
+        # A small per-cycle offset avoids every instance hitting Xray and SQLite on the same second boundary.
+        await asyncio.sleep(10 + secrets.randbelow(4))
         if Path(XRAY_BIN).exists():
             stopped=xray_proc is None or xray_proc.poll() is not None
             api_ready=False if stopped else await asyncio.to_thread(xray_api_ready)
@@ -703,6 +700,8 @@ def rate_check(r,key,limit=8,window=300):
         if now-start>=window: c.execute("UPDATE settings SET value=? WHERE key=?",(f"{now}:1",k)); return True
         if count>=limit: return False
         c.execute("UPDATE settings SET value=? WHERE key=?",(f"{start}:{count+1}",k)); return True
+
+LANDING='''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Abyss Tunnel</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fafafa;color:#222;font:16px system-ui,-apple-system,sans-serif}.box{max-width:520px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0 12px}p{color:#666;line-height:1.7;margin:0 0 8px}a{color:#0a7}a:focus{outline:2px solid #0a7}</style></head><body><main class="box"><h1>Abyss Tunnel</h1><p>A small, private service.</p><p><a href="/login">Sign in</a></p></main></body></html>'''
 
 LOGIN='''<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400..800&display=swap" rel="stylesheet"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Abyss Tunnel · ورود</title><style>*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse at 50% 0,#163a43 0,transparent 52%),#080b12;color:#edf2ff;font:15px system-ui,-apple-system,sans-serif}.card{width:min(420px,100%);padding:clamp(22px,6vw,34px);border:1px solid #263b49;border-radius:22px;background:rgba(16,22,34,.96);box-shadow:0 24px 90px #0006}h1{margin:12px 0 8px;font-size:clamp(26px,7vw,34px)}p{line-height:1.9}.mint{color:#8de8d6;letter-spacing:.13em;font-size:11px;font-weight:800}.muted{color:#91a3b4}label{display:block;margin:16px 0 7px;font-size:13px}input{width:100%;min-width:0;padding:13px;border-radius:10px;border:1px solid #2a3548;background:#090e17;color:white;font:inherit}input:focus{outline:2px solid #76e4d1;outline-offset:1px}button{width:100%;padding:13px;margin-top:16px;background:#8de8d6;color:#061412;border:0;border-radius:10px;font:inherit;font-weight:800;cursor:pointer}.err{color:#ff9f9f;font-size:12px;overflow-wrap:anywhere}.symbol{display:grid;place-items:center;width:44px;height:44px;border:1px solid #2c5958;border-radius:13px;background:#102b30;color:#8de8d6;font-size:23px;margin-top:24px}.app-shell{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100dvh;max-width:1700px;margin:0 auto;background:#080b12}
 .sidebar{position:sticky;top:0;height:100dvh;align-self:start;padding:22px 14px;border-left:1px solid #202d3b;background:linear-gradient(180deg,#0d141e,#090d14);z-index:25}
@@ -3901,6 +3900,10 @@ async def abyss_brand_logo():
 async def home(r:Request):
     if r.session.get("admin") is True or r.session.get("reseller_id"):
         return HTMLResponse(inject_support_links(DASH),headers={"Cache-Control":"no-store, max-age=0","Pragma":"no-cache","Vary":"Cookie"})
+    accept=r.headers.get("accept","").lower()
+    # Subscription clients rarely send a browser Accept header; browsers do.
+    if "text/html" in accept:
+        return HTMLResponse(inject_support_links(LANDING),headers={"Cache-Control":"public, max-age=300"})
     return RedirectResponse("/login",303)
 @app.get("/login",response_class=HTMLResponse)
 async def login_page(r:Request):
@@ -4232,9 +4235,6 @@ def make_subscription_links(client, r):
             links.append({"key":profile["key"],"label":profile["label"],"url":url})
             continue
         client_path=path
-        # Xray WebSocket Early Data requires matching server-side maxEarlyData/header settings.
-        # Do not add the WebSocket-only query parameter to HTTPUpgrade profiles.
-        if network=="ws" and proto in {"vless","trojan","vmess"}: client_path+="?ed=2560"
         common=f"type={network}&security=tls&sni={host}&fp=chrome&host={host}&path={quote(client_path,safe='')}"
         if mode: common+=f"&mode={quote(mode,safe='')}"
         if proto=="vless":
@@ -4488,7 +4488,10 @@ async def subscription(token:str,r:Request):
     accept=r.headers.get("accept","").lower()
     agent=r.headers.get("user-agent","").lower()
     browser_request=("text/html" in accept and any(x in agent for x in ("mozilla","chrome","safari","firefox","edg/","opr/")))
-    headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Vary":"Accept, User-Agent","Subscription-Userinfo":subscription_userinfo(client),"Profile-Update-Interval":"6"}
+    headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Vary":"Accept, User-Agent","Profile-Update-Interval":"6"}
+    ua=r.headers.get("user-agent","").lower()
+    if any(x in ua for x in ("v2ray","clash","nekobox","hiddify","sing-box","shadowrocket","streisand")):
+        headers["Subscription-Userinfo"]=subscription_userinfo(client)
     if browser_request:
         base=get_base_url(r)
         page=render_subscription_page(client,links,f"{base}/sub/{token}",f"{base}/sub/{token}/qr",get_client_usage_history(client["id"]))
@@ -4538,7 +4541,7 @@ async def subscription_page(token:str,r:Request):
     links=make_subscription_links(client,r)
     base=get_base_url(r); sub_url=f"{base}/sub/{token}"
     page=render_subscription_page(client,links,sub_url,f"{base}/sub/{token}/qr",get_client_usage_history(client["id"]))
-    return HTMLResponse(page,headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Subscription-Userinfo":subscription_userinfo(client),"Profile-Update-Interval":"6"})
+    return HTMLResponse(page,headers={"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Profile-Update-Interval":"6"})
 
 @app.get("/api/backup/sqlite")
 async def backup_database(r:Request):
@@ -4713,12 +4716,12 @@ async def delete_reseller(rid:str,r:Request):
 @app.get("/health")
 async def health():
     with db() as c: c.execute("SELECT 1").fetchone()
-    xray_required=Path(XRAY_BIN).exists()
-    if not xray_required: xray_state="running"
+    if not Path(XRAY_BIN).exists(): xray_state="not-installed"
     elif xray_proc is None or xray_proc.poll() is not None: xray_state="stopped"
     else: xray_state="running" if await asyncio.to_thread(xray_api_ready) else "api-unavailable"
-    healthy=xray_state=="running"
-    return JSONResponse({"ok":healthy,"xray":xray_state},status_code=200 if healthy else 503)
+    # The web process and SQLite are the availability contract. Xray recovers
+    # asynchronously, so a short engine outage must not restart the container.
+    return JSONResponse({"ok":True,"xray":xray_state},status_code=200)
 
 
 @app.get("/health/details")
@@ -4728,8 +4731,7 @@ async def health_details():
     if not Path(XRAY_BIN).exists(): xray_state="not-installed"
     elif xray_proc is None or xray_proc.poll() is not None: xray_state="stopped"
     else: xray_state="running" if await asyncio.to_thread(xray_api_ready) else "api-unavailable"
-    healthy=xray_state in {"running","not-installed"}
-    return JSONResponse({"ok":healthy,"xray":xray_state,"memory":memory},status_code=200 if healthy else 503)
+    return JSONResponse({"ok":True,"xray":xray_state,"memory":memory},status_code=200)
 @app.exception_handler(Exception)
 async def unhandled(r:Request,e:Exception):
     LOG.exception("Unhandled error: %s",e)
