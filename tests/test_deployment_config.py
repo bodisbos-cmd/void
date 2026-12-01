@@ -31,12 +31,12 @@ def test_nginx_connection_capacity_is_bounded_and_above_default():
 def test_nginx_xhttp_routes_use_matching_upstreams():
     config = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
     for route, upstream in (
-        ("/assets/stream-up-alt", "xray_xhttp_stream_up_alt"),
-        ("/assets/stream-one-alt", "xray_xhttp_stream_one_alt"),
-        ("/assets/stream-up", "xray_xhttp_stream_up"),
-        ("/assets/stream-one", "xray_xhttp_stream_one"),
-        ("/assets/packet", "xray_xhttp_packet"),
-        ("/assets/stream", "xray_xhttp_auto"),
+        ("/media/stream-up-alt", "xray_xhttp_stream_up_alt"),
+        ("/media/stream-one-alt", "xray_xhttp_stream_one_alt"),
+        ("/media/stream-up", "xray_xhttp_stream_up"),
+        ("/media/stream-one", "xray_xhttp_stream_one"),
+        ("/media/packet", "xray_xhttp_packet"),
+        ("/media/stream", "xray_xhttp_auto"),
     ):
         assert f"location ^~ {route}" in config
         assert f"proxy_pass http://{upstream};" in config
@@ -81,13 +81,13 @@ def test_railway_volume_mount_path_is_detected_without_manual_data_dir_variable(
     assert 'touch "$DATA_DIR/.abyss-write-test"' in start
 
 
-def test_profile_paths_match_exact_nginx_asset_locations():
+def test_profile_paths_match_exact_nginx_media_locations():
     import re
 
     source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
     nginx = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
-    profile_paths = re.findall(r'"path":"(/assets/[^"]+)"', source.split("DATA_DIR=", 1)[0])
-    nginx_paths = [line.strip().split()[2] for line in nginx.splitlines() if line.strip().startswith("location ") and "/assets/" in line]
+    profile_paths = re.findall(r'"path":"(/media/[^"]+)"', source.split("DATA_DIR=", 1)[0])
+    nginx_paths = [line.strip().split()[2] for line in nginx.splitlines() if line.strip().startswith("location ") and "/media/" in line]
     assert len(profile_paths) == 13
     assert len(set(profile_paths)) == 13
     assert set(profile_paths) == set(nginx_paths)
