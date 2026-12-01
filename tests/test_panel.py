@@ -500,7 +500,6 @@ def test_xray_config_has_unique_inbounds_and_stats_api(client):
     assert config["policy"]["levels"]["0"]["statsUserUplink"] is True
     assert config["policy"]["levels"]["0"]["statsUserDownlink"] is True
     by_tag = {item["tag"]: item for item in inbounds}
-    ws_settings = by_tag["in-ws"]["streamSettings"]["wsSettings"]
     xhttp = [item for item in inbounds if item.get("streamSettings", {}).get("network") == "xhttp"]
     assert {item["streamSettings"]["xhttpSettings"]["mode"] for item in xhttp} == {"auto", "packet-up"}
     assert len({item["streamSettings"]["xhttpSettings"]["path"] for item in xhttp}) == 2
