@@ -1,0 +1,88 @@
+name: Export Venice TXT
+
+on:
+  push:
+    branches:
+      - export/venice-ai-txt-20261201
+    paths:
+      - .github/workflows/export-venice-txt.yml
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the exact source revision
+        uses: actions/checkout@v4
+        with:
+          ref: b167a86ccc1a5efcbc643fad41098407063fdd37
+
+      - name: Build consolidated UTF-8 text export
+        shell: python
+        run: |
+          from pathlib import Path
+          import mimetypes
+          import os
+
+          root = Path.cwd()
+          output = Path(os.environ["RUNNER_TEMP"]) / "venice-void-complete.txt"
+
+          text_files = []
+          binary_files = []
+          for path in sorted(root.rglob("*")):
+              if not path.is_file():
+                  continue
+              rel = path.relative_to(root).as_posix()
+              if rel.startswith(".git/"):
+                  continue
+              data = path.read_bytes()
+              try:
+                  decoded = data.decode("utf-8")
+                  if b"\\x00" in data:
+                      raise UnicodeDecodeError("utf-8", data, 0, 1, "NUL byte")
+              except UnicodeDecodeError:
+                  binary_files.append((rel, len(data), mimetypes.guess_type(rel)[0] or "binary"))
+              else:
+                  text_files.append((rel, len(data), decoded))
+
+          with output.open("w", encoding="utf-8", newline="") as handle:
+              handle.write("VOID — COMPLETE REPOSITORY TEXT EXPORT\n")
+              handle.write("Repository: https://github.com/bodisbos-cmd/void\n")
+              handle.write("Branch snapshot: main\n")
+              handle.write("Source commit: b167a86ccc1a5efcbc643fad41098407063fdd37\n")
+              handle.write("Format: UTF-8 plain text; original paths are preserved as section headers.\n")
+              handle.write("Note: binary assets are listed at the end and are not embedded as text. Git history is not part of a source archive.\n")
+              handle.write(f"Text files: {len(text_files)} | Binary files: {len(binary_files)}\n")
+
+              for rel, size, decoded in text_files:
+                  handle.write("\n\n")
+                  handle.write("=" * 100 + "\n")
+                  handle.write(f"FILE: {rel} | SIZE: {size} bytes | ENCODING: UTF-8\n")
+                  handle.write("=" * 100 + "\n")
+                  handle.write(decoded)
+                  if not decoded.endswith("\n"):
+                      handle.write("\n")
+                  handle.write("=" * 100 + "\n")
+
+              handle.write("\n\n")
+              handle.write("=" * 100 + "\n")
+              handle.write("BINARY FILE INVENTORY (not embedded)\n")
+              handle.write("=" * 100 + "\n")
+              if binary_files:
+                  for rel, size, kind in binary_files:
+                      handle.write(f"{rel}\t{size} bytes\t{kind}\n")
+              else:
+                  handle.write("No binary files detected.\n")
+
+          print(f"Created {output} ({output.stat().st_size} bytes)")
+          print(f"Text files: {len(text_files)}; binary files: {len(binary_files)}")
+
+      - name: Upload TXT artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: venice-void-complete-txt
+          path: ${{ runner.temp }}/venice-void-complete.txt
+          if-no-files-found: error
+          retention-days: 1
