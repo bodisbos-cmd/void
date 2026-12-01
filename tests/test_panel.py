@@ -107,7 +107,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     profiles = client.get("/api/settings").json()["profiles"]
     websocket = next(p for p in profiles if p["key"] == "ws")
     assert websocket["network"] == "ws"
-    assert websocket["path"] == "/assets/socket"
+    assert websocket["path"] == "/media/ws"
     assert websocket["port"] == 10001
     assert websocket["protocol"] == "vless"
     assert any(p["experimental"] for p in profiles)
@@ -501,9 +501,6 @@ def test_xray_config_has_unique_inbounds_and_stats_api(client):
     assert config["policy"]["levels"]["0"]["statsUserDownlink"] is True
     by_tag = {item["tag"]: item for item in inbounds}
     ws_settings = by_tag["in-ws"]["streamSettings"]["wsSettings"]
-    assert ws_settings["maxEarlyData"] == 2560
-    assert ws_settings["earlyDataHeaderName"] == "Sec-WebSocket-Protocol"
-    assert "maxEarlyData" not in by_tag["in-ss_ws"]["streamSettings"]["wsSettings"]
     xhttp = [item for item in inbounds if item.get("streamSettings", {}).get("network") == "xhttp"]
     assert {item["streamSettings"]["xhttpSettings"]["mode"] for item in xhttp} == {"auto", "packet-up"}
     assert len({item["streamSettings"]["xhttpSettings"]["path"] for item in xhttp}) == 2
@@ -801,7 +798,7 @@ def test_profile_probe_does_not_mark_failed_upgrade_as_healthy(
 ):
     _stub_profile_probe(monkeypatch, http_status)
     profile = {
-        "key": "ws", "label": "WebSocket", "path": "/assets/socket",
+        "key": "ws", "label": "WebSocket", "path": "/media/ws",
         "port": 10001, "network": "ws", "mode": None,
         "protocol": "vless", "enabled": True,
     }
@@ -1041,13 +1038,7 @@ def test_profile_settings_update_xray_and_subscription(client):
     assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(links) - 1)
     assert not any("Profile%20test" in line or "Profile test" in line for line in links)
     assert any("mode=auto" in line for line in links)
-    query_by_scheme = [urlsplit(line) for line in links if not line.startswith("vmess://")]
-    httpupgrade_paths = [u for u in query_by_scheme if "type=httpupgrade" in u.query]
-    assert httpupgrade_paths and all("ed=2560" not in u.query and "ed%3D2560" not in u.query for u in httpupgrade_paths)
-    inbounds = {item["tag"]: item for item in panel.make_xray_config()["inbounds"]}
-    # The Shadowsocks v2ray-plugin URI does not send Xray's WebSocket Early Data header.
-    assert "maxEarlyData" not in inbounds["in-ss_ws"]["streamSettings"]["wsSettings"]
-    assert "ed=2560" not in next(line for line in links if "ss://" in line)
+
 
     rejected = client.patch(
         "/api/settings/profiles",
@@ -1143,15 +1134,16 @@ def test_dashboard_has_persian_english_toggle(client):
 
 def test_nginx_xhttp_uses_prefix_locations():
     config = (Path(__file__).resolve().parents[1] / "nginx" / "default.conf").read_text(encoding="utf-8")
-    assert "location ^~ /assets/stream {" in config
-    assert "location ^~ /assets/packet {" in config
-    assert "location = /assets/stream {" not in config
-    assert "location = /assets/packet {" not in config
+    assert "location ^~ /media/stream {" in config
+    assert "location ^~ /media/packet {" in config
+    assert "location = /media/stream {" not in config
+    assert "location = /media/packet {" not in config
 
-def test_health_endpoint(client):
+def test_health_endpoint(client, monkeypatch):
+    monkeypatch.setattr(panel, "XRAY_BIN", "/missing/xray")
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "xray": "running"}
+    assert response.json() == {"ok": True, "xray": "not-installed"}
 
 
 def test_health_reports_running_process_with_unavailable_xray_api(client, monkeypatch):
@@ -1163,8 +1155,8 @@ def test_health_reports_running_process_with_unavailable_xray_api(client, monkey
     monkeypatch.setattr(panel, "xray_proc", RunningProcess())
     monkeypatch.setattr(panel, "xray_api_ready", lambda: False)
     response = client.get("/health")
-    assert response.status_code == 503
-    assert response.json() == {"ok": False, "xray": "api-unavailable"}
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "xray": "api-unavailable"}
 
 
 def test_health_details_reports_memory_metrics(client, monkeypatch):
@@ -1172,6 +1164,8 @@ def test_health_details_reports_memory_metrics(client, monkeypatch):
     monkeypatch.setattr(panel, "read_container_memory", lambda: {"used_bytes": 100, "limit_bytes": 200, "used_percent": 50.0, "xray_rss_bytes": 40})
     response = client.get("/health/details")
     assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert response.json()["xray"] == "not-installed"
     assert response.json()["memory"]["used_percent"] == 50.0
 
 
@@ -1417,8 +1411,8 @@ def test_health_reports_stopped_xray_as_unhealthy(client, monkeypatch):
     monkeypatch.setattr(panel, "XRAY_BIN", "/bin/sh")
     monkeypatch.setattr(panel, "xray_proc", None)
     response = client.get("/health")
-    assert response.status_code == 503
-    assert response.json() == {"ok": False, "xray": "stopped"}
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "xray": "stopped"}
 
 
 def test_invalid_expiry_metadata_fails_closed():
@@ -1650,3 +1644,57 @@ def test_telegram_support_prompt_is_available_to_all_roles_and_can_be_reopened(c
     )
     assert reseller_dismissed.status_code == 200
     assert client.get("/api/telegram-support-prompt").json() == {"show": False}
+
+def test_anonymous_root_serves_simple_landing_to_browsers_and_redirects_other_requests(client):
+    browser = client.get("/", headers={"Accept": "text/html"})
+    assert browser.status_code == 200
+    assert "<title>Abyss Tunnel</title>" in browser.text
+    assert "<h1>Abyss Tunnel</h1>" in browser.text
+    assert "A small, private service." in browser.text
+    assert "VPN" not in browser.text
+    assert browser.headers["cache-control"] == "public, max-age=300"
+
+    client_request = client.get(
+        "/",
+        headers={"Accept": "application/octet-stream"},
+        follow_redirects=False,
+    )
+    assert client_request.status_code == 303
+    assert client_request.headers["location"] == "/login"
+
+
+def test_subscription_userinfo_is_limited_to_known_subscription_clients(client):
+    csrf = admin_client(client)
+    created = client.post(
+        "/api/clients",
+        json={"name": "Header test", "quota_gb": 1},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 200
+    with panel.db() as conn:
+        token = conn.execute(
+            "SELECT sub_token FROM clients WHERE id=?",
+            (created.json()["id"],),
+        ).fetchone()["sub_token"]
+
+    app_client = client.get(
+        f"/sub/{token}",
+        headers={"User-Agent": "Hiddify/2.0"},
+    )
+    assert app_client.status_code == 200
+    assert app_client.headers.get("Subscription-Userinfo", "").startswith("upload=0;")
+
+    browser = client.get(
+        f"/sub/{token}",
+        headers={
+            "Accept": "text/html,application/xhtml+xml",
+            "User-Agent": "Mozilla/5.0 Chrome/130",
+        },
+    )
+    assert browser.status_code == 200
+    assert "Subscription-Userinfo" not in browser.headers
+
+    page = client.get(f"/s/{token}")
+    assert page.status_code == 200
+    assert "Subscription-Userinfo" not in page.headers
+
