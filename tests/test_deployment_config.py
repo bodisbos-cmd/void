@@ -49,11 +49,11 @@ def _parse_inbound_routes(text):
     routes = {}
     current_path = None
     for line in text.splitlines():
-        location = re.match(r"\\s*location\\s+(?:=|\\^~)\\s+(\\S+)\\s+\\{", line)
+        location = re.match(r"\s*location\s+(?:=|\^~)\s+(\S+)\s+\{", line)
         if location:
             current_path = location.group(1)
             continue
-        proxy = re.search(r"\\bproxy_pass\\s+http://127\\.0\\.0\\.1:(\\d+);", line)
+        proxy = re.search(r"\bproxy_pass\s+http://127\.0\.0\.1:(\d+);", line)
         if current_path and proxy:
             routes[int(proxy.group(1))] = current_path
             current_path = None
