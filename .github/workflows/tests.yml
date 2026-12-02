@@ -123,6 +123,9 @@ jobs:
           print("PASS persistent volume after container restart:", row)
           PY
 
+          # Stop the first Xray container before the isolated non-default mount test.
+          docker rm -f void-smoke >/dev/null 2>&1 || true
+
           # Verify Railway's injected mount path is honored by Nginx as well
           # as by SQLite and the generated transport include.
           mkdir -p "$RUNNER_TEMP/void-custom-data"
