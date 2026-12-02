@@ -27,6 +27,11 @@ if ! touch "$DATA_DIR/.abyss-write-test" 2>/dev/null; then
 fi
 rm -f "$DATA_DIR/.abyss-write-test"
 
+# Generate persistent random transport routes before Nginx parses its config.
+python /app/scripts/genpaths.py
+# genpaths.py runs as root; the FastAPI process later rewrites these files as abyss.
+chown abyss:abyss "$DATA_DIR/panel.sqlite3" "$DATA_DIR/inbounds.inc"
+
 nginx -t
 nginx -g 'daemon off;' &
 NGINX_PID=$!
