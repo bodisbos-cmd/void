@@ -400,6 +400,7 @@ def test_same_subscription_url_serves_branded_page_to_browsers(client):
     assert 'id="abyss-theme-polish"' in browser.text
     assert 'id="abyss-theme-controller"' in browser.text
     assert "no-store" in browser.headers["cache-control"]
+    assert "Subscription-Userinfo" not in browser.headers
     subscription_client = client.get(path, headers={"Accept": "*/*", "User-Agent": "v2rayNG"})
     assert subscription_client.status_code == 200
     assert "text/plain" in subscription_client.headers["content-type"]
