@@ -35,6 +35,7 @@ if [ ! -s "$DATA_DIR/inbounds.inc" ]; then
   exit 1
 fi
 
+python /app/scripts/render_nginx_config.py
 nginx -t
 nginx -g 'daemon off;' &
 NGINX_PID=$!
