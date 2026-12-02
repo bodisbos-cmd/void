@@ -1158,7 +1158,7 @@ def test_inbounds_inc_matches_profile_ports(client):
         assert profile["path"] in generated
     assert generated.count("location ") == len(expected)
 
-def test_health_endpoint(client):
+def test_health_endpoint(client, monkeypatch):
     monkeypatch.setattr(panel, "XRAY_BIN", "/missing/xray")
     response = client.get("/health")
     assert response.status_code == 200
