@@ -5,7 +5,10 @@ import secrets
 import sqlite3
 from pathlib import Path
 
-DATA = Path(os.getenv("DATA_DIR") or os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or "/data")
+_raw = os.getenv("DATA_DIR") or os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or "/data"
+DATA = Path(_raw)
+if not DATA.is_dir():
+    raise SystemExit(f"[genpaths] DATA_DIR={_raw} is not a directory; check the Railway volume mount")
 DB = DATA / "panel.sqlite3"
 INC = DATA / "inbounds.inc"
 

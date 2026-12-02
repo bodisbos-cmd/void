@@ -30,6 +30,10 @@ rm -f "$DATA_DIR/.abyss-write-test"
 # Generate persistent random transport routes as the same unprivileged user
 # that runs FastAPI; this also keeps SQLite WAL sidecars writable on restart.
 gosu abyss python /app/scripts/genpaths.py
+if [ ! -s "$DATA_DIR/inbounds.inc" ]; then
+  echo "[start] inbounds.inc is missing or empty after genpaths.py; nginx would serve 404 on every tunnel path" >&2
+  exit 1
+fi
 
 nginx -t
 nginx -g 'daemon off;' &
