@@ -79,7 +79,7 @@ def test_nginx_xhttp_routes_use_matching_generated_ports(tmp_path):
         assert f"proxy_pass http://127.0.0.1:{port};" in generated
     config = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
     ws_include = (ROOT / "nginx" / "ws.inc").read_text(encoding="utf-8")
-    assert "include /data/inbounds.inc;" in config
+    assert 'include "__VOID_INBOUNDS_INCLUDE__";' in config
     assert 'proxy_set_header Connection "upgrade";' in ws_include
     assert "proxy_buffering off;" in ws_include
     assert "proxy_request_buffering off;" in ws_include
@@ -141,3 +141,24 @@ def test_profile_paths_are_random_unique_and_persisted(tmp_path):
     # The same persistent SQLite settings must produce identical paths after restart.
     second = _generate_inbounds(tmp_path)
     assert second == first
+
+
+def test_nginx_include_is_rendered_from_railway_volume_mount_path(tmp_path):
+    mount = tmp_path / "persistent-volume"
+    mount.mkdir()
+    output = tmp_path / "rendered" / "default.conf"
+    env = os.environ.copy()
+    env.pop("DATA_DIR", None)
+    env["RAILWAY_VOLUME_MOUNT_PATH"] = str(mount)
+    env["NGINX_CONFIG_TEMPLATE"] = str(ROOT / "nginx" / "default.conf")
+    env["NGINX_CONFIG_OUTPUT"] = str(output)
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "render_nginx_config.py")],
+        check=True,
+        env=env,
+        cwd=ROOT,
+    )
+    rendered = output.read_text(encoding="utf-8")
+    expected = 'include "' + str(mount / "inbounds.inc") + '";'
+    assert expected in rendered
+    assert "__VOID_INBOUNDS_INCLUDE__" not in rendered
