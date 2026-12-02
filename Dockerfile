@@ -26,8 +26,10 @@ RUN uv --version \
  && python --version \
  && uv pip install --system --no-cache -r requirements.txt
 COPY app ./app
+COPY scripts/genpaths.py /app/scripts/genpaths.py
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/ws.inc /etc/nginx/ws.inc
 COPY nginx/site.html /etc/nginx/html/site.html
 COPY scripts/start.sh /usr/local/bin/abyss-start
 RUN chmod 0755 /usr/local/bin/abyss-start \
