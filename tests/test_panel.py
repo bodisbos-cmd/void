@@ -295,6 +295,28 @@ def test_embedded_dashboard_scripts_have_valid_javascript_syntax():
         assert result.returncode == 0, f"JavaScript chunk {index} has a syntax error:\n{result.stderr}"
 
 
+
+
+def test_anonymous_root_shows_landing_to_browsers_and_redirects_other_clients(client):
+    browser = client.get(
+        "/",
+        headers={"Accept": "text/html"},
+        follow_redirects=False,
+    )
+    assert browser.status_code == 200
+    assert "<title>Abyss Tunnel</title>" in browser.text
+    assert "<h1>Abyss Tunnel</h1>" in browser.text
+    assert browser.headers["cache-control"] == "public, max-age=300"
+
+    non_browser = client.get(
+        "/",
+        headers={"Accept": "application/octet-stream"},
+        follow_redirects=False,
+    )
+    assert non_browser.status_code == 303
+    assert non_browser.headers["location"] == "/login"
+
+
 def test_dashboard_requires_login(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 303
@@ -363,6 +385,7 @@ def test_create_pause_subscription_and_revoke(client):
         if line.startswith("vmess://") else unquote(line)
         for line in configs
     ]
+    assert not any("ed=2560" in line for line in decoded_configs)
     for key in ("ws", "httpupgrade", "xhttp_auto", "xhttp_packet_up",
                 "trojan_ws", "vmess_ws", "ws_alt", "httpupgrade_alt", "ss_ws"):
         expected_path = profiles_by_key[key]["path"]
@@ -499,6 +522,7 @@ def test_xray_config_has_unique_inbounds_and_stats_api(client):
     assert len(inbounds) == 10  # Stats API plus nine stable profiles; four experimental profiles stay off by default
     assert len({item["tag"] for item in inbounds}) == len(inbounds)
     assert len({item["port"] for item in inbounds}) == len(inbounds)
+    assert "maxEarlyData" not in json.dumps(config)
     assert config["api"]["services"] == ["StatsService"]
     assert config["policy"]["levels"]["0"]["statsUserUplink"] is True
     assert config["policy"]["levels"]["0"]["statsUserDownlink"] is True
@@ -1146,7 +1170,7 @@ def test_dashboard_has_persian_english_toggle(client):
 
 def test_nginx_transport_routes_are_loaded_from_generated_include():
     config = (Path(__file__).resolve().parents[1] / "nginx" / "default.conf").read_text(encoding="utf-8")
-    assert "include /data/inbounds.inc;" in config
+    assert 'include "__VOID_INBOUNDS_INCLUDE__";' in config
 
 
 def test_inbounds_inc_matches_profile_ports(client):
@@ -1187,12 +1211,29 @@ def test_health_details_reports_memory_metrics(client, monkeypatch):
     assert response.json()["memory"]["used_percent"] == 50.0
 
 
+
+
+def test_health_details_returns_200_and_reports_stopped_xray(client, monkeypatch):
+    monkeypatch.setattr(panel, "XRAY_BIN", "/bin/sh")
+    monkeypatch.setattr(panel, "xray_proc", None)
+    monkeypatch.setattr(
+        panel,
+        "read_container_memory",
+        lambda: {"used_bytes": 100, "limit_bytes": 200, "used_percent": 50.0, "xray_rss_bytes": 0},
+    )
+    response = client.get("/health/details")
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert response.json()["xray"] == "stopped"
+
+
 def test_runtime_supervision_offloads_blocking_xray_work():
     source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(encoding="utf-8")
     assert "await asyncio.to_thread(validate_and_write_xray)" in source
     assert "await asyncio.to_thread(read_xray_stats)" in source
     assert "await asyncio.to_thread(apply_xray_stats,stats)" in source
     assert "Xray watchdog is recovering an unavailable engine/API." in source
+    assert "await asyncio.sleep(10 + secrets.randbelow(4))" in source
 
 def test_reseller_login_is_scoped_and_cannot_overallocate(client):
     csrf = admin_client(client)
