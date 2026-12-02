@@ -14,7 +14,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 BASE = "http://127.0.0.1:8080"
-DB = Path("/data/panel.sqlite3")
+DATA_DIR = Path(os.getenv("DATA_DIR") or os.getenv("RAILWAY_VOLUME_MOUNT_PATH") or "/data")
+DB = DATA_DIR / "panel.sqlite3"
 XRAY = os.getenv("XRAY_BIN", "/usr/local/bin/xray")
 MARKER = b"abyss-xray-tunnel-ok"
 TARGET_HITS = 0
@@ -86,7 +87,7 @@ def port_ready(port):
 
 def read_inbound_paths_by_port():
     """Read generated Nginx locations and map each Xray listener port to its path."""
-    include_path = Path(os.getenv("INBOUNDS_INC", "/data/inbounds.inc"))
+    include_path = Path(os.getenv("INBOUNDS_INC", str(DATA_DIR / "inbounds.inc")))
     paths = {}
     current_path = None
     for line in include_path.read_text(encoding="utf-8").splitlines():
@@ -220,7 +221,7 @@ def main():
                 if result.returncode or b"Example Domain" not in result.stdout:
                     stderr_file.flush()
                     detail = stderr_path.read_text(errors="replace")[-1500:]
-                    server_log = Path("/data/xray-stderr.log")
+                    server_log = DATA_DIR / "xray-stderr.log"
                     server_detail = server_log.read_text(errors="replace")[-3000:] if server_log.exists() else "(no server Xray log)"
                     message = (
                         f"Real {protocol.upper()} {network} {mode or ''} tunnel failed "
@@ -350,7 +351,7 @@ def main():
 
         # Kill only the server-side Xray process and verify the app's watchdog
         # brings it back. Client Xray processes have already been terminated.
-        pid_file = Path("/data/xray.pid")
+        pid_file = DATA_DIR / "xray.pid"
         try:
             server_pid = int(pid_file.read_text(encoding="ascii").strip())
             os.kill(server_pid, 0)
