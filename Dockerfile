@@ -27,8 +27,9 @@ RUN uv --version \
  && uv pip install --system --no-cache -r requirements.txt
 COPY app ./app
 COPY scripts/genpaths.py /app/scripts/genpaths.py
+COPY scripts/render_nginx_config.py /app/scripts/render_nginx_config.py
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY nginx/default.conf /etc/nginx/conf.d/default.conf.template
 COPY nginx/ws.inc /etc/nginx/ws.inc
 COPY nginx/site.html /etc/nginx/html/site.html
 COPY scripts/start.sh /usr/local/bin/abyss-start
