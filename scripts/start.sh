@@ -22,7 +22,7 @@ find "$DATA_DIR" -mindepth 1 -maxdepth 1 ! -user abyss -exec chown abyss:abyss {
 
 # Fail early with a clear log if the persistent database volume is not writable.
 if ! touch "$DATA_DIR/.abyss-write-test" 2>/dev/null; then
-  echo "[startup] ERROR: /data is not writable; attach a Railway Volume and verify DATA_DIR / RAILWAY_VOLUME_MOUNT_PATH." >&2
+  echo "[startup] ERROR: $DATA_DIR is not writable; attach a Railway Volume and verify DATA_DIR / RAILWAY_VOLUME_MOUNT_PATH." >&2
   exit 1
 fi
 rm -f "$DATA_DIR/.abyss-write-test"
@@ -35,6 +35,7 @@ if [ ! -s "$DATA_DIR/inbounds.inc" ]; then
   exit 1
 fi
 
+python /app/scripts/render_nginx_config.py
 nginx -t
 nginx -g 'daemon off;' &
 NGINX_PID=$!

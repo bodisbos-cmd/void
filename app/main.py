@@ -435,7 +435,7 @@ async def start_xray():
         finally: err.close()
         XRAY_PID_FILE.write_text(str(xray_proc.pid),encoding="ascii")
         for _ in range(15):
-            if xray_proc.poll() is not None: raise RuntimeError("Xray exited; inspect /data/xray-stderr.log")
+            if xray_proc.poll() is not None: raise RuntimeError(f"Xray exited; inspect {DATA_DIR / 'xray-stderr.log'}")
             if await asyncio.to_thread(xray_api_ready):
                 _XRAY_RESTART_FAILURES=0; _XRAY_NEXT_RESTART_AT=0.0
                 return
