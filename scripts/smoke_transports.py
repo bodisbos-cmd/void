@@ -84,6 +84,34 @@ def port_ready(port):
         sock.close()
 
 
+def read_inbound_paths_by_port():
+    """Read generated Nginx locations and map each Xray listener port to its path."""
+    include_path = Path(os.getenv("INBOUNDS_INC", "/data/inbounds.inc"))
+    paths = {}
+    current_path = None
+    for line in include_path.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if len(fields) >= 3 and fields[0] == "location":
+            current_path = fields[2]
+        elif current_path and len(fields) >= 2 and fields[0] == "proxy_pass":
+            match = re.search(r":(\d+);$", fields[1])
+            if match:
+                paths[int(match.group(1))] = current_path
+            current_path = None
+        elif line.strip() == "}":
+            current_path = None
+    if not paths:
+        raise RuntimeError(f"No transport paths found in {include_path}")
+    return paths
+
+
+def path_for(paths_by_port, port):
+    try:
+        return paths_by_port[port]
+    except KeyError as exc:
+        raise RuntimeError(f"No generated Nginx path found for Xray port {port}") from exc
+
+
 def main():
     cookies = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cookies))
@@ -126,16 +154,18 @@ def main():
     # they timed out in prior end-to-end HTTP/1.1 edge tests and are opt-in only.
     TARGET_HITS = 0
     TARGET_RESPONSES = 0
+    paths_by_port = read_inbound_paths_by_port()
+    # Keep the internal port mapping stable; public transport paths are per-install random.
     profiles = [
-        ("vless", "ws", "/assets/socket", None, 11081, False),
-        ("vless", "httpupgrade", "/assets/httpupgrade", None, 11082, False),
-        ("vless", "xhttp", "/assets/stream", "auto", 11083, False),
-        ("vless", "xhttp", "/assets/packet", "packet-up", 11084, False),
-        ("trojan", "ws", "/assets/trojan", None, 11087, False),
-        ("vmess", "ws", "/assets/vmess", None, 11088, False),
-        ("shadowsocks", "ws", "/assets/ss", None, 11089, False),
-        ("vless", "ws", "/assets/connect", None, 11090, False),
-        ("vless", "httpupgrade", "/assets/upgrade", None, 11091, False),
+        ("vless", "ws", path_for(paths_by_port, 10001), None, 11081, False),
+        ("vless", "httpupgrade", path_for(paths_by_port, 10002), None, 11082, False),
+        ("vless", "xhttp", path_for(paths_by_port, 10003), "auto", 11083, False),
+        ("vless", "xhttp", path_for(paths_by_port, 10004), "packet-up", 11084, False),
+        ("trojan", "ws", path_for(paths_by_port, 10007), None, 11087, False),
+        ("vmess", "ws", path_for(paths_by_port, 10008), None, 11088, False),
+        ("shadowsocks", "ws", path_for(paths_by_port, 10009), None, 11089, False),
+        ("vless", "ws", path_for(paths_by_port, 10010), None, 11090, False),
+        ("vless", "httpupgrade", path_for(paths_by_port, 10011), None, 11091, False),
     ]
     errors = []
     try:
