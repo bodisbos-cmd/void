@@ -1,4 +1,8 @@
 import json
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -28,22 +32,60 @@ def test_nginx_connection_capacity_is_bounded_and_above_default():
         assert "keepalive 16;" in config
 
 
-def test_nginx_xhttp_routes_use_matching_upstreams():
+def _generate_inbounds(tmp_path):
+    env = os.environ.copy()
+    env["DATA_DIR"] = str(tmp_path)
+    subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "genpaths.py")],
+        check=True,
+        env=env,
+        cwd=ROOT,
+    )
+    include = tmp_path / "inbounds.inc"
+    return include.read_text(encoding="utf-8")
+
+
+def _parse_inbound_routes(text):
+    routes = {}
+    current_path = None
+    for line in text.splitlines():
+        location = re.match(r"\\s*location\\s+(?:=|\\^~)\\s+(\\S+)\\s+\\{", line)
+        if location:
+            current_path = location.group(1)
+            continue
+        proxy = re.search(r"\\bproxy_pass\\s+http://127\\.0\\.0\\.1:(\\d+);", line)
+        if current_path and proxy:
+            routes[int(proxy.group(1))] = current_path
+            current_path = None
+        elif line.strip() == "}":
+            current_path = None
+    return routes
+
+
+def test_nginx_xhttp_routes_use_matching_generated_ports(tmp_path):
+    generated = _generate_inbounds(tmp_path)
+    routes = _parse_inbound_routes(generated)
+    expected_prefixes = {
+        10003: "/stream/",
+        10004: "/packet/",
+        10005: "/stream-up/",
+        10006: "/stream-one/",
+        10012: "/stream-up-alt/",
+        10013: "/stream-one-alt/",
+    }
+    for port, prefix in expected_prefixes.items():
+        assert port in routes
+        assert routes[port].startswith(prefix)
+        assert f"proxy_pass http://127.0.0.1:{port};" in generated
     config = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
-    for route, upstream in (
-        ("/assets/stream-up-alt", "xray_xhttp_stream_up_alt"),
-        ("/assets/stream-one-alt", "xray_xhttp_stream_one_alt"),
-        ("/assets/stream-up", "xray_xhttp_stream_up"),
-        ("/assets/stream-one", "xray_xhttp_stream_one"),
-        ("/assets/packet", "xray_xhttp_packet"),
-        ("/assets/stream", "xray_xhttp_auto"),
-    ):
-        assert f"location ^~ {route}" in config
-        assert f"proxy_pass http://{upstream};" in config
-    assert config.count("proxy_request_buffering off;") >= 6
-    assert config.count("proxy_set_header Connection $connection_upgrade;") == 7
+    ws_include = (ROOT / "nginx" / "ws.inc").read_text(encoding="utf-8")
+    assert "include /data/inbounds.inc;" in config
+    assert 'proxy_set_header Connection "upgrade";' in ws_include
+    assert "proxy_buffering off;" in ws_include
+    assert "proxy_request_buffering off;" in ws_include
+    assert "proxy_request_buffering off;" in generated
+    assert 'proxy_set_header Connection "";' in generated
     assert "proxy_pass http://panel_app;" in config
-    assert config.count('proxy_set_header Connection "";') >= 6
 
 
 def test_railway_restarts_failed_or_stopped_service_and_waits_for_health():
@@ -70,7 +112,11 @@ def test_docker_build_avoids_external_frontend_and_railway_invalid_cache_mount_i
     assert "DATA_DIR=/data" not in dockerfile
     assert "HEALTHCHECK --interval=60s --timeout=10s --start-period=90s --retries=3 CMD curl -fsS http://127.0.0.1:8080/health || exit 1" in dockerfile
     assert "COPY nginx/site.html /etc/nginx/html/site.html" in dockerfile
+    assert "COPY nginx/ws.inc /etc/nginx/ws.inc" in dockerfile
+    assert "COPY scripts/genpaths.py /app/scripts/genpaths.py" in dockerfile
     assert (ROOT / "nginx" / "site.html").is_file()
+    assert (ROOT / "nginx" / "ws.inc").is_file()
+    assert (ROOT / "scripts" / "genpaths.py").is_file()
 
 
 def test_railway_volume_mount_path_is_detected_without_manual_data_dir_variable():
@@ -81,13 +127,17 @@ def test_railway_volume_mount_path_is_detected_without_manual_data_dir_variable(
     assert 'touch "$DATA_DIR/.abyss-write-test"' in start
 
 
-def test_profile_paths_match_exact_nginx_asset_locations():
-    import re
+def test_profile_paths_are_random_unique_and_persisted(tmp_path):
+    first = _generate_inbounds(tmp_path)
+    routes = _parse_inbound_routes(first)
+    expected_ports = {
+        10001, 10002, 10003, 10004, 10005, 10006, 10007,
+        10008, 10009, 10010, 10011, 10012, 10013,
+    }
+    assert set(routes) == expected_ports
+    assert len(set(routes.values())) == 13
+    assert all(re.fullmatch(r"/[a-z0-9-]+/[0-9a-f]{24}", path) for path in routes.values())
 
-    source = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
-    nginx = (ROOT / "nginx" / "default.conf").read_text(encoding="utf-8")
-    profile_paths = re.findall(r'"path":"(/assets/[^"]+)"', source.split("DATA_DIR=", 1)[0])
-    nginx_paths = [line.strip().split()[2] for line in nginx.splitlines() if line.strip().startswith("location ") and "/assets/" in line]
-    assert len(profile_paths) == 13
-    assert len(set(profile_paths)) == 13
-    assert set(profile_paths) == set(nginx_paths)
+    # The same persistent SQLite settings must produce identical paths after restart.
+    second = _generate_inbounds(tmp_path)
+    assert second == first
