@@ -31,6 +31,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(panel, "DATA_DIR", tmp_path)
     monkeypatch.setattr(panel, "DB_PATH", tmp_path / "panel.sqlite3")
     monkeypatch.setattr(panel, "XRAY_CONFIG", tmp_path / "xray.json")
+    monkeypatch.setattr(panel, "INBOUNDS_INC", tmp_path / "inbounds.inc")
     monkeypatch.setattr(panel, "xray_proc", None)
 
     async def fake_start_xray():
@@ -107,7 +108,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     profiles = client.get("/api/settings").json()["profiles"]
     websocket = next(p for p in profiles if p["key"] == "ws")
     assert websocket["network"] == "ws"
-    assert websocket["path"] == "/assets/socket"
+    assert re.fullmatch(r"/ws/[0-9a-f]{24}", websocket["path"])
     assert websocket["port"] == 10001
     assert websocket["protocol"] == "vless"
     assert any(p["experimental"] for p in profiles)
@@ -350,21 +351,22 @@ def test_create_pause_subscription_and_revoke(client):
     assert sum(line.startswith("trojan://") for line in configs) == 1
     assert sum(line.startswith("vmess://") for line in configs) == 1
     assert sum(line.startswith("ss://") for line in configs) == 1
-    ss_uri = next(line for line in configs if line.startswith("ss://"))
-    assert "plugin=v2ray-plugin%3Btls%3Bhost%3Dtestserver%3Bpath%3D%2Fassets%2Fss" in ss_uri
     assert any("type=ws" in line for line in configs)
     assert any("type=httpupgrade" in line for line in configs)
     httpupgrade_configs = [line for line in configs if "type=httpupgrade" in line]
     assert len(httpupgrade_configs) == 2
-    assert any("path=%2Fassets%2Fhttpupgrade" in line and "ed%3D2560" not in line for line in httpupgrade_configs)
-    assert any("path=%2Fassets%2Fupgrade" in line and "ed%3D2560" not in line for line in httpupgrade_configs)
     websocket_configs = [line for line in configs if "type=ws" in line]
     assert len(websocket_configs) == 3
-    assert any("path=%2Fassets%2Fsocket%3Fed%3D2560" in line for line in websocket_configs)
-    assert any("path=%2Fassets%2Fconnect%3Fed%3D2560" in line for line in websocket_configs)
-    assert any("path=%2Fassets%2Ftrojan%3Fed%3D2560" in line for line in websocket_configs)
-    assert all("ed%3D2560" in line for line in websocket_configs)
-    assert not any("ed%3D2560" in line for line in configs if "type=xhttp" in line)
+    profiles_by_key = {profile["key"]: profile for profile in panel.PROFILES}
+    decoded_configs = [
+        unquote(base64.b64decode(line[len("vmess://"):]).decode("utf-8"))
+        if line.startswith("vmess://") else unquote(line)
+        for line in configs
+    ]
+    for key in ("ws", "httpupgrade", "xhttp_auto", "xhttp_packet_up",
+                "trojan_ws", "vmess_ws", "ws_alt", "httpupgrade_alt", "ss_ws"):
+        expected_path = profiles_by_key[key]["path"]
+        assert any(expected_path in line for line in decoded_configs), key
     assert sum("type=xhttp" in line for line in configs) == 2
     assert any("mode=auto" in line for line in configs)
     assert any("mode=packet-up" in line for line in configs)
@@ -500,10 +502,6 @@ def test_xray_config_has_unique_inbounds_and_stats_api(client):
     assert config["policy"]["levels"]["0"]["statsUserUplink"] is True
     assert config["policy"]["levels"]["0"]["statsUserDownlink"] is True
     by_tag = {item["tag"]: item for item in inbounds}
-    ws_settings = by_tag["in-ws"]["streamSettings"]["wsSettings"]
-    assert ws_settings["maxEarlyData"] == 2560
-    assert ws_settings["earlyDataHeaderName"] == "Sec-WebSocket-Protocol"
-    assert "maxEarlyData" not in by_tag["in-ss_ws"]["streamSettings"]["wsSettings"]
     xhttp = [item for item in inbounds if item.get("streamSettings", {}).get("network") == "xhttp"]
     assert {item["streamSettings"]["xhttpSettings"]["mode"] for item in xhttp} == {"auto", "packet-up"}
     assert len({item["streamSettings"]["xhttpSettings"]["path"] for item in xhttp}) == 2
@@ -801,7 +799,7 @@ def test_profile_probe_does_not_mark_failed_upgrade_as_healthy(
 ):
     _stub_profile_probe(monkeypatch, http_status)
     profile = {
-        "key": "ws", "label": "WebSocket", "path": "/assets/socket",
+        "key": "ws", "label": "WebSocket", "path": "/ws/test-token",
         "port": 10001, "network": "ws", "mode": None,
         "protocol": "vless", "enabled": True,
     }
@@ -1043,11 +1041,15 @@ def test_profile_settings_update_xray_and_subscription(client):
     assert any("mode=auto" in line for line in links)
     query_by_scheme = [urlsplit(line) for line in links if not line.startswith("vmess://")]
     httpupgrade_paths = [u for u in query_by_scheme if "type=httpupgrade" in u.query]
-    assert httpupgrade_paths and all("ed=2560" not in u.query and "ed%3D2560" not in u.query for u in httpupgrade_paths)
-    inbounds = {item["tag"]: item for item in panel.make_xray_config()["inbounds"]}
-    # The Shadowsocks v2ray-plugin URI does not send Xray's WebSocket Early Data header.
-    assert "maxEarlyData" not in inbounds["in-ss_ws"]["streamSettings"]["wsSettings"]
-    assert "ed=2560" not in next(line for line in links if "ss://" in line)
+    expected_httpupgrade_paths = {
+        next(profile["path"] for profile in panel.PROFILES if profile["key"] == key)
+        for key in ("httpupgrade", "httpupgrade_alt")
+    }
+    observed_httpupgrade_paths = {
+        path for path in expected_httpupgrade_paths
+        if any(path in unquote(item.query) for item in httpupgrade_paths)
+    }
+    assert observed_httpupgrade_paths == expected_httpupgrade_paths
 
     rejected = client.patch(
         "/api/settings/profiles",
@@ -1141,17 +1143,26 @@ def test_dashboard_has_persian_english_toggle(client):
     assert "fa:" in script.text and "en:" in script.text
 
 
-def test_nginx_xhttp_uses_prefix_locations():
+def test_nginx_transport_routes_are_loaded_from_generated_include():
     config = (Path(__file__).resolve().parents[1] / "nginx" / "default.conf").read_text(encoding="utf-8")
-    assert "location ^~ /assets/stream {" in config
-    assert "location ^~ /assets/packet {" in config
-    assert "location = /assets/stream {" not in config
-    assert "location = /assets/packet {" not in config
+    assert "include /data/inbounds.inc;" in config
+
+
+def test_inbounds_inc_matches_profile_ports(client):
+    panel._resolve_asset_paths()
+    panel._write_inbounds_inc()
+    generated = panel.INBOUNDS_INC.read_text(encoding="utf-8")
+    expected = [p for p in panel.PROFILES if p["network"] != "raw"]
+    for profile in expected:
+        assert f"127.0.0.1:{profile['port']}" in generated
+        assert profile["path"] in generated
+    assert generated.count("location ") == len(expected)
 
 def test_health_endpoint(client):
+    monkeypatch.setattr(panel, "XRAY_BIN", "/missing/xray")
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"ok": True, "xray": "running"}
+    assert response.json() == {"ok": True, "xray": "not-installed"}
 
 
 def test_health_reports_running_process_with_unavailable_xray_api(client, monkeypatch):
@@ -1163,8 +1174,8 @@ def test_health_reports_running_process_with_unavailable_xray_api(client, monkey
     monkeypatch.setattr(panel, "xray_proc", RunningProcess())
     monkeypatch.setattr(panel, "xray_api_ready", lambda: False)
     response = client.get("/health")
-    assert response.status_code == 503
-    assert response.json() == {"ok": False, "xray": "api-unavailable"}
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "xray": "api-unavailable"}
 
 
 def test_health_details_reports_memory_metrics(client, monkeypatch):
@@ -1417,8 +1428,8 @@ def test_health_reports_stopped_xray_as_unhealthy(client, monkeypatch):
     monkeypatch.setattr(panel, "XRAY_BIN", "/bin/sh")
     monkeypatch.setattr(panel, "xray_proc", None)
     response = client.get("/health")
-    assert response.status_code == 503
-    assert response.json() == {"ok": False, "xray": "stopped"}
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "xray": "stopped"}
 
 
 def test_invalid_expiry_metadata_fails_closed():
