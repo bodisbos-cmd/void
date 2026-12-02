@@ -49,21 +49,47 @@ jobs:
           fi
           curl -fsS http://127.0.0.1:18080/health | grep -q '"ok":true'
           curl -fsS http://127.0.0.1:18080/login | grep -q 'name="username"'
-          for path in /assets/socket /assets/httpupgrade /assets/trojan /assets/vmess /assets/connect /assets/upgrade /assets/ss; do
-            status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' -H 'Connection: Upgrade' -H 'Upgrade: websocket' "http://127.0.0.1:18080$path" || true)
-            test "$status" != "502"
-          done
-          for path in /assets/stream /assets/packet; do
-            status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:18080$path" || true)
-            test "$status" != "502"
-          done
-          # These four XHTTP stream-up/stream-one variants timed out in real tunnel
-          # smoke tests over the HTTP/1.1 edge, so keep them off by default.
-          # Their absent listeners should not be mistaken for a gateway regression.
-          for path in /assets/stream-up /assets/stream-one /assets/stream-up-alt /assets/stream-one-alt; do
-            status=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:18080$path" || true)
-            test "$status" = "502"
-          done
+          # Public paths are random per installation. Check generated locations against
+          # the active Xray listener ports so opt-in profiles still correctly return 502.
+          docker cp void-smoke:/data/inbounds.inc "$RUNNER_TEMP/inbounds.inc"
+          docker cp void-smoke:/data/xray.json "$RUNNER_TEMP/xray.json"
+          python - "$RUNNER_TEMP/inbounds.inc" "$RUNNER_TEMP/xray.json" <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          include_text = Path(sys.argv[1]).read_text(encoding="utf-8")
+          config = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          active_ports = {int(item["port"]) for item in config.get("inbounds", []) if item.get("port") is not None}
+          routes = []
+          current_path = None
+          for line in include_text.splitlines():
+              location = re.match(r"\s*location\s+(?:=|\^~)\s+(\S+)\s+\{", line)
+              if location:
+                  current_path = location.group(1)
+                  continue
+              proxy = re.search(r"\bproxy_pass\s+http://127\.0\.0\.1:(\d+);", line)
+              if current_path and proxy:
+                  routes.append((current_path, int(proxy.group(1))))
+                  current_path = None
+          if not routes:
+              raise SystemExit("No generated Nginx transport routes were found")
+          for path, port in routes:
+              result = subprocess.run([
+                  "curl", "-s", "--max-time", "3", "-o", "/dev/null", "-w", "%{http_code}",
+                  "-H", "Connection: Upgrade", "-H", "Upgrade: websocket",
+                  f"http://127.0.0.1:18080{path}",
+              ], capture_output=True, text=True)
+              status = result.stdout.strip()
+              active = port in active_ports
+              if active and status == "502":
+                  raise SystemExit(f"Active Xray route returned 502: {path} -> {port}")
+              if not active and status != "502":
+                  raise SystemExit(f"Disabled Xray route did not return 502: {path} -> {port} ({status})")
+              print(f"PASS generated route {path} -> {port}: HTTP {status}")
+          PY
           if docker logs void-smoke 2>&1 | grep -q 'Xray startup failed'; then
             echo "Xray failed to start; see container logs above."
             exit 1
