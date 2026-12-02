@@ -32,6 +32,8 @@ jobs:
           cleanup() {
             docker logs void-smoke || true
             docker rm -f void-smoke >/dev/null 2>&1 || true
+            docker logs void-custom-volume || true
+            docker rm -f void-custom-volume >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
           # The web app can answer /health before the Xray process finishes
@@ -120,3 +122,16 @@ jobs:
           assert row is not None and row[0] > 0 and row[1] == 1 and row[2] == 0, row
           print("PASS persistent volume after container restart:", row)
           PY
+
+          # Verify Railway's injected mount path is honored by Nginx as well
+          # as by SQLite and the generated transport include.
+          mkdir -p "$RUNNER_TEMP/void-custom-data"
+          docker run -d --name void-custom-volume -p 18081:8080 -e COOKIE_SECURE=0 -e ABYSS_TEST_MODE=1 -e RAILWAY_VOLUME_MOUNT_PATH=/custom-data -v "$RUNNER_TEMP/void-custom-data:/custom-data" void-test:ci
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18081/health >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = "1"
+          docker exec void-custom-volume test -s /custom-data/inbounds.inc
+          docker exec void-custom-volume grep -F 'include "/custom-data/inbounds.inc";' /etc/nginx/conf.d/default.conf
