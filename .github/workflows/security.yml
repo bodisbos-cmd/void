@@ -23,4 +23,27 @@ jobs:
       - name: Static security scan
         run: |
           python -m pip install bandit
+          # Print every low-severity finding for review without changing the
+          # existing CI failure threshold (medium severity and above).
+          bandit -r app -l -f json --exit-zero -o /tmp/bandit-full.json
+          python - <<'PY'
+          import json
+
+          with open("/tmp/bandit-full.json", encoding="utf-8") as report:
+              findings = json.load(report).get("results", [])
+
+          print(f"Full Bandit findings (low severity and above): {len(findings)}")
+          for finding in findings:
+              print(
+                  "{severity}/{confidence} {test_id} {filename}:{line} - {message}".format(
+                      severity=finding.get("issue_severity", "UNKNOWN"),
+                      confidence=finding.get("issue_confidence", "UNKNOWN"),
+                      test_id=finding.get("test_id", "UNKNOWN"),
+                      filename=finding.get("filename", "UNKNOWN"),
+                      line=finding.get("line_number", "?"),
+                      message=finding.get("issue_text", ""),
+                  )
+              )
+          PY
+          # Keep the existing gate: fail the audit for medium/high severity.
           bandit -r app -ll
