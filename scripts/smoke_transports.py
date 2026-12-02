@@ -309,7 +309,7 @@ def main():
                 if result.returncode or b"Example Domain" not in result.stdout:
                     reality_stderr_file.flush()
                     detail = reality_stderr_path.read_text(errors="replace")[-2000:]
-                    server_log = Path("/data/xray-stderr.log")
+                    server_log = DATA_DIR / "xray-stderr.log"
                     server_detail = server_log.read_text(errors="replace")[-3000:] if server_log.exists() else "(no server Xray log)"
                     raise RuntimeError(
                         "Direct VLESS REALITY/Vision tunnel failed "
