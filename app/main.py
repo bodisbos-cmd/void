@@ -2955,7 +2955,19 @@ html body:has(.login-layout) .login-visual h2{
  top:calc(12% + min(20vw,280px) + 39px)!important;
  left:9%!important;width:min(20vw,280px)!important;
 }
-@media(min-width:701px){html body .login-layout>.card .login-brand{display:none!important}}
+@media(min-width:1101px){html body .login-layout>.card .login-brand{display:none!important}}
+@media(min-width:701px) and (max-width:1100px){
+ html body .login-layout>.card .login-brand{
+  display:flex!important;justify-content:center!important;align-items:center!important;
+  margin:0 auto 18px!important;gap:10px!important;
+ }
+ html body .login-layout>.card .login-brand .abyss-logo-image{
+  width:48px!important;height:48px!important;flex:0 0 48px!important;
+ }
+ html body .login-layout>.card .login-brand .brand-name{
+  display:grid!important;gap:2px!important;font-size:12px!important;
+ }
+}
 @media(max-width:700px){
  html body .login-layout>.card .login-brand{
   display:flex!important;justify-content:center!important;align-items:center!important;
