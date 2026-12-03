@@ -1671,7 +1671,7 @@ html[data-abyss-theme] body .sidebar .nav-item.active{background:var(--ab-glow)!
 .sales-bot-guide p{margin:0;font-size:12px;color:var(--ab-text);overflow-wrap:anywhere}
 .sales-bot-guide code{display:inline-block;direction:ltr;unicode-bidi:isolate;padding:2px 6px;border:1px solid var(--ab-line);border-radius:6px;background:var(--ab-input);font-size:11px}
 @media(max-width:850px){
- html body main.app-shell>#menuToggle{position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;left:auto!important;right:max(12px,env(safe-area-inset-right))!important;bottom:auto!important;z-index:10021!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important}
+ html body main.app-shell>#menuToggle,html.void-touch-compact body main.app-shell>#menuToggle{position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;left:auto!important;right:max(12px,env(safe-area-inset-right))!important;bottom:auto!important;z-index:10021!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important}
  html body main.app-shell>aside.sidebar>.side-brand{position:static!important;top:auto!important;z-index:auto!important;min-height:54px!important;margin:0 0 6px!important;padding:9px 10px!important}
  html body main.app-shell>.workspace{padding-top:68px!important}
 }
