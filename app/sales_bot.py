@@ -337,6 +337,8 @@ async def _adjust_service(panel, telegram_id: str, client_id: str, plan: dict, a
         user = conn.execute("SELECT wallet_toman FROM sales_bot_users WHERE telegram_id=?", (telegram_id,)).fetchone()
         if not client or not user:
             return {"ok": False, "error": "سرویس یا کیف پول متعلق به این حساب نیست."}
+        if not bool(client["enabled"]):
+            return {"ok": False, "error": "این سرویس غیرفعال است؛ برای فعال‌سازی دوباره با مدیر تماس بگیر."}
         balance = int(user["wallet_toman"] or 0)
         if balance < price:
             return {"ok": False, "insufficient": True, "balance": balance, "price": price}
@@ -630,7 +632,10 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     if photos:
         receipt_file_id = str(max(photos, key=lambda item: int(item.get("file_size") or 0)).get("file_id") or "")
         receipt_kind = "photo"
-    elif document and str(document.get("mime_type") or "").startswith("image/"):
+    elif document and (
+        str(document.get("mime_type") or "").startswith("image/")
+        or str(document.get("mime_type") or "").lower() == "application/pdf"
+    ):
         receipt_file_id = str(document.get("file_id") or "")
         receipt_kind = "document"
 
