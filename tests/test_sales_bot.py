@@ -380,7 +380,8 @@ def test_sales_bot_sidebar_item_has_a_real_settings_page(runtime):
     assert "کلیدهای API پنل" in page
     assert "API و اتصال ربات" not in page
     assert "توکن ربات از BotFather" in page
-    assert "این کلیدها فقط برای دسترسی برنامه‌های خارجی به API خود Void هستند" in page
+    assert "این صفحه برای ساخت، تعیین مجوز، تاریخ انقضا و لغو کلیدهای دسترسی" in page
+    assert "مستندات API" in page
 
 
 def test_sales_bot_management_endpoints_are_owner_only(runtime):
