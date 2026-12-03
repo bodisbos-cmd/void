@@ -286,7 +286,7 @@ def profile_capacity_state(c, exclude_client_id=None):
         try: selected=json.loads(row["profile_keys"]) if row["profile_keys"] else None
         except (TypeError,ValueError): selected=None
         if not isinstance(selected,list): selected=[key for key,enabled in flags.items() if enabled]
-        for key in set(selected):
+        for key in {item for item in selected if isinstance(item,str)}:
             if key in counts: counts[key]+=1
     return flags,limits,counts
 
@@ -4370,7 +4370,6 @@ async def update_profile_settings(r:Request):
         except Exception as e:
             with db() as c:
                 for setting,value in previous.items():
-                    if not setting.startswith("profile:"): continue
                     if value is None: c.execute("DELETE FROM settings WHERE key=?",(setting,))
                     else: c.execute("UPDATE settings SET value=? WHERE key=?",(value,setting))
             try: await start_xray()
