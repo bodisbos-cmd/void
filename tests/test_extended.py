@@ -324,7 +324,7 @@ def test_profile_route_diagnostics_is_not_misrepresented_as_vpn_ping(client, mon
     assert all(item["route_ok"] for item in data["checks"] if item["enabled"] and item["network"] == "xhttp")
     assert all(not item["route_ok"] for item in data["checks"] if item["enabled"] and item["network"] in {"ws", "httpupgrade"})
     assert all(item["status"] == "disabled" for item in data["checks"] if not item["enabled"])
-    assert "پینگ یا تونل واقعی" in data["note"]
+    assert "پینگ دستگاه یا سرعت کامل تونل نیست" in data["note"]
 
     made = client.post("/api/clients", json={"name": "route diagnostic"},
                        headers={"X-CSRF-Token": csrf})
