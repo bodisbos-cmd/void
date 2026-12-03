@@ -236,3 +236,59 @@ def test_pwa_assets_are_served_with_expected_content_types(runtime):
     assert worker.status_code == 200
     assert "Service-Worker-Allowed" in worker.headers
     assert "Authenticated pages, subscriptions, APIs" in worker.text
+
+
+def _admin_csrf(client):
+    import html
+    import re
+    page = client.get("/login")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', page.text).group(1)
+    response = client.post(
+        "/login",
+        data={"username": "admin", "password": "admin", "csrf_token": html.unescape(token)},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+    return client.get("/api/overview").json()["csrf"]
+
+
+def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtime):
+    csrf = _admin_csrf(runtime)
+    token = "123456789:" + "A" * 35
+    invalid = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "not-numeric",
+            "payment_info": "Test card",
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert invalid.status_code == 422
+    with panel.db() as conn:
+        assert conn.execute("SELECT 1 FROM settings WHERE key='sales_bot_token'").fetchone() is None
+
+    saved = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "123456789",
+            "payment_info": "شماره کارت تست",
+            "plans": [{"name": "10GB", "volume_gb": 10, "duration_days": 30, "price_toman": 20000}],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert saved.status_code == 200, saved.text
+    settings = runtime.get("/api/sales-bot/settings")
+    assert settings.status_code == 200
+    assert settings.json()["configured"] is True
+    assert token not in settings.text
+    assert settings.json()["token_masked"].endswith("AAAA")
+    assert settings.json()["plans"][0]["volume_gb"] == 10
+
+    missing_csrf = runtime.put(
+        "/api/sales-bot/settings",
+        json={"token": "", "admin_telegram_id": "123456789", "payment_info": "", "plans": []},
+    )
+    assert missing_csrf.status_code == 403
