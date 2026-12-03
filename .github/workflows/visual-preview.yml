@@ -202,7 +202,10 @@ jobs:
                     const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
                     const visible=e=>!!e&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&rect(e).width>0&&rect(e).height>0;
                     const card=document.querySelector('.login-layout>.card'),footer=document.querySelector('.login-reference-footer'),layout=document.querySelector('.login-layout');
+                    const brand=document.querySelector('.login-layout>.card .login-brand'),logo=brand?.querySelector('.abyss-logo-image');
                     const c=rect(card),f=rect(footer),l=rect(layout);
+                    const loginBrand={visible:visible(brand),display:brand?getComputedStyle(brand).display:'missing',
+                      logoLoaded:!!logo&&logo.complete&&logo.naturalWidth>0,logoWidth:logo?rect(logo)?.width||0:0};
                     const controls=['#username','#password','form button:not(.login-password-toggle)'].map(s=>rect(document.querySelector(s)));
                     const links=[...document.querySelectorAll('.login-reference-footer a')].map(e=>({text:e.textContent.trim(),href:e.getAttribute('href'),visible:visible(e),box:rect(e)}));
                     const overlap=c&&f&&!(c.right<=f.x||f.right<=c.x||c.bottom<=f.y||f.bottom<=c.y);
@@ -210,7 +213,7 @@ jobs:
                     return {
                       viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,touch:navigator.maxTouchPoints>0},
                       document:{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,bodyWidth:document.body.scrollWidth,bodyHeight:document.body.scrollHeight},
-                      overflowY:getComputedStyle(document.body).overflowY,layout:l,card:c,footer:f,footerPosition:getComputedStyle(footer).position,
+                      overflowY:getComputedStyle(document.body).overflowY,layout:l,card:c,footer:f,footerPosition:getComputedStyle(footer).position,loginBrand,
                       controls,controlsInsideCard:controls.every(r=>within(r,c)),
                       footerOverlap:overlap,footerLinks:links,footerLinksVisible:links.length===3&&links.every(x=>x.visible),
                       footerInsideDocument:!!f&&f.x>=-1&&f.right<=innerWidth+1&&f.y>=-1&&f.bottom<=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)+1,
@@ -224,6 +227,8 @@ jobs:
                   actual_width = geometry["document"]["width"]
                   if actual_width > width + 1:
                       raise SystemExit("Horizontal document overflow on " + profile_name + ": " + repr(geometry))
+                  if width <= 700 and (not geometry["loginBrand"]["visible"] or not geometry["loginBrand"]["logoLoaded"] or geometry["loginBrand"]["logoWidth"] < 24):
+                      raise SystemExit("Mobile login logo is hidden or failed to load on " + profile_name + ": " + repr(geometry["loginBrand"]))
                   # body.scrollWidth can include the classic scrollbar gutter with fixed background layers.
                   # The root scrollWidth is the actual page-level horizontal scroll range.
                   if geometry["document"]["bodyWidth"] > width + 18:
