@@ -923,14 +923,26 @@ jobs:
                 return visible.length>0&&visible.every(e=>e.dataset.sectionPage==='create')
                   &&document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length>0;
               }""", timeout=10000)
-              mobile_create = mobile.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
-                activeTab:document.querySelector('#createServiceCard .creation-tab.is-active')?.dataset?.creationTab||document.querySelector('#createServiceCard .creation-tab.is-active')?.textContent?.trim(),
+              mobile_create = mobile.evaluate("""() => ({
+                viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                tabs:document.querySelectorAll('#createServiceCard .creation-tab[role="tab"]').length,
+                generalSelected:document.querySelector('#creationTabGeneral')?.getAttribute('aria-selected')==='true',
+                generalVisible:!document.querySelector('#creationPanelGeneral')?.hidden&&getComputedStyle(document.querySelector('#creationPanelGeneral')).display!=='none',
+                daysVisible:!!document.querySelector('#days')&&!document.querySelector('#days').closest('[hidden]'),
+                quotaVisible:!!document.querySelector('#quota')&&!document.querySelector('#quota').closest('[hidden]'),
                 profileChoices:document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length,
-                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length})""")
+                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length
+              })""")
               print("MOBILE_CREATE_LAYOUT=" + repr(mobile_create))
-              if max(mobile_create["documentWidth"],mobile_create["bodyWidth"])>mobile_create["viewport"]+1 or mobile_create["profileChoices"]<1 or mobile_create["visiblePanel"]!=1:
-                  raise SystemExit("Mobile service-creation layout overflows or hides its active panel: " + repr(mobile_create))
-              capture_screenshot(mobile, out / "14-create-mobile.png", full_page=True)
+              if max(mobile_create["documentWidth"],mobile_create["bodyWidth"])>mobile_create["viewport"]+1 or mobile_create["tabs"]!=2 or not mobile_create["generalSelected"] or not mobile_create["generalVisible"] or not mobile_create["daysVisible"] or not mobile_create["quotaVisible"] or mobile_create["profileChoices"]<1 or mobile_create["visiblePanel"]!=1:
+                  raise SystemExit("Mobile combined service-creation form is not usable: " + repr(mobile_create))
+              capture_screenshot(mobile, out / "14-create-general-mobile.png", full_page=True)
+              mobile.locator('#creationTabProfiles').click()
+              mobile.wait_for_function("document.querySelector('#creationPanelProfiles') && !document.querySelector('#creationPanelProfiles').hidden", timeout=3000)
+              if mobile.locator('#clientProfileChoices input[name="clientProfile"]:enabled').count()<1:
+                  raise SystemExit("Mobile protocol tab has no enabled profile choices")
+              capture_screenshot(mobile, out / "14-create-profiles-mobile.png", full_page=True)
+              mobile.locator('#creationTabGeneral').click()
               # A fresh non-mobile context checks the tablet breakpoint for the same sections.
               tablet = browser.new_page(viewport={"width":1024,"height":768}, device_scale_factor=1)
               tablet.on("pageerror", lambda e: errors.append("tablet: " + str(e) + " | " + str(getattr(e, "stack", ""))))
@@ -966,13 +978,26 @@ jobs:
                 return visible.length>0&&visible.every(e=>e.dataset.sectionPage==='create')
                   &&document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length>0;
               }""", timeout=10000)
-              tablet_create = tablet.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+              tablet_create = tablet.evaluate("""() => ({
+                viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                tabs:document.querySelectorAll('#createServiceCard .creation-tab[role="tab"]').length,
+                generalSelected:document.querySelector('#creationTabGeneral')?.getAttribute('aria-selected')==='true',
+                generalVisible:!document.querySelector('#creationPanelGeneral')?.hidden&&getComputedStyle(document.querySelector('#creationPanelGeneral')).display!=='none',
+                daysVisible:!!document.querySelector('#days')&&!document.querySelector('#days').closest('[hidden]'),
+                quotaVisible:!!document.querySelector('#quota')&&!document.querySelector('#quota').closest('[hidden]'),
                 profileChoices:document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length,
-                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length})""")
+                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length
+              })""")
               print("TABLET_CREATE_LAYOUT=" + repr(tablet_create))
-              if max(tablet_create["documentWidth"],tablet_create["bodyWidth"])>tablet_create["viewport"]+1 or tablet_create["profileChoices"]<1 or tablet_create["visiblePanel"]!=1:
-                  raise SystemExit("Tablet service-creation layout overflows or hides its active panel: " + repr(tablet_create))
-              capture_screenshot(tablet, out / "16-create-tablet.png", full_page=True)
+              if max(tablet_create["documentWidth"],tablet_create["bodyWidth"])>tablet_create["viewport"]+1 or tablet_create["tabs"]!=2 or not tablet_create["generalSelected"] or not tablet_create["generalVisible"] or not tablet_create["daysVisible"] or not tablet_create["quotaVisible"] or tablet_create["profileChoices"]<1 or tablet_create["visiblePanel"]!=1:
+                  raise SystemExit("Tablet combined service-creation form is not usable: " + repr(tablet_create))
+              capture_screenshot(tablet, out / "16-create-general-tablet.png", full_page=True)
+              tablet.locator('#creationTabProfiles').click()
+              tablet.wait_for_function("document.querySelector('#creationPanelProfiles') && !document.querySelector('#creationPanelProfiles').hidden", timeout=3000)
+              if tablet.locator('#clientProfileChoices input[name="clientProfile"]:enabled').count()<1:
+                  raise SystemExit("Tablet protocol tab has no enabled profile choices")
+              capture_screenshot(tablet, out / "16-create-profiles-tablet.png", full_page=True)
+              tablet.locator('#creationTabGeneral').click()
               tablet.close()
               print("BROWSER_ERRORS=" + repr(errors))
               if errors:
