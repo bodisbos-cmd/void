@@ -339,10 +339,13 @@ async def _create_plan_client(panel, telegram_id: str, plan: dict, source_messag
             "INSERT INTO sales_bot_ledger(id,telegram_id,amount_toman,kind,reference,created_at) VALUES(?,?,?,?,?,?)",
             (uuid.uuid4().hex, telegram_id, -price, "purchase", order_id, created),
         )
+        selected_profiles = plan.get("profiles") or None
+        profile_keys = json.dumps(selected_profiles, separators=(",", ":")) if selected_profiles else None
+        service_note = str(plan.get("description") or f"Telegram bot purchase {order_id[:8]}")[:300]
         conn.execute(
             "INSERT INTO clients(id,name,client_uuid,sub_token,enabled,created_at,note,expires_at,quota_bytes,used_bytes,owner_id,profile_keys) "
-            "VALUES(?,?,?,?,1,?,?,?,?,0,NULL,NULL)",
-            (client_id, name, client_uuid, sub_token, created, f"Telegram bot purchase {order_id[:8]}", expires, quota_bytes),
+            "VALUES(?,?,?,?,1,?,?,?,?,0,NULL,?)",
+            (client_id, name, client_uuid, sub_token, created, service_note, expires, quota_bytes, profile_keys),
         )
         conn.execute("UPDATE sales_bot_orders SET client_id=? WHERE id=?", (client_id, order_id))
 
@@ -631,11 +634,14 @@ async def _handle_message(panel, token: str, message: dict) -> None:
             return
         buttons = []
         for plan in plans:
-            label = f"{plan['name']} · {_format_toman(plan['price_toman'])}"
+            details = str(plan.get("description") or "").strip()
+            if plan.get("profiles"):
+                details = (details + " · " if details else "") + "پروفایل‌ها: " + ", ".join(plan["profiles"])
+            label = f"{plan['name']} · {_format_toman(plan['price_toman'])}" + (f" · {details}" if details else "")
             buttons.append([{"text": label[:60], "callback_data": "buy:" + plan["id"]}])
         await _send(token, "sendMessage", {
             "chat_id": chat_id,
-            "text": "طرح موردنظرت را انتخاب کن. خرید از موجودی کیف پول انجام می‌شود.",
+            "text": "طرح موردنظرت را انتخاب کن. جزئیات هر طرح زیر دکمه آن آمده است؛ خرید از موجودی کیف پول انجام می‌شود.",
             "reply_markup": {"inline_keyboard": buttons},
         })
         return
@@ -1030,6 +1036,13 @@ def install_sales_bot(app, panel):
             volume = item.get("volume_gb")
             days = item.get("duration_days")
             price = item.get("price_toman")
+            description = str(item.get("description") or "").strip()
+            profiles = item.get("profiles") or []
+            known_profiles = {profile["key"] for profile in panel.PROFILES}
+            if not isinstance(profiles, list) or len(profiles) > len(known_profiles) or any(not isinstance(key, str) or key not in known_profiles for key in profiles) or len(set(profiles)) != len(profiles):
+                raise HTTPException(422, "Plan profiles must be unique supported profile keys")
+            if len(description) > 300:
+                raise HTTPException(422, "Plan description is too long")
             if not name or len(name) > 48 or not re.fullmatch(r"[A-Za-z0-9_-]{4,16}", plan_id) or plan_id in seen:
                 raise HTTPException(422, "Plan name or id is invalid")
             if any(not isinstance(x, int) or isinstance(x, bool) for x in (volume, days, price)):
@@ -1037,7 +1050,7 @@ def install_sales_bot(app, panel):
             if not 1 <= volume <= 1000 or not 1 <= days <= 3650 or not 1 <= price <= 100000000:
                 raise HTTPException(422, "Plan volume, duration or price is outside the supported range")
             seen.add(plan_id)
-            normalized.append({"id": plan_id, "name": name, "volume_gb": volume, "duration_days": days, "price_toman": price})
+            normalized.append({"id": plan_id, "name": name, "description": description, "profiles": profiles, "volume_gb": volume, "duration_days": days, "price_toman": price})
         if token and token != current:
             _set_setting(panel, "sales_bot_token", token)
             _set_setting(panel, "sales_bot_offset", "0")
