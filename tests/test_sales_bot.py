@@ -65,6 +65,52 @@ def _plan():
     }
 
 
+def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_deduplicates():
+    assert sales_bot._parse_admin_ids("123456789, 987654321\\n234567890;123456789") == [
+        "123456789", "987654321", "234567890"
+    ]
+    for invalid in ("", "1234", "123456789,not-an-id", ",".join(str(100000+i) for i in range(21))):
+        with pytest.raises(ValueError):
+            sales_bot._parse_admin_ids(invalid)
+
+
+def test_support_messages_and_receipts_are_sent_to_every_configured_telegram_admin(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321,123456789")
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel,
+        "synthetic-test-token",
+        {
+            "chat": {"id": 1234567890, "type": "private"},
+            "from": {"id": 1234567890, "username": "customer", "first_name": "Customer"},
+            "text": "I need help",
+        },
+    ))
+    recipients = [payload["chat_id"] for method, payload in sent if method == "sendMessage"]
+    assert "987654321" in recipients
+    assert "123456789" in recipients
+
+    sent.clear()
+    payment = {
+        "id": "test-payment-identifier",
+        "telegram_id": "1234567890",
+        "amount_toman": 50000,
+        "receipt_kind": "photo",
+        "receipt_file_id": "telegram-photo-id",
+    }
+    notified = asyncio.run(sales_bot._notify_admin_receipt(panel, "synthetic-test-token", payment))
+    assert notified is True
+    receipt_recipients = [payload["chat_id"] for method, payload in sent if method == "sendPhoto"]
+    assert receipt_recipients == ["987654321", "123456789"]
+
+
 def test_receipt_approval_is_atomic_and_idempotent(runtime):
     _new_user()
     payment_id = sales_bot._payment_create(panel, "123456789", 50000)
@@ -295,7 +341,7 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
         "/api/sales-bot/settings",
         json={
             "token": token,
-            "admin_telegram_id": "123456789",
+            "admin_telegram_id": "123456789, 987654321\\n234567890",
             "payment_info": "شماره کارت تست",
             "plans": [{"name": "10GB", "volume_gb": 10, "duration_days": 30, "price_toman": 20000}],
         },
@@ -308,6 +354,7 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
     assert token not in settings.text
     assert settings.json()["token_masked"].endswith("AAAA")
     assert settings.json()["plans"][0]["volume_gb"] == 10
+    assert settings.json()["admin_telegram_ids"] == ["123456789", "987654321", "234567890"]
 
     missing_csrf = runtime.put(
         "/api/sales-bot/settings",
