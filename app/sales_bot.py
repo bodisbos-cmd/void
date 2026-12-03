@@ -849,9 +849,7 @@ def install_sales_bot(app, panel):
         current = _setting(panel, "sales_bot_token")
         if token and not re.fullmatch(r"[0-9]{5,12}:[A-Za-z0-9_-]{30,}", token):
             raise HTTPException(422, "Telegram Bot Token format is invalid")
-        if token:
-            _set_setting(panel, "sales_bot_token", token)
-        elif not current:
+        if not token and not current:
             raise HTTPException(422, "Enter the Telegram Bot Token first")
         admin_id = str(body.get("admin_telegram_id") or "").strip()
         if not admin_id.isdigit() or not 5 <= len(admin_id) <= 20:
@@ -880,6 +878,10 @@ def install_sales_bot(app, panel):
                 raise HTTPException(422, "Plan volume, duration or price is outside the supported range")
             seen.add(plan_id)
             normalized.append({"id": plan_id, "name": name, "volume_gb": volume, "duration_days": days, "price_toman": price})
+        if token and token != current:
+            _set_setting(panel, "sales_bot_token", token)
+            _set_setting(panel, "sales_bot_offset", "0")
+            _set_setting(panel, "sales_bot_username", "")
         _set_setting(panel, "sales_bot_admin_id", admin_id)
         _set_setting(panel, "sales_bot_payment_info", payment_info)
         _set_setting(panel, "sales_bot_plans", json.dumps(normalized, ensure_ascii=False, separators=(",", ":")))
