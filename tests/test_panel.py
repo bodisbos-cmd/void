@@ -157,11 +157,13 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert "Updated enabled connection profiles" in visual_workflow
     assert 'expected_quick_values = ("user123"' in visual_workflow
     assert 'out / "13-users-mobile.png"' in visual_workflow
-    assert 'out / "14-create-mobile.png"' in visual_workflow
+    assert 'out / "14-create-general-mobile.png"' in visual_workflow
+    assert 'out / "14-create-profiles-mobile.png"' in visual_workflow
     assert "MOBILE_CLIENTS_LAYOUT=" in visual_workflow
     assert "MOBILE_CREATE_LAYOUT=" in visual_workflow
     assert 'out / "15-users-tablet.png"' in visual_workflow
-    assert 'out / "16-create-tablet.png"' in visual_workflow
+    assert 'out / "16-create-general-tablet.png"' in visual_workflow
+    assert 'out / "16-create-profiles-tablet.png"' in visual_workflow
     assert "TABLET_CLIENTS_LAYOUT=" in visual_workflow
     assert "TABLET_CREATE_LAYOUT=" in visual_workflow
     assert "quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues," in visual_workflow
