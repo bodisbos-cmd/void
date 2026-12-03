@@ -230,7 +230,7 @@ async def _send_menu(token: str, chat_id: str, text: str = "به فروشگاه 
     })
 
 
-def _create_plan_client(panel, telegram_id: str, plan: dict, source_message_id: int) -> dict:
+async def _create_plan_client(panel, telegram_id: str, plan: dict, source_message_id: int) -> dict:
     plan_id = str(plan["id"])
     order_id = uuid.uuid4().hex
     client_id = str(uuid.uuid4())
@@ -287,7 +287,7 @@ def _create_plan_client(panel, telegram_id: str, plan: dict, source_message_id: 
 
     try:
         # Reuse the panel's own validation, config generation, and supervised Xray restart.
-        asyncio.run(panel.start_xray())
+        await panel.start_xray()
     except Exception as exc:
         with panel.db() as conn:
             conn.execute("BEGIN IMMEDIATE")
@@ -299,7 +299,7 @@ def _create_plan_client(panel, telegram_id: str, plan: dict, source_message_id: 
             )
             conn.execute("UPDATE sales_bot_orders SET status='failed' WHERE id=?", (order_id,))
         try:
-            asyncio.run(panel.start_xray())
+            await panel.start_xray()
         except Exception as recovery_error:
             panel.event("ERROR", f"Sales-bot rollback Xray restart failed: {recovery_error}")
         panel.event("ERROR", f"Sales-bot client creation rolled back: {str(exc)[:180]}")
@@ -571,7 +571,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
         if not plan:
             await _send_menu(token, chat_id, "این طرح دیگر فعال نیست؛ فهرست طرح‌ها را دوباره باز کن.")
             return
-        result = _create_plan_client(panel, telegram_id, plan, message_id)
+        result = await _create_plan_client(panel, telegram_id, plan, message_id)
         if result.get("insufficient"):
             await _send(token, "sendMessage", {
                 "chat_id": chat_id,
