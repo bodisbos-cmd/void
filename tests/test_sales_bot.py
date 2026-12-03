@@ -66,7 +66,7 @@ def _plan():
 
 
 def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_deduplicates():
-    assert sales_bot._parse_admin_ids("123456789, 987654321\\n234567890;123456789") == [
+    assert sales_bot._parse_admin_ids("123456789, 987654321\n234567890;123456789") == [
         "123456789", "987654321", "234567890"
     ]
     for invalid in ("", "1234", "123456789,not-an-id", ",".join(str(100000+i) for i in range(21))):
@@ -341,7 +341,7 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
         "/api/sales-bot/settings",
         json={
             "token": token,
-            "admin_telegram_id": "123456789, 987654321\\n234567890",
+            "admin_telegram_id": "123456789, 987654321\n234567890",
             "payment_info": "شماره کارت تست",
             "plans": [{"name": "10GB", "volume_gb": 10, "duration_days": 30, "price_toman": 20000}],
         },
