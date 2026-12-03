@@ -91,6 +91,19 @@ def test_receipt_approval_is_atomic_and_idempotent(runtime):
     assert ledger == 1
 
 
+def test_new_topup_request_retires_unreceipted_previous_request(runtime):
+    _new_user()
+    older = sales_bot._payment_create(panel, "123456789", 50000)
+    newer = sales_bot._payment_create(panel, "123456789", 100000)
+    with panel.db() as conn:
+        old_row = conn.execute("SELECT status,rejection_reason FROM sales_bot_payments WHERE id=?", (older,)).fetchone()
+        new_row = conn.execute("SELECT status,amount_toman FROM sales_bot_payments WHERE id=?", (newer,)).fetchone()
+    assert old_row["status"] == "rejected"
+    assert "Superseded" in old_row["rejection_reason"]
+    assert new_row["status"] == "awaiting_receipt"
+    assert new_row["amount_toman"] == 100000
+
+
 def test_receipt_rejection_never_credits_wallet(runtime):
     _new_user()
     payment_id = sales_bot._payment_create(panel, "123456789", 50000)
