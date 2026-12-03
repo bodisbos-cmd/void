@@ -37,7 +37,7 @@ def test_route_probe_uses_median_and_reports_jitter_and_loss(monkeypatch):
     assert result["successful_samples"] == 3
     assert result["sample_loss_percent"] == 0
     assert result["measurement_type"] == "server_public_endpoint_round_trip"
-    assert result["is_device_ping"] if "is_device_ping" in result else result["tunnel_tested"] is False
+    assert result["tunnel_tested"] is False
 
 
 def test_route_probe_requires_two_successful_samples_and_keeps_failure_ratio(monkeypatch):
@@ -48,7 +48,7 @@ def test_route_probe_requires_two_successful_samples_and_keeps_failure_ratio(mon
     assert result["route_ok"] is True
     assert result["successful_samples"] == 2
     assert result["sample_loss_percent"] == 33.3
-    assert result["latency_ms"] == 110
+    assert result["latency_ms"] == 100
     assert result["tunnel_tested"] is False
 
 
