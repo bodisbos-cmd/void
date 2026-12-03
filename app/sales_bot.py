@@ -409,22 +409,33 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     if chat_id == admin_id:
         with panel.db() as conn:
             state = conn.execute("SELECT * FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,)).fetchone()
-        if state and state["action"] == "reject_payment":
+        if state and state["action"] in {"reject_payment", "reply_user"}:
             if text.lower() in {"/cancel", "لغو"}:
                 with panel.db() as conn:
                     conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,))
-                await _send_menu(token, chat_id, "رد رسید لغو شد.")
+                await _send_menu(token, chat_id, "عملیات لغو شد.")
                 return
-            ok, note, customer_id = _reject_payment(panel, state["target_id"], admin_id, text)
+            if state["action"] == "reject_payment":
+                ok, note, customer_id = _reject_payment(panel, state["target_id"], admin_id, text)
+                with panel.db() as conn:
+                    conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,))
+                await _send_menu(token, chat_id, note)
+                if ok and customer_id:
+                    await _send(token, "sendMessage", {
+                        "chat_id": customer_id,
+                        "text": "رسید شارژ کیف پول رد شد. دلیل: " + text[:300],
+                        "reply_markup": _keyboard(),
+                    })
+                return
+            target = state["target_id"]
             with panel.db() as conn:
                 conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,))
-            await _send_menu(token, chat_id, note)
-            if ok and customer_id:
-                await _send(token, "sendMessage", {
-                    "chat_id": customer_id,
-                    "text": "رسید شارژ کیف پول رد شد. دلیل: " + text[:300],
-                    "reply_markup": _keyboard(),
-                })
+            await _send(token, "sendMessage", {
+                "chat_id": target,
+                "text": "پشتیبانی: " + text[:2500],
+                "reply_markup": _keyboard(),
+            })
+            await _send_menu(token, chat_id, "پاسخ برای کاربر ارسال شد.")
             return
         if text.startswith("/reply "):
             parts = text.split(" ", 2)
@@ -621,6 +632,18 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
             await _send_menu(token, chat_id, "اطلاعات پرداخت هنوز توسط مدیر تنظیم نشده است.")
             return
         await _send_menu(token, chat_id, f"مبلغ {_format_toman(amount)} را طبق اطلاعات زیر واریز کن:\n\n{payment_info}\n\nسپس تصویر رسید را همین‌جا ارسال کن. شناسه درخواست: {payment_id[:10]}")
+        return
+
+    if chat_id == admin_id and data.startswith("support:reply:"):
+        target = data.rsplit(":", 1)[1]
+        if target.isdigit():
+            with panel.db() as conn:
+                conn.execute(
+                    "INSERT INTO sales_bot_admin_state(admin_id,action,target_id,created_at) VALUES(?,?,?,?) "
+                    "ON CONFLICT(admin_id) DO UPDATE SET action=excluded.action,target_id=excluded.target_id,created_at=excluded.created_at",
+                    (admin_id, "reply_user", target, _now()),
+                )
+            await _send_menu(token, chat_id, "پاسخ را در پیام بعدی بنویس. برای لغو /cancel")
         return
 
     if chat_id == admin_id and data.startswith("pay:ok:"):
