@@ -272,6 +272,8 @@ def install_extended(app, namespace):
     p=type("PanelNamespace",(),namespace)
     p._globals=namespace
     _init(p)
+    from app.sales_bot import install_sales_bot
+    install_sales_bot(app,p)
 
     @app.get("/api/admin/users")
     async def list_admin_users(request:Request):
