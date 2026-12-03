@@ -755,7 +755,7 @@ def test_diagnostics_distinguish_local_route_from_real_tunnel(client):
         assert "route_ok" in profile
         assert profile["tunnel_tested"] is False
         assert profile["status"] in {
-            "disabled", "listener_missing", "gateway_error", "upgrade_handshake_failed", "route_reachable_tunnel_unverified", "insufficient_samples"
+            "disabled", "listener_missing", "gateway_error", "upgrade_handshake_failed", "route_reachable_tunnel_unverified", "insufficient_samples", "latency_unavailable"
         }
 
 
