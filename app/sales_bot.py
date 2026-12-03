@@ -517,6 +517,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         account = _ensure_user(panel, user)
     except ValueError:
         return
+    telegram_id = str(user.get("id") or chat_id)
     admin_ids = _admin_ids(panel)
     is_admin = chat_id in admin_ids
     text = str(message.get("text") or "").strip()
