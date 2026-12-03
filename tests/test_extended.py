@@ -311,6 +311,11 @@ def test_profile_route_diagnostics_is_not_misrepresented_as_vpn_ping(client, mon
         def getresponse(self): return FakeResponse()
         def close(self): pass
 
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, exc_type, exc, tb): return False
+
+    monkeypatch.setattr(panel.socket, "create_connection", lambda *args, **kwargs: FakeSocket())
     monkeypatch.setattr(http.client, "HTTPConnection", FakeConnection)
     response = client.get("/api/system/profiles/check")
     assert response.status_code == 200, response.text
@@ -328,7 +333,7 @@ def test_profile_route_diagnostics_is_not_misrepresented_as_vpn_ping(client, mon
     assert customer_diag.status_code == 200, customer_diag.text
     assert len(customer_diag.json()["route_checks"]) == 9
     assert all(item["http_status"] != 502 for item in customer_diag.json()["route_checks"])
-    assert "cannot prove" in customer_diag.json()["note"]
+    assert "not device-side ping" in customer_diag.json()["note"]
 
 
 def test_interactive_api_docs_require_an_admin_session(client):
@@ -387,8 +392,8 @@ def test_all_protocol_profiles_generate_distinct_valid_uri_schemes(client):
             names.append(json.loads(base64.b64decode(item[len("vmess://"):]))["ps"])
         else:
             names.append(unquote(urlsplit(item).fragment))
-    assert names[0] == "AbyssTunnel 🇳🇱 | 0.00 GB / نامحدود ✅ | بدون انقضا"
-    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(decoded) - 1)
+    assert names[0] == "AbyssTunnel 🌐 | 0.00 GB / نامحدود ✅ | بدون انقضا"
+    assert names[1:] == ["AbyssTunnel 🌐"] * (len(decoded) - 1)
     config = panel.make_xray_config()
     inbound = [x for x in config["inbounds"] if x.get("tag", "").startswith("in-")]
     assert len(inbound) == 9
