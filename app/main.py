@@ -940,6 +940,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
   <div class="fields sales-bot-fields">
     <label class="field" for="salesBotToken"><span>توکن ربات از BotFather</span><input id="salesBotToken" type="password" autocomplete="new-password" placeholder="توکن را فقط هنگام اتصال یا تغییر وارد کن"></label>
     <label class="field" for="salesBotAdminId"><span>شناسه‌های عددی مدیران بات تلگرام</span><textarea id="salesBotAdminId" rows="2" inputmode="text" autocomplete="off" placeholder="123456789, 987654321"></textarea></label>
+    <label class="field" for="salesBotAdminRoles"><span>نقش مدیران بات (هر خط: شناسه=نقش)</span><textarea id="salesBotAdminRoles" rows="4" placeholder="123456789=owner&#10;987654321=payments&#10;234567890=support"></textarea><small>نقش‌ها: owner (کامل)، payments (رسیدها)، support (پشتیبانی)، viewer (بدون عملیات). مدیر قدیمی که نقشی برایش تعیین نشود، برای سازگاری نقش کامل دارد.</small></label>
     <label class="field" for="salesBotCardNumber"><span>شماره کارت مقصد (۱۶ رقم)</span><input id="salesBotCardNumber" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="0000 0000 0000 0000"></label>
     <label class="field" for="salesBotCardHolder"><span>نام صاحب کارت</span><input id="salesBotCardHolder" maxlength="80" placeholder="نام و نام خانوادگی"></label>
     <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات تکمیلی پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="3" maxlength="2000" placeholder="راهنما: پس از واریز، تصویر رسید را در بات ارسال کن."></textarea></label>
@@ -1291,6 +1292,7 @@ async function loadSalesBotSettings(){
   set('salesBotPendingCount',Number(d.pending_payments||0).toLocaleString('fa-IR'));
   set('salesBotPendingAmount',Number(d.pending_amount_toman||0).toLocaleString('fa-IR')+' تومان');
   document.getElementById('salesBotAdminId').value=d.admin_telegram_id||'';
+  document.getElementById('salesBotAdminRoles').value=Object.entries(d.admin_roles||{}).map(([id,role])=>id+'='+role).join('\\n');
   document.getElementById('salesBotPaymentInfo').value=d.payment_info||'';
   document.getElementById('salesBotCardNumber').value=d.payment_card_number||'';
   document.getElementById('salesBotCardHolder').value=d.payment_card_holder||'';
@@ -1306,7 +1308,7 @@ async function loadSalesBotSettings(){
 }
 async function saveSalesBotSettings(){
  const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
- const payload={token,admin_telegram_id:document.getElementById('salesBotAdminId').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
+ const payload={token,admin_telegram_id:document.getElementById('salesBotAdminId').value.trim(),admin_roles:document.getElementById('salesBotAdminRoles').value,payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
  if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
  if(status)status.textContent='در حال ذخیره تنظیمات…';
  try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
