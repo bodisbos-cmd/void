@@ -111,103 +111,108 @@ def _metrics(p):
     del _HISTORY[:-60]
     return snap
 
-def _probe_profile(profile):
+def _probe_profile_once(profile, base_url=None):
     started=time.monotonic()
     result={"key":profile["key"],"label":profile["label"],"path":profile["path"],
       "port":profile["port"],"network":profile["network"],"mode":profile.get("mode"),
       "protocol":profile.get("protocol","vless"),"enabled":profile.get("enabled",True),"experimental":bool(profile.get("experimental",False)),
       "latency_ms":None,"listener_latency_ms":None,"route_latency_ms":None,"probe_duration_ms":None,
       "http_status":None,"route_ok":False,"listener_ok":False,"handshake_ok":None,
-      "tunnel_tested":False,"error":None}
+      "tunnel_tested":False,"error":None,"measurement_type":"server_local_route_response"}
     if not result["enabled"]:
-        result["status"]="disabled"
-        result["hint"]="این پروفایل در تنظیمات داشبورد غیرفعال است."
+        result["status"]="disabled"; result["hint"]="این پروفایل در تنظیمات داشبورد غیرفعال است."
         result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
-        result["latency_ms"]=result["probe_duration_ms"]
         return result
-
     listener_started=time.monotonic()
     try:
-        with socket.create_connection(("127.0.0.1",int(profile["port"])),timeout=0.5):
-            result["listener_ok"]=True
+        with socket.create_connection(("127.0.0.1",int(profile["port"])),timeout=0.6): result["listener_ok"]=True
     except (TimeoutError,OSError) as exc:
         result["listener_error"]=str(exc)[:100]
-    finally:
-        result["listener_latency_ms"]=round((time.monotonic()-listener_started)*1000,1)
-
-    if profile["network"]=="raw":
-        result["route_latency_ms"]=result["listener_latency_ms"]
-        result["route_ok"]=bool(result["listener_ok"])
-        result["status"]="listener_reachable_tunnel_unverified" if result["listener_ok"] else "listener_missing"
-        result["hint"]="Listener TCP مستقیم در دسترس است؛ این بررسی handshake REALITY یا سرعت تونل از دستگاه کاربر را آزمایش نمی‌کند."
+    result["listener_latency_ms"]=round((time.monotonic()-listener_started)*1000,1)
+    if not result["listener_ok"]:
+        result["status"]="listener_missing"; result["hint"]="پورت داخلی Xray پاسخ نمی‌دهد؛ وضعیت هسته و پروفایل را بررسی کن."
         result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
-        result["latency_ms"]=result["route_latency_ms"]
         return result
-
-    connection=None
+    if profile["network"]=="raw":
+        result["route_latency_ms"]=result["listener_latency_ms"]; result["latency_ms"]=result["route_latency_ms"]
+        result["route_ok"]=True; result["status"]="listener_reachable_tunnel_unverified"
+        result["measurement_type"]="server_local_listener_tcp"
+        result["hint"]="این فقط زمان اتصال TCP از داخل سرور به listener است؛ handshake یا سرعت دستگاه کاربر را اندازه نمی‌گیرد."
+        result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
+        return result
+    parsed=urlsplit(str(base_url or ""))
+    host=parsed.hostname
+    use_public=bool(host and host not in {"testserver","localhost","127.0.0.1","::1"} and parsed.scheme in {"http","https"})
+    if use_public:
+        port=parsed.port or (443 if parsed.scheme=="https" else 80)
+        connection=http.client.HTTPSConnection(host,port=port,timeout=2.0) if parsed.scheme=="https" else http.client.HTTPConnection(host,port=port,timeout=2.0)
+        route_path=(parsed.path.rstrip("/") if parsed.path else "")+profile["path"]
+        request_headers={"Host":parsed.netloc,"Connection":"close"}
+        result["measurement_type"]="server_public_endpoint_round_trip"
+    else:
+        connection=http.client.HTTPConnection("127.0.0.1",8080,timeout=1.2)
+        route_path=profile["path"]; request_headers={"Host":"localhost","Connection":"close"}
+        result["measurement_type"]="server_local_route_response"
     route_started=time.monotonic()
     try:
-        connection=http.client.HTTPConnection("127.0.0.1",8080,timeout=1.0)
-        request_headers={"Host":"localhost","Connection":"close"}
-        # Exercise a real HTTP/1.1 upgrade handshake. Merely sending Upgrade
-        # without the required WebSocket key/version can produce an error that
-        # the old probe incorrectly counted as a healthy route.
         if profile["network"] in {"ws","httpupgrade"}:
-            request_headers.update({
-                "Connection":"Upgrade",
-                "Upgrade":"websocket",
-                "Sec-WebSocket-Key":"dGhlIHNhbXBsZSBub25jZQ==",
-                "Sec-WebSocket-Version":"13",
-            })
-        connection.request("GET",profile["path"],headers=request_headers)
-        response=connection.getresponse()
-        result["http_status"]=response.status
+            request_headers.update({"Connection":"Upgrade","Upgrade":"websocket","Sec-WebSocket-Key":"dGhlIHNhbXBsZSBub25jZQ==","Sec-WebSocket-Version":"13"})
+        connection.request("GET",route_path,headers=request_headers)
+        response=connection.getresponse(); result["http_status"]=response.status
         result["route_latency_ms"]=round((time.monotonic()-route_started)*1000,1)
-
         if profile["network"] in {"ws","httpupgrade"}:
-            result["handshake_ok"]=response.status==101
-            result["route_ok"]=result["handshake_ok"]
+            result["handshake_ok"]=response.status==101; result["route_ok"]=result["handshake_ok"]
         else:
-            # XHTTP needs a protocol-aware client/body to prove a tunnel. Here
-            # only reject server/gateway errors; any success remains explicitly
-            # a local route check, never a real tunnel or carrier ping.
-            result["route_ok"]=200 <= response.status < 500
+            result["route_ok"]=200<=response.status<500
     except (http.client.HTTPException,TimeoutError,OSError) as exc:
         result["error"]="Gateway/route did not respond: "+str(exc)[:120]
+        result["route_latency_ms"]=round((time.monotonic()-route_started)*1000,1)
     finally:
-        if result["route_latency_ms"] is None:
-            result["route_latency_ms"]=round((time.monotonic()-route_started)*1000,1)
-        if connection:
-            connection.close()
-
+        connection.close()
     status=result["http_status"]
-    if not result["listener_ok"]:
-        result["status"]="listener_missing"
-        result["hint"]="پورت داخلی Xray پاسخ نمی‌دهد؛ وضعیت اجرای Xray و تنظیمات این پروفایل را بررسی کن."
-    elif status is None or status>=500:
-        result["status"]="gateway_error"
-        result["hint"]="مسیر Nginx یا listener پاسخ سالم نداد؛ خطای مسیر و لاگ Xray را بررسی کن."
-    elif profile["network"] in {"ws","httpupgrade"} and not result["handshake_ok"]:
-        result["status"]="upgrade_handshake_failed"
-        result["hint"]=f"مسیر پاسخ HTTP {status} داد، اما handshake موردنیاز {profile['network']} با پاسخ 101 کامل نشد؛ مسیر Nginx، path و transport را بررسی کن."
-    elif not result["route_ok"]:
-        result["status"]="gateway_error"
-        result["hint"]="مسیر Nginx به این پروفایل پاسخ معتبر نداد؛ مسیر و proxy_pass را بررسی کن."
+    if not result["route_ok"]:
+        if status is None or status>=500:
+            result["status"]="gateway_error"; result["hint"]="مسیر عمومی یا داخلی به listener پاسخ سالم نداد؛ مسیر و لاگ Xray را بررسی کن."
+        else:
+            result["status"]="upgrade_handshake_failed"; result["hint"]=f"مسیر پاسخ HTTP {status} داد، اما handshake با پاسخ 101 کامل نشد."
     else:
         result["status"]="route_reachable_tunnel_unverified"
-        if result["network"]=="xhttp" and result["mode"] in {"stream-one","stream-up"}:
-            result["hint"]="مسیر و پورت داخلی در دسترس‌اند؛ اتصال واقعی را با کلاینت و شبکهٔ مقصد آزمایش کن. stream-up معمولاً سازگارتر از stream-one است."
-        elif result["protocol"]=="shadowsocks":
-            result["hint"]="باز بودن مسیر، سازگاری Shadowsocks 2022 و پلاگین WebSocket را اثبات نمی‌کند؛ با کلاینتی که v2ray-plugin و روش رمزنگاری را پشتیبانی کند تست کن."
-        else:
-            result["hint"]="مسیر وب و پورت داخلی پاسخ می‌دهند؛ تونل واقعی هنوز از اینجا تأیید نشده است."
-
-    result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
-    # Keep the existing field for API consumers, but define it as HTTP route
-    # response time rather than the combined listener + route probe duration.
+        result["hint"]="مسیر اتصال پاسخ داد؛ این نتیجه، عبور کامل تونل یا تجربهٔ شبکه از سمت گوشی را تضمین نمی‌کند."
     result["latency_ms"]=result["route_latency_ms"]
+    result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
     return result
 
+def _probe_profile(profile, base_url=None, sample_count=3):
+    """Three server-originated samples; median is a route estimate, never a device ping."""
+    started=time.monotonic(); samples=[]; successful=[]; results=[]
+    count=max(3,min(5,int(sample_count or 3)))
+    for _ in range(count):
+        current=_probe_profile_once(profile,base_url)
+        results.append(current)
+        latency=current.get("route_latency_ms")
+        if current.get("enabled") and isinstance(latency,(int,float)) and current.get("route_ok"):
+            samples.append(float(latency)); successful.append(current)
+    if not results: return {"key":profile.get("key"),"status":"probe_unavailable","route_ok":False}
+    best=successful[-1] if successful else results[-1]
+    result=dict(best)
+    ordered=sorted(samples)
+    median=round(ordered[len(ordered)//2],1) if ordered else None
+    result["latency_ms"]=median; result["route_latency_ms"]=median
+    result["average_latency_ms"]=round(sum(samples)/len(samples),1) if samples else None
+    result["min_latency_ms"]=round(min(samples),1) if samples else None
+    result["max_latency_ms"]=round(max(samples),1) if samples else None
+    result["jitter_ms"]=round(sum(abs(b-a) for a,b in zip(samples,samples[1:]))/(len(samples)-1),1) if len(samples)>1 else None
+    result["sample_count"]=count; result["successful_samples"]=len(samples)
+    result["sample_loss_percent"]=round(100*(count-len(samples))/count,1)
+    result["route_ok"]=len(samples)>=2
+    result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
+    result["measurement_type"]=best.get("measurement_type","server_local_route_response")
+    result["measurement_label"]="تخمین تأخیر مسیر از سمت سرور"
+    if len(samples)<2 and result.get("enabled"):
+        result["status"]="insufficient_samples"
+        result["hint"]="کمتر از دو نمونهٔ موفق دریافت شد؛ این مقدار برای ارزیابی پایداری کافی نیست."
+    result["tunnel_tested"]=False
+    return result
 def _xray_config_test(panel):
     binary=Path(str(_global(panel,"XRAY_BIN") or ""))
     config=Path(str(_global(panel,"XRAY_CONFIG") or ""))
