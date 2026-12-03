@@ -553,9 +553,11 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     if text == MENU_SERVICES:
         with panel.db() as conn:
             rows = conn.execute(
-                "SELECT c.id,c.name,c.sub_token,c.expires_at,c.quota_bytes,c.used_bytes,c.enabled,o.created_at "
+                "SELECT c.id,c.name,c.sub_token,c.expires_at,c.quota_bytes,c.used_bytes,c.enabled,MAX(o.created_at) AS created_at "
                 "FROM sales_bot_orders o JOIN clients c ON c.id=o.client_id "
-                "WHERE o.telegram_id=? AND o.status='completed' ORDER BY o.created_at DESC LIMIT 10",
+                "WHERE o.telegram_id=? AND o.status='completed' "
+                "GROUP BY c.id,c.name,c.sub_token,c.expires_at,c.quota_bytes,c.used_bytes,c.enabled "
+                "ORDER BY created_at DESC LIMIT 10",
                 (chat_id,),
             ).fetchall()
         if not rows:
