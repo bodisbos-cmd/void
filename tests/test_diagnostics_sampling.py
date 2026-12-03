@@ -61,7 +61,7 @@ def test_route_probe_does_not_publish_latency_without_successful_samples(monkeyp
     assert result["latency_ms"] is None
     assert result["successful_samples"] == 0
     assert result["sample_loss_percent"] == 100
-    assert result["status"] == "insufficient_samples"
+    assert result["status"] == "gateway_error"
 
 
 def test_route_probe_uses_true_even_sample_median(monkeypatch):
