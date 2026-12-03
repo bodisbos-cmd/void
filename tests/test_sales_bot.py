@@ -78,6 +78,15 @@ def test_telegram_admin_roles_are_validated_and_enforced():
         sales_bot._parse_admin_roles("999999999=owner", admins)
     with pytest.raises(ValueError):
         sales_bot._parse_admin_roles("123456789=superuser", admins)
+    sales_bot._set_setting(panel, "sales_bot_admin_id", ",".join(admins))
+    sales_bot._set_setting(panel, "sales_bot_admin_roles", '{"123456789":"owner","987654321":"payments","234567890":"support","000001111":"viewer"}')
+    assert sales_bot._admin_can(panel, "123456789", "payments")
+    assert sales_bot._admin_can(panel, "987654321", "payments")
+    assert not sales_bot._admin_can(panel, "987654321", "support")
+    assert sales_bot._admin_can(panel, "234567890", "support")
+    assert not sales_bot._admin_can(panel, "234567890", "payments")
+    assert not sales_bot._admin_can(panel, "000001111", "payments")
+    assert not sales_bot._admin_can(panel, "000001111", "support")
 
 
 def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_deduplicates():
@@ -217,6 +226,18 @@ def test_plan_purchase_deducts_wallet_once_and_creates_panel_service(runtime):
     assert client["quota_bytes"] == 10 * 1024**3
     assert client["expires_at"]
     assert client["enabled"] == 1
+
+
+def test_plan_purchase_assigns_only_the_selected_protocol_profiles(runtime):
+    _new_user()
+    _set_balance(50000)
+    plan = {**_plan(), "profiles": ["ws", "xhttp_auto"], "description": "پلن مخصوص بازی"}
+    created = asyncio.run(sales_bot._create_plan_client(panel, "123456789", plan, 73))
+    assert created["ok"] is True
+    with panel.db() as conn:
+        row = conn.execute("SELECT profile_keys,note FROM clients WHERE id=?", (created["client"]["id"],)).fetchone()
+    assert row["profile_keys"] == '["ws","xhttp_auto"]'
+    assert row["note"] == "پلن مخصوص بازی"
 
 
 def test_failed_plan_creation_refunds_wallet_and_removes_client(runtime, monkeypatch):
