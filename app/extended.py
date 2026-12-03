@@ -387,8 +387,8 @@ def install_extended(app, namespace):
         _admin(request,p)
         flags=p.get_profile_flags()
         profiles=[dict(profile,enabled=bool(flags.get(profile["key"],False))) for profile in p.PROFILES]
-        results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile) for profile in profiles))
-        return {"checks":results,"note":"این بررسی فقط پورت داخلی و پاسخ مسیر وب را می‌سنجد؛ پینگ یا تونل واقعی کاربر از اینجا قابل تأیید نیست."}
+        results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,str(request.base_url)) for profile in profiles))
+        return {"checks":results,"note":"سه نمونه از سمت سرور اندازه‌گیری می‌شود. مقدار میانه، تخمین تأخیر مسیر عمومی همین سرور است؛ پینگ دستگاه یا سرعت کامل تونل نیست."}
 
     @app.get("/api/system/diagnostics")
     async def system_diagnostics(request:Request, carrier:str="mci"):
@@ -397,7 +397,7 @@ def install_extended(app, namespace):
             raise HTTPException(422,"Unsupported carrier")
         flags=p.get_profile_flags()
         profiles=[dict(profile,enabled=bool(flags.get(profile["key"],False))) for profile in p.PROFILES]
-        checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile) for profile in profiles))
+        checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,str(request.base_url)) for profile in profiles))
         installed=Path(str(_global(p,"XRAY_BIN") or "")).is_file()
         proc=_global(p,"xray_proc")
         running=bool(proc and proc.poll() is None)
@@ -747,7 +747,7 @@ def install_extended(app, namespace):
         subscription_keys={item["key"] for item in links}
         enabled_profiles=[x["key"] for x in p.PROFILES if flags[x["key"]]]
         selected=[x for x in p.PROFILES if flags[x["key"]] and x["key"] in subscription_keys]
-        route_checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile) for profile in selected))
+        route_checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,str(request.base_url)) for profile in selected))
         return {"ok":not expired and (remaining is None or remaining>0) and bool(links),
           "service_enabled":bool(client["enabled"]),"expiry_ok":not expired,"quota_ok":remaining is None or remaining>0,
           "xray_installed":Path(p.XRAY_BIN).exists(),"xray_running":bool(p.xray_proc and p.xray_proc.poll() is None),
@@ -755,7 +755,7 @@ def install_extended(app, namespace):
           "profile_count":len(links),"used_bytes":used,"remaining_bytes":remaining,"expires_at":expires,
           "route_checks":route_checks,
           "measurement_type":"server_route_response","is_device_ping":False,"is_speed_test":False,
-          "note":"These are approximate HTTP route-response times measured from the server. They cannot prove a working tunnel and are not device-side ping or download/upload speed measurements."}
+          "note":"Three server-originated samples are taken for each route; the median estimates the server-to-public-endpoint path when available, otherwise the local server route. This is not device-side ping or a full tunnel/speed test."}
 
     @app.get("/s/{token}/help",response_class=HTMLResponse)
     async def subscription_help(token:str):
