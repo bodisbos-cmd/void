@@ -342,6 +342,25 @@ def test_system_metrics_exposes_traffic_history_for_dashboard_chart(client):
     assert {"at", "recorded_traffic_bytes"} <= set(history[-1])
 
 
+def test_resolve_asset_paths_repairs_malformed_persisted_nginx_locations(client):
+    malicious = "/ws/" + ("a" * 24) + "\n}\nserver { listen 9999; }"
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE settings SET value=? WHERE key='asset_path:ws'",
+            (malicious,),
+        )
+
+    panel._resolve_asset_paths()
+    websocket = next(profile for profile in panel.PROFILES if profile["key"] == "ws")
+    assert re.fullmatch(r"/ws/[0-9a-f]{24}", websocket["path"])
+    assert websocket["path"] != malicious
+    with panel.db() as conn:
+        saved = conn.execute(
+            "SELECT value FROM settings WHERE key='asset_path:ws'"
+        ).fetchone()["value"]
+    assert saved == websocket["path"]
+
+
 def test_service_creation_defaults_to_combined_general_panel(client):
     admin_client(client)
     response = client.get("/")
