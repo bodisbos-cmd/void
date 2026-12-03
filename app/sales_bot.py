@@ -510,7 +510,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         return
 
     if text == MENU_SUPPORT:
-        await _send_menu(token, chat_id, "پیام پشتیبانی‌ات را در همین چت بنویس تا برای مدیر ارسال شود؛ یا از کانال رسمی استفاده کن: https://t.me/AbyssTunnel")
+        await _send_menu(token, chat_id, "پیام یا مشکل خودت را همین‌جا بنویس؛ به مدیر ارسال می‌شود. کانال رسمی: https://t.me/AbyssTunnel")
         return
 
     # A user may attach a receipt as a photo or an image document after choosing a top-up.
@@ -548,9 +548,19 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         return
 
     if chat_id == admin_id:
-        await _send_menu(token, chat_id, "برای پاسخ به کاربر بنویس: /reply شناسه_تلگرام متن پاسخ")
+        await _send_menu(token, chat_id, "برای پاسخ به کاربر، از دکمه پاسخ روی پیام او استفاده کن.")
+    elif admin_id:
+        username = str(user.get("username") or "بدون نام کاربری")[:64]
+        first_name = str(user.get("first_name") or "")[:80]
+        body = text[:2500] if text else "[پیام غیرمتنی]"
+        await _send(token, "sendMessage", {
+            "chat_id": admin_id,
+            "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\\n\\n{body}",
+            "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
+        })
+        await _send_menu(token, chat_id, "پیامت برای مدیر ارسال شد.")
     else:
-        await _send_menu(token, chat_id, "از دکمه‌های منو استفاده کن. برای پشتیبانی، بخش «پشتیبانی» را بزن.")
+        await _send_menu(token, chat_id, "از دکمه‌های منو استفاده کن.")
 
 
 async def _handle_callback(panel, token: str, callback: dict) -> None:
