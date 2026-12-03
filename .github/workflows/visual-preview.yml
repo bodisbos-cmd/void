@@ -889,6 +889,13 @@ jobs:
               mobile.locator('#sidebar .side-brand .sidebar-close').evaluate("(e) => e.click()")
               mobile.wait_for_function("!document.body.classList.contains('abyss-menu-open') && !document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
               mobile.wait_for_function("getComputedStyle(document.querySelector('#menuToggle')).visibility!=='hidden'", timeout=3000)
+              # Verify that a real pointer press on the shaded area outside the drawer closes it.
+              mobile.locator("#menuToggle").click()
+              mobile.wait_for_function("document.body.classList.contains('abyss-menu-open') && document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
+              viewport=mobile.evaluate("() => ({width:innerWidth,height:innerHeight})")
+              mobile.mouse.click(viewport["width"]-12, round(viewport["height"]/2))
+              mobile.wait_for_function("!document.body.classList.contains('abyss-menu-open') && !document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
+              print("MOBILE_DRAWER_OUTSIDE_CLICK=closed", flush=True)
               mobile.locator("#menuToggle").evaluate("(e) => e.click()")
               mobile.wait_for_function("document.body.classList.contains('abyss-menu-open') && document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
               mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
