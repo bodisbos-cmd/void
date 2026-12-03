@@ -668,7 +668,8 @@ async def _handle_message(panel, token: str, message: dict) -> None:
                     {"text": "تمدید · " + str(row["name"])[:25], "callback_data": "adjust:renew:" + str(row["id"])},
                     {"text": "افزایش حجم · " + str(row["name"])[:20], "callback_data": "adjust:quota:" + str(row["id"])},
                 ])
-            buttons.append([{"text": "نمایش QR · " + str(row["name"])[:24], "url": url + "/qr"}])
+            qr_url = (base + "/sub/" + str(row["sub_token"]) + "/qr") if base else ("/sub/" + str(row["sub_token"]) + "/qr")
+            buttons.append([{"text": "نمایش QR · " + str(row["name"])[:24], "url": qr_url}])
         await _send(token, "sendMessage", {
             "chat_id": chat_id,
             "text": "\n\n".join(lines),
