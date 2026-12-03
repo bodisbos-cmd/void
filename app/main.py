@@ -1645,6 +1645,14 @@ html[data-abyss-theme] body main.app-shell>.workspace #dashboardQuickCard .quick
 html[data-abyss-theme] body main.app-shell>.workspace #dashboardActivityCard .report-event{
  background:var(--ab-glass)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important
 }
+@media(min-width:851px){
+ html body main.app-shell>aside.sidebar{
+  position:sticky!important;top:0!important;align-self:stretch!important;
+  height:100vh!important;min-height:100vh!important;max-height:none!important;
+  border-bottom:1px solid var(--ab-line)!important;box-sizing:border-box!important;
+  background:linear-gradient(180deg,var(--ab-panel),color-mix(in srgb,var(--ab-bg) 88%,transparent))!important
+ }
+}
 html[data-abyss-theme] body .workspace .small,html[data-abyss-theme] body .sidebar .side-caption{color:var(--ab-muted)!important}
 html[data-abyss-theme] body main.app-shell .workspace input:not([type=checkbox]):not([type=radio]),html[data-abyss-theme] body main.app-shell .workspace select,html[data-abyss-theme] body main.app-shell .workspace textarea{background:var(--ab-input)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important}
 html[data-abyss-theme] body .workspace button,html[data-abyss-theme] body .workspace .button-link,html[data-abyss-theme] body .sidebar .nav-item,html[data-abyss-theme] body .sidebar .sidebar-quick-actions button{background:var(--ab-glass)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important}
