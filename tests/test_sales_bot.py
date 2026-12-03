@@ -565,4 +565,4 @@ def test_customer_services_menu_includes_qr_url_for_each_owned_config(runtime, m
     message = next(payload for method, payload in sent if method == "sendMessage" and "inline_keyboard" in payload.get("reply_markup", {}))
     buttons = [button for row in message["reply_markup"]["inline_keyboard"] for button in row]
     qr = next(button for button in buttons if button["text"].startswith("نمایش QR"))
-    assert qr["url"].endswith("/sub/qr-test-token/qr")
+    assert qr["url"] == "/sub/qr-test-token/qr"
