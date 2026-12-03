@@ -209,7 +209,7 @@ def _probe_profile(profile, base_url=None, sample_count=3):
     result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
     result["measurement_type"]=best.get("measurement_type","server_local_route_response")
     result["measurement_label"]="تخمین تأخیر مسیر از سمت سرور"
-    if len(samples)<2 and result.get("enabled"):
+    if 0 < len(samples) < 2 and result.get("enabled"):
         result["status"]="insufficient_samples"
         result["hint"]="کمتر از دو نمونهٔ موفق دریافت شد؛ این مقدار برای ارزیابی پایداری کافی نیست."
     result["tunnel_tested"]=False
