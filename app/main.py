@@ -3956,20 +3956,20 @@ html body main.app-shell>aside.sidebar>.side-brand .brand-name{
 }
 
 /* Final UI quality pass: compact black dashboard, clear controls and readable client actions. */
-html body{background-color:#020202!important;color:#ededee!important}
+html body{background-color:var(--ab-bg)!important;color:var(--ab-text)!important}
 html body:before{opacity:.14!important}
 html body main.app-shell>.workspace{align-content:start!important;grid-auto-rows:min-content!important;row-gap:14px!important}
-html body main.app-shell>.workspace>.card{min-width:0!important;max-width:100%!important;background:linear-gradient(145deg,#101011,#070708)!important;border-color:rgba(195,197,203,.16)!important;box-shadow:0 12px 30px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.025)!important}
-html body main.app-shell .workspace input:not([type=checkbox]):not([type=radio]),html body main.app-shell .workspace select,html body main.app-shell .workspace textarea{background:#050506!important;color:#f1f1f2!important;border:1px solid #343439!important;min-width:0!important;max-width:100%!important}
-html body main.app-shell .workspace input::placeholder,html body main.app-shell .workspace textarea::placeholder{color:#88898f!important;opacity:1}
+html body main.app-shell>.workspace>.card{min-width:0!important;max-width:100%!important;background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;border-color:var(--ab-line)!important;box-shadow:0 12px 30px color-mix(in srgb,var(--ab-bg) 28%,transparent),inset 0 1px 0 color-mix(in srgb,var(--ab-text) 5%,transparent)!important}
+html body main.app-shell .workspace input:not([type=checkbox]):not([type=radio]),html body main.app-shell .workspace select,html body main.app-shell .workspace textarea{background:var(--ab-input)!important;color:var(--ab-text)!important;border:1px solid var(--ab-line)!important;min-width:0!important;max-width:100%!important}
+html body main.app-shell .workspace input::placeholder,html body main.app-shell .workspace textarea::placeholder{color:var(--ab-muted)!important;opacity:1}
 html body main.app-shell .workspace button,html body main.app-shell .workspace .button-link{font-family:inherit!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;max-width:100%!important;cursor:pointer!important}
 html body main.app-shell .workspace button:disabled{opacity:.58!important;cursor:wait!important;transform:none!important}
-html body main.app-shell .workspace button.primary{background:linear-gradient(145deg,#d5d6d9,#a6a8ad)!important;color:#101012!important;border:1px solid #e0e1e3!important;font-weight:800!important}
-html body main.app-shell .workspace button:not(.primary):not(.danger),html body main.app-shell .workspace .button-link{background:#171719!important;color:#e7e7e9!important;border:1px solid #404047!important}
-html body main.app-shell .workspace button.danger{background:#211315!important;color:#ffd7d9!important;border-color:#684044!important}
-html body main.app-shell .workspace button:focus-visible,html body main.app-shell .workspace input:focus-visible,html body main.app-shell .workspace select:focus-visible,html body main.app-shell .workspace a:focus-visible{outline:2px solid #d5d6d9!important;outline-offset:2px!important}
-html body main.app-shell .workspace .field{display:grid!important;gap:7px!important;min-width:0!important;color:#c7c7cc!important;font-size:12px!important}
-html body main.app-shell .workspace .field>span{display:block!important;font-size:12px!important;font-weight:650!important;line-height:1.6!important;color:#d7d7da!important}
+html body main.app-shell .workspace button.primary{background:linear-gradient(145deg,color-mix(in srgb,var(--ab-accent) 28%,var(--ab-panel)),var(--ab-panel))!important;color:var(--ab-text)!important;border:1px solid color-mix(in srgb,var(--ab-accent) 58%,var(--ab-line))!important;font-weight:800!important}
+html body main.app-shell .workspace button:not(.primary):not(.danger),html body main.app-shell .workspace .button-link{background:color-mix(in srgb,var(--ab-panel) 94%,var(--ab-accent) 6%)!important;color:var(--ab-text)!important;border:1px solid var(--ab-line)!important}
+html body main.app-shell .workspace button.danger{background:color-mix(in srgb,var(--ab-panel) 78%,#6f252d 22%)!important;color:color-mix(in srgb,var(--ab-text) 24%,#ffd7d9)!important;border-color:color-mix(in srgb,var(--ab-line) 35%,#a34a55)!important}
+html body main.app-shell .workspace button:focus-visible,html body main.app-shell .workspace input:focus-visible,html body main.app-shell .workspace select:focus-visible,html body main.app-shell .workspace a:focus-visible{outline:2px solid var(--ab-accent)!important;outline-offset:2px!important}
+html body main.app-shell .workspace .field{display:grid!important;gap:7px!important;min-width:0!important;color:var(--ab-muted)!important;font-size:12px!important}
+html body main.app-shell .workspace .field>span{display:block!important;font-size:12px!important;font-weight:650!important;line-height:1.6!important;color:var(--ab-text)!important}
 html body main.app-shell .workspace .field input{width:100%!important;height:46px!important;padding:10px 12px!important;border-radius:11px!important;font-size:14px!important}
 html body main.app-shell>.workspace>#createServiceCard .creation-fields-general,html body main.app-shell>.workspace>#createServiceCard .creation-fields-limits{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
 html body main.app-shell>.workspace>#createServiceCard .creation-submit-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;flex-wrap:wrap!important;margin-top:16px!important;padding-top:14px!important;border-top:1px solid var(--ab-line)!important}
@@ -3980,17 +3980,17 @@ html body main.app-shell>.workspace>#dashboardQuickCard #dashboardQuickDetails .
 html body main.app-shell>.workspace>#dashboardQuickCard #dashboardQuickDetails .quick-detail-copy{min-width:0!important}
 html body main.app-shell>.workspace>#dashboardQuickCard #dashboardQuickDetails .quick-detail-row>strong{max-width:55%!important;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;text-overflow:clip!important;font-size:11px!important;line-height:1.35!important}
 html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin-top:auto!important;min-width:0!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:9px!important;min-height:54px!important;padding:8px 9px!important;text-align:right!important;border-radius:11px!important;background:linear-gradient(145deg,#19191b,#0d0d0f)!important;border:1px solid #39393f!important;color:#ededee!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button>span:first-child{display:grid!important;place-items:center!important;flex:0 0 27px!important;width:27px!important;height:27px!important;border-radius:8px!important;background:#29292d!important;color:#e2e2e5!important;font-size:15px!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:9px!important;min-height:54px!important;padding:8px 9px!important;text-align:right!important;border-radius:11px!important;background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 90%,var(--ab-accent) 7%),var(--ab-panel))!important;border:1px solid var(--ab-line)!important;color:var(--ab-text)!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button>span:first-child{display:grid!important;place-items:center!important;flex:0 0 27px!important;width:27px!important;height:27px!important;border-radius:8px!important;background:var(--ab-glass)!important;color:var(--ab-accent)!important;font-size:15px!important}
 html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button>span:last-child{display:grid!important;gap:2px!important;min-width:0!important}
 html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions b{font-size:10px!important;line-height:1.35!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions small{font-size:8px!important;line-height:1.3!important;color:#9b9ba1!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-action-status{min-height:18px!important;font-size:10px!important;line-height:1.5!important;color:#d4d4d8!important;overflow-wrap:anywhere!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions small{font-size:8px!important;line-height:1.3!important;color:var(--ab-muted)!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-action-status{min-height:18px!important;font-size:10px!important;line-height:1.5!important;color:var(--ab-muted)!important;overflow-wrap:anywhere!important}
 html body main.app-shell .workspace .clients-table .actions{display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:wrap!important;gap:5px!important;min-width:0!important;max-width:100%!important}
 html body main.app-shell .workspace .clients-table .actions .client-action{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;width:auto!important;min-width:0!important;height:auto!important;min-height:31px!important;padding:5px 7px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important;border-radius:8px!important}
 html body main.app-shell .workspace .clients-table .actions .client-action>span:first-child{font-size:11px!important;line-height:1!important}
 html body main.app-shell .workspace .clients-table .actions .client-action>span:last-child{font-size:9px!important}
-html body main.app-shell .workspace .copy-icon-btn.copied{color:#e2e2e6!important;border-color:#bfc0c5!important}
+html body main.app-shell .workspace .copy-icon-btn.copied{color:var(--ab-text)!important;border-color:var(--ab-accent)!important}
 html body main.app-shell .workspace .client-detail-list b,html body main.app-shell .workspace .num,html body main.app-shell .workspace .dashboard-component{font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important;word-break:normal!important;min-width:0!important}
 html body main.app-shell .workspace .global-search-results,html body main.app-shell .workspace .client-pagination,html body main.app-shell .workspace .actions{min-width:0!important;max-width:100%!important}
 @media(max-width:1150px){html body main.app-shell>.workspace>#dashboardQuickCard{min-height:0!important}}
@@ -4022,8 +4022,8 @@ html body main.app-shell>.workspace>#dashboardActivityCard:not(.nav-hidden){
  min-height:250px!important;
  height:auto!important;
  align-self:start!important;
- background:linear-gradient(145deg,#101011,#070708)!important;
- border:1px solid rgba(195,197,203,.16)!important;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;
+ border:1px solid var(--ab-line)!important;
  border-radius:16px!important;
  box-shadow:0 12px 30px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.025)!important;
 }
@@ -4047,10 +4047,10 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-m
  min-width:0!important;
  min-height:36px!important;
  padding:8px 12px!important;
- border:1px solid #414147!important;
+ border:1px solid var(--ab-line)!important;
  border-radius:9px!important;
- background:#171719!important;
- color:#e5e5e8!important;
+ background:var(--ab-glass)!important;
+ color:var(--ab-text)!important;
  font-size:11px!important;
  font-weight:650!important;
 }
@@ -4068,13 +4068,13 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
  min-width:0!important;
  min-height:102px!important;
  padding:13px 14px!important;
- border:1px solid rgba(185,188,196,.15)!important;
+ border:1px solid var(--ab-line)!important;
  border-radius:12px!important;
- background:linear-gradient(145deg,rgba(22,22,24,.94),rgba(10,10,11,.94))!important;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.bad{
  border-color:rgba(209,117,117,.32)!important;
- background:linear-gradient(145deg,rgba(43,22,23,.58),rgba(12,10,11,.95))!important;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 86%,#8b343b 14%),var(--ab-panel))!important;
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.warning{
  border-color:rgba(195,160,98,.28)!important;
@@ -4093,7 +4093,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-l
  padding:3px 7px!important;
  border:1px solid rgba(190,193,201,.16)!important;
  border-radius:7px!important;
- color:#c7c8cd!important;
+ color:var(--ab-muted)!important;
  font-size:9px!important;
  line-height:1.2!important;
 }
@@ -4106,7 +4106,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
  border-color:rgba(195,160,98,.3)!important;
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item time{
- color:#92939a!important;
+ color:var(--ab-muted)!important;
  font-size:10px!important;
  line-height:1.4!important;
  direction:ltr!important;
@@ -4116,7 +4116,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item>strong{
  display:block!important;
  min-width:0!important;
- color:#e6e6e9!important;
+ color:var(--ab-text)!important;
  font-size:12px!important;
  font-weight:650!important;
  line-height:1.7!important;
@@ -4128,8 +4128,8 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
  display:flex!important;
  align-items:center!important;
  padding:12px!important;
- color:#a9a9af!important;
- border:1px dashed rgba(185,188,196,.2)!important;
+ color:var(--ab-muted)!important;
+ border:1px dashed var(--ab-line)!important;
  border-radius:11px!important;
  font-size:11px!important;
 }
@@ -4193,12 +4193,12 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
   text-align:center!important;
  }
  html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action-copy{
-  background:linear-gradient(145deg,#d0d1d4,#a6a8ad)!important;
-  color:#111113!important;
-  border-color:#dedfe2!important;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--ab-accent) 28%,var(--ab-panel)),var(--ab-panel))!important;
+  color:var(--ab-text)!important;
+  border-color:var(--ab-line)!important;
  }
  html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action:focus-visible{
-  outline:2px solid #d5d6d9!important;
+  outline:2px solid var(--ab-accent)!important;
   outline-offset:2px!important;
  }
 }
