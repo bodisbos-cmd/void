@@ -667,20 +667,36 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         receipt_kind = "document"
 
     if receipt_file_id:
+        duplicate_receipt = None
         with panel.db() as conn:
-            pending = conn.execute(
+            # Serialize receipt assignment so the same Telegram file cannot be
+            # attached to two different top-ups, including across user accounts.
+            conn.execute("BEGIN IMMEDIATE")
+            duplicate_receipt = conn.execute(
+                "SELECT id,status FROM sales_bot_payments "
+                "WHERE receipt_file_id=? AND status IN ('awaiting_review','approved') LIMIT 1",
+                (receipt_file_id,),
+            ).fetchone()
+            pending = None if duplicate_receipt else conn.execute(
                 "SELECT * FROM sales_bot_payments WHERE telegram_id=? AND status='awaiting_receipt' ORDER BY created_at DESC LIMIT 1",
                 (chat_id,),
             ).fetchone()
             if pending:
-                conn.execute(
+                changed = conn.execute(
                     "UPDATE sales_bot_payments SET status='awaiting_review',receipt_file_id=?,receipt_kind=? "
                     "WHERE id=? AND status='awaiting_receipt'",
                     (receipt_file_id, receipt_kind, pending["id"]),
-                )
-                payment = dict(conn.execute("SELECT * FROM sales_bot_payments WHERE id=?", (pending["id"],)).fetchone())
+                ).rowcount
+                payment = dict(conn.execute("SELECT * FROM sales_bot_payments WHERE id=?", (pending["id"],)).fetchone()) if changed == 1 else None
             else:
                 payment = None
+        if duplicate_receipt:
+            await _send_menu(
+                token,
+                chat_id,
+                "این فایل رسید قبلاً برای یک درخواست دیگر ثبت شده است؛ برای جلوگیری از ثبت تکراری، رسید یکتای همان پرداخت را ارسال کن.",
+            )
+            return
         if not payment:
             await _send_menu(token, chat_id, "درخواست شارژ منتظری پیدا نشد. ابتدا از بخش کیف پول مبلغ را انتخاب کن.")
             return
