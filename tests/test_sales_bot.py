@@ -68,7 +68,7 @@ def _plan():
 def test_telegram_admin_roles_are_validated_and_enforced():
     admins = ["123456789", "987654321", "234567890"]
     assert sales_bot._parse_admin_roles(
-        "123456789=owner\\n987654321=payments\\n234567890=support", admins
+        "123456789=owner\n987654321=payments\n234567890=support", admins
     ) == {
         "123456789": "owner",
         "987654321": "payments",
@@ -357,7 +357,7 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
         json={
             "token": token,
             "admin_telegram_id": "123456789, 987654321\n234567890",
-            "admin_roles": "123456789=owner\\n987654321=payments\\n234567890=support",
+            "admin_roles": "123456789=owner\n987654321=payments\n234567890=support",
             "payment_info": "راهنمای پرداخت",
             "payment_card_number": "4111 1111 1111 1111",
             "payment_card_holder": "Void Test",
