@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio
 import hashlib, hmac, io, json, os, shutil, sqlite3, tempfile, time, zipfile, secrets, uuid, http.client, socket, subprocess
+import statistics
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -196,7 +197,7 @@ def _probe_profile(profile, base_url=None, sample_count=3):
     best=successful[-1] if successful else results[-1]
     result=dict(best)
     ordered=sorted(samples)
-    median=round(ordered[len(ordered)//2],1) if ordered else None
+    median=round(statistics.median(ordered),1) if ordered else None
     result["latency_ms"]=median; result["route_latency_ms"]=median
     result["average_latency_ms"]=round(sum(samples)/len(samples),1) if samples else None
     result["min_latency_ms"]=round(min(samples),1) if samples else None
