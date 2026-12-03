@@ -373,6 +373,7 @@ def test_sales_bot_sidebar_item_has_a_real_settings_page(runtime):
     assert 'id="salesBotToken"' in page
     assert 'id="salesBotAdminId"' in page
     assert 'id="salesBotPlans"' in page
+    assert page.count('id="salesBotPlanAddButton"') == 1
     assert 'id="salesBotPayments"' in page
     assert "کلیدهای API پنل" in page
     assert "توکن ربات از BotFather" in page

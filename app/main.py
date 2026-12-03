@@ -927,7 +927,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
   <div class="section-title" style="margin-top:22px">طرح‌های فروش</div>
   <div class="small">حجم، اعتبار و قیمت باید عدد صحیح باشند. شناسه هر طرح برای تشخیص دکمه‌های خرید ساخته می‌شود.</div>
   <div id="salesBotPlans" class="sales-bot-plans"><div class="small">در حال دریافت طرح‌ها…</div></div>
-  <div class="tools" style="margin-top:10px"><button id="salesBotAddPlan" type="button" onclick="addSalesBotPlan()">افزودن طرح +</button></div>
+  <div class="tools" style="margin-top:10px"><button id="salesBotPlanAddButton" type="button" onclick="addSalesBotPlan()">افزودن طرح +</button></div>
   <div class="section-title" style="margin-top:22px">رسیدهای پرداخت</div>
   <div class="small">تأیید یا رد رسید از دکمه‌های پیام ارسالی به مدیر در خود تلگرام انجام می‌شود؛ این قسمت وضعیت درخواست‌ها را در پنل نمایش می‌دهد.</div>
   <div class="tools" style="margin-top:10px"><button type="button" onclick="loadSalesBotPayments()">به‌روزرسانی رسیدها</button></div>

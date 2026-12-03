@@ -603,7 +603,7 @@ jobs:
                       print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
                       if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not sales_bot_view["adminField"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"]:
                           raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, or overflowing: " + repr(sales_bot_view))
-                      page.locator("#salesBotAddPlan").click()
+                      page.locator("#salesBotPlanAddButton").click()
                       page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
                       page.locator("#salesBotPlans [data-plan-volume]").first.fill("10")
                       page.locator("#salesBotPlans [data-plan-days]").first.fill("30")
@@ -988,7 +988,7 @@ jobs:
               print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
               if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not mobile_sales_bot["admin"] or not mobile_sales_bot["plans"]:
                   raise SystemExit("Mobile Telegram sales-bot settings page is missing or overflowing: " + repr(mobile_sales_bot))
-              mobile.locator("#salesBotAddPlan").click()
+              mobile.locator("#salesBotPlanAddButton").click()
               if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
                   raise SystemExit("Mobile Telegram sales-bot plan editor cannot add a plan")
               capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
