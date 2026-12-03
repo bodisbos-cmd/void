@@ -228,7 +228,7 @@ def test_dashboard_injects_hamburger_api_backup_and_metrics(client):
     page = client.get("/")
     assert page.status_code == 200
     assert 'id="abyssMenuButton"' in page.text
-    assert 'id="apiPanel"' in page.text or "API و اتصال ربات" in page.text
+    assert "api.id='apiPanel'" in page.text or "کلیدهای API پنل" in page.text
     assert "پشتیبان‌گیری و بازیابی" in page.text
     assert "پایش زنده سرویس" in page.text
     assert 'id="gCpu"' in page.text and 'id="gRam"' in page.text
