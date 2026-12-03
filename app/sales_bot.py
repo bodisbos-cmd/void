@@ -53,6 +53,39 @@ def _admin_ids(panel) -> list[str]:
         return []
 
 
+def _admin_role(panel, admin_id: str) -> str:
+    if admin_id not in _admin_ids(panel):
+        return ""
+    try:
+        roles = json.loads(_setting(panel, "sales_bot_admin_roles", "{}"))
+    except (TypeError, ValueError):
+        roles = {}
+    role = roles.get(admin_id) if isinstance(roles, dict) else None
+    return role if role in {"owner", "payments", "support", "viewer"} else ("owner" if role is None else "viewer")
+
+
+def _admin_can(panel, admin_id: str, permission: str) -> bool:
+    role = _admin_role(panel, admin_id)
+    return role == "owner" or (role == "payments" and permission == "payments") or (role == "support" and permission == "support")
+
+
+def _parse_admin_roles(value: str, admin_ids: list[str]) -> dict[str, str]:
+    roles = {}
+    for line in str(value or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if "=" not in line:
+            raise ValueError("Admin roles must use one Telegram ID=role per line")
+        admin_id, role = (part.strip() for part in line.split("=", 1))
+        if admin_id not in admin_ids or role not in {"owner", "payments", "support", "viewer"}:
+            raise ValueError("Each admin role must reference a configured Telegram ID and a supported role")
+        if admin_id in roles:
+            raise ValueError("Duplicate Telegram admin role")
+        roles[admin_id] = role
+    return roles
+
+
 def _set_setting(panel, key: str, value: str) -> None:
     with panel.db() as conn:
         conn.execute(
@@ -532,12 +565,19 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     telegram_id = str(user.get("id") or chat_id)
     admin_ids = _admin_ids(panel)
     is_admin = chat_id in admin_ids
+    can_pay = _admin_can(panel, chat_id, "payments")
+    can_support = _admin_can(panel, chat_id, "support")
     text = str(message.get("text") or "").strip()
 
     # Administrator rejection reasons are consumed only in the configured private admin chat.
     if is_admin:
         with panel.db() as conn:
             state = conn.execute("SELECT * FROM sales_bot_admin_state WHERE admin_id=?", (chat_id,)).fetchone()
+        if state and ((state["action"] == "reject_payment" and not can_pay) or (state["action"] == "reply_user" and not can_support)):
+            with panel.db() as conn:
+                conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (chat_id,))
+            await _send_menu(token, chat_id, "سطح دسترسی این مدیر برای این عملیات کافی نیست.")
+            return
         if state and state["action"] in {"reject_payment", "reply_user"}:
             if text.lower() in {"/cancel", "لغو"}:
                 with panel.db() as conn:
@@ -566,7 +606,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
             })
             await _send_menu(token, chat_id, "پاسخ برای کاربر ارسال شد.")
             return
-        if text.startswith("/reply "):
+        if can_support and text.startswith("/reply "):
             parts = text.split(" ", 2)
             if len(parts) == 3 and parts[1].isdigit() and parts[2].strip():
                 await _send(token, "sendMessage", {
@@ -765,6 +805,8 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
     data = str(callback.get("data") or "")
     admin_ids = _admin_ids(panel)
     is_admin = chat_id in admin_ids
+    can_pay = _admin_can(panel, chat_id, "payments")
+    can_support = _admin_can(panel, chat_id, "support")
     await _send(token, "answerCallbackQuery", {"callback_query_id": callback_id})
 
     if data.startswith("adjust:") and chat.get("type") == "private":
@@ -869,7 +911,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
         await _send_menu(token, chat_id, f"مبلغ {_format_toman(amount)} را طبق اطلاعات زیر واریز کن:\n\n{payment_info}\n\nسپس تصویر رسید را همین‌جا ارسال کن. شناسه درخواست: {payment_id[:10]}")
         return
 
-    if is_admin and data.startswith("support:reply:"):
+    if can_support and data.startswith("support:reply:"):
         target = data.rsplit(":", 1)[1]
         if target.isdigit():
             with panel.db() as conn:
@@ -881,7 +923,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
             await _send_menu(token, chat_id, "پاسخ را در پیام بعدی بنویس. برای لغو /cancel")
         return
 
-    if is_admin and data.startswith("pay:ok:"):
+    if can_pay and data.startswith("pay:ok:"):
         payment_id = data.rsplit(":", 1)[1]
         ok, note = _approve_payment(panel, payment_id, chat_id)
         await _send_menu(token, chat_id, note)
@@ -896,7 +938,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
                 })
         return
 
-    if is_admin and data.startswith("pay:no:"):
+    if can_pay and data.startswith("pay:no:"):
         payment_id = data.rsplit(":", 1)[1]
         with panel.db() as conn:
             row = conn.execute("SELECT status FROM sales_bot_payments WHERE id=?", (payment_id,)).fetchone()
@@ -932,6 +974,7 @@ def install_sales_bot(app, panel):
             "token_masked": ("••••" + token[-4:]) if token else "",
             "admin_telegram_id": _setting(panel, "sales_bot_admin_id"),
             "admin_telegram_ids": _admin_ids(panel),
+            "admin_roles": _setting(panel, "sales_bot_admin_roles", "{}"),
             "payment_info": _setting(panel, "sales_bot_payment_info"),
             "payment_card_number": _setting(panel, "sales_bot_payment_card_number"),
             "payment_card_holder": _setting(panel, "sales_bot_payment_card_holder"),
@@ -946,7 +989,7 @@ def install_sales_bot(app, panel):
     async def save_sales_bot_settings(request: Request):
         owner(request)
         body = await request.json()
-        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
+        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
             raise HTTPException(422, "Unsupported sales bot settings")
         token = str(body.get("token") or "").strip()
         current = _setting(panel, "sales_bot_token")
@@ -960,6 +1003,10 @@ def install_sales_bot(app, panel):
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         admin_id = ",".join(admin_ids)
+        try:
+            admin_roles = _parse_admin_roles(str(body.get("admin_roles") or ""), admin_ids)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
         payment_info = str(body.get("payment_info") or "").strip()
         if len(payment_info) > 2000:
             raise HTTPException(422, "Payment instructions are too long")
@@ -995,6 +1042,7 @@ def install_sales_bot(app, panel):
             _set_setting(panel, "sales_bot_offset", "0")
             _set_setting(panel, "sales_bot_username", "")
         _set_setting(panel, "sales_bot_admin_id", admin_id)
+        _set_setting(panel, "sales_bot_admin_roles", json.dumps(admin_roles, separators=(",", ":")))
         _set_setting(panel, "sales_bot_payment_info", payment_info)
         _set_setting(panel, "sales_bot_payment_card_number", card_number)
         _set_setting(panel, "sales_bot_payment_card_holder", card_holder)
