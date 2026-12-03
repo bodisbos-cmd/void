@@ -37,6 +37,21 @@ def _setting(panel, key: str, default: str = "") -> str:
     return str(row["value"]) if row else default
 
 
+def _parse_admin_ids(value: str) -> list[str]:
+    """Validate and normalize the comma/semicolon/newline-separated Telegram admin list."""
+    parts=[item.strip() for item in re.split(r"[,;\\s]+",str(value or "")) if item.strip()]
+    if not parts or len(parts)>20 or any(not item.isdigit() or not 5<=len(item)<=20 for item in parts):
+        raise ValueError("Telegram admin IDs must be 5 to 20 digits each (maximum 20 admins)")
+    return list(dict.fromkeys(parts))
+
+
+def _admin_ids(panel) -> list[str]:
+    try:
+        return _parse_admin_ids(_setting(panel,"sales_bot_admin_id"))
+    except ValueError:
+        return []
+
+
 def _set_setting(panel, key: str, value: str) -> None:
     with panel.db() as conn:
         conn.execute(
@@ -460,8 +475,8 @@ def _payment_create(panel, telegram_id: str, amount: int) -> str:
 
 
 async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
-    admin_id = _setting(panel, "sales_bot_admin_id")
-    if not admin_id:
+    admin_ids = _admin_ids(panel)
+    if not admin_ids:
         return False
     caption = (
         "رسید جدید شارژ کیف پول\\n"
@@ -473,14 +488,18 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
         {"text": "✅ تأیید و شارژ کیف پول", "callback_data": "pay:ok:" + payment["id"]},
         {"text": "❌ رد رسید", "callback_data": "pay:no:" + payment["id"]},
     ]]}
-    payload = {"chat_id": admin_id, "caption": caption, "reply_markup": markup}
-    if payment.get("receipt_kind") == "photo":
-        payload["photo"] = payment["receipt_file_id"]
-        result = await _send(token, "sendPhoto", payload)
-    else:
-        payload["document"] = payment["receipt_file_id"]
-        result = await _send(token, "sendDocument", payload)
-    return bool(isinstance(result, dict) and result.get("ok") is True)
+    delivered = 0
+    for admin_id in admin_ids:
+        payload = {"chat_id": admin_id, "caption": caption, "reply_markup": markup}
+        if payment.get("receipt_kind") == "photo":
+            payload["photo"] = payment["receipt_file_id"]
+            result = await _send(token, "sendPhoto", payload)
+        else:
+            payload["document"] = payment["receipt_file_id"]
+            result = await _send(token, "sendDocument", payload)
+        if isinstance(result,dict) and result.get("ok") is True:
+            delivered += 1
+    return delivered > 0
 
 async def _handle_message(panel, token: str, message: dict) -> None:
     chat = message.get("chat") or {}
@@ -496,19 +515,19 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     text = str(message.get("text") or "").strip()
 
     # Administrator rejection reasons are consumed only in the configured private admin chat.
-    if chat_id == admin_id:
+    if is_admin:
         with panel.db() as conn:
-            state = conn.execute("SELECT * FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,)).fetchone()
+            state = conn.execute("SELECT * FROM sales_bot_admin_state WHERE admin_id=?", (chat_id,)).fetchone()
         if state and state["action"] in {"reject_payment", "reply_user"}:
             if text.lower() in {"/cancel", "لغو"}:
                 with panel.db() as conn:
-                    conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,))
+                    conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (chat_id,))
                 await _send_menu(token, chat_id, "عملیات لغو شد.")
                 return
             if state["action"] == "reject_payment":
-                ok, note, customer_id = _reject_payment(panel, state["target_id"], admin_id, text)
+                ok, note, customer_id = _reject_payment(panel, state["target_id"], chat_id, text)
                 with panel.db() as conn:
-                    conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,))
+                    conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (chat_id,))
                 await _send_menu(token, chat_id, note)
                 if ok and customer_id:
                     await _send(token, "sendMessage", {
@@ -519,7 +538,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
                 return
             target = state["target_id"]
             with panel.db() as conn:
-                conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (admin_id,))
+                conn.execute("DELETE FROM sales_bot_admin_state WHERE admin_id=?", (chat_id,))
             await _send(token, "sendMessage", {
                 "chat_id": target,
                 "text": "پشتیبانی: " + text[:2500],
@@ -678,18 +697,19 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         await _send_menu(token, chat_id, "رسید برای مدیر ارسال شد. پس از بررسی، نتیجه در همین چت اعلام می‌شود.")
         return
 
-    if chat_id == admin_id:
+    if is_admin:
         await _send_menu(token, chat_id, "برای پاسخ به کاربر، از دکمه پاسخ روی پیام او استفاده کن.")
-    elif admin_id:
+    elif admin_ids:
         username = str(user.get("username") or "بدون نام کاربری")[:64]
         first_name = str(user.get("first_name") or "")[:80]
         body = text[:2500] if text else "[پیام غیرمتنی]"
-        await _send(token, "sendMessage", {
-            "chat_id": admin_id,
-            "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\\n\\n{body}",
-            "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
-        })
-        await _send_menu(token, chat_id, "پیامت برای مدیر ارسال شد.")
+        for admin_id in admin_ids:
+            await _send(token, "sendMessage", {
+                "chat_id": admin_id,
+                "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\\n\\n{body}",
+                "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
+            })
+        await _send_menu(token, chat_id, "پیامت برای مدیران ارسال شد.")
     else:
         await _send_menu(token, chat_id, "از دکمه‌های منو استفاده کن.")
 
@@ -802,21 +822,21 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
         await _send_menu(token, chat_id, f"مبلغ {_format_toman(amount)} را طبق اطلاعات زیر واریز کن:\n\n{payment_info}\n\nسپس تصویر رسید را همین‌جا ارسال کن. شناسه درخواست: {payment_id[:10]}")
         return
 
-    if chat_id == admin_id and data.startswith("support:reply:"):
+    if is_admin and data.startswith("support:reply:"):
         target = data.rsplit(":", 1)[1]
         if target.isdigit():
             with panel.db() as conn:
                 conn.execute(
                     "INSERT INTO sales_bot_admin_state(admin_id,action,target_id,created_at) VALUES(?,?,?,?) "
                     "ON CONFLICT(admin_id) DO UPDATE SET action=excluded.action,target_id=excluded.target_id,created_at=excluded.created_at",
-                    (admin_id, "reply_user", target, _now()),
+                    (chat_id, "reply_user", target, _now()),
                 )
             await _send_menu(token, chat_id, "پاسخ را در پیام بعدی بنویس. برای لغو /cancel")
         return
 
-    if chat_id == admin_id and data.startswith("pay:ok:"):
+    if is_admin and data.startswith("pay:ok:"):
         payment_id = data.rsplit(":", 1)[1]
-        ok, note = _approve_payment(panel, payment_id, admin_id)
+        ok, note = _approve_payment(panel, payment_id, chat_id)
         await _send_menu(token, chat_id, note)
         if ok:
             with panel.db() as conn:
@@ -829,7 +849,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
                 })
         return
 
-    if chat_id == admin_id and data.startswith("pay:no:"):
+    if is_admin and data.startswith("pay:no:"):
         payment_id = data.rsplit(":", 1)[1]
         with panel.db() as conn:
             row = conn.execute("SELECT status FROM sales_bot_payments WHERE id=?", (payment_id,)).fetchone()
@@ -839,7 +859,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
             conn.execute(
                 "INSERT INTO sales_bot_admin_state(admin_id,action,target_id,created_at) VALUES(?,'reject_payment',?,?) "
                 "ON CONFLICT(admin_id) DO UPDATE SET action=excluded.action,target_id=excluded.target_id,created_at=excluded.created_at",
-                (admin_id, payment_id, _now()),
+                (chat_id, payment_id, _now()),
             )
         await _send_menu(token, chat_id, "دلیل رد این رسید را در پیام بعدی بنویس. برای لغو بنویس /cancel")
         return
