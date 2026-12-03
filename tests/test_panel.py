@@ -124,7 +124,8 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert 'Graphite · خاکستری ساده' in response.text
     assert 'abyssParticleCanvas' in response.text
     assert 'ستاره دادن' in response.text
-    assert 'ساخته‌شده با AbyssTunnel' in response.text
+    assert 'ساخته‌شده با' in response.text
+    assert '<b>AbyssTunnel</b>' in response.text
     assert 'دسترسی سریع' in response.text
     assert 'حساب کاربری' in response.text
     assert 'data-nav="apikeys"' in response.text
