@@ -1017,7 +1017,7 @@ def install_sales_bot(app, panel):
         payment_info = str(body.get("payment_info") or "").strip()
         if len(payment_info) > 2000:
             raise HTTPException(422, "Payment instructions are too long")
-        card_number = re.sub(r"\\D", "", str(body.get("payment_card_number") or ""))
+        card_number = re.sub(r"\D", "", str(body.get("payment_card_number") or ""))
         card_holder = str(body.get("payment_card_holder") or "").strip()
         if card_number and (len(card_number) != 16 or not _valid_card_number(card_number)):
             raise HTTPException(422, "Payment card number must be a valid 16-digit card number")
