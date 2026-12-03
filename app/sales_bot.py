@@ -441,6 +441,15 @@ def _reject_payment(panel, payment_id: str, reviewer_id: str, reason: str) -> tu
 def _payment_create(panel, telegram_id: str, amount: int) -> str:
     payment_id = uuid.uuid4().hex
     with panel.db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        # A user can keep only one unreceipted top-up request at a time.
+        # Starting a new amount retires the old request so a receipt cannot
+        # accidentally be attached to the wrong amount.
+        conn.execute(
+            "UPDATE sales_bot_payments SET status='rejected',rejection_reason='Superseded by a newer top-up request',reviewed_at=? "
+            "WHERE telegram_id=? AND status='awaiting_receipt'",
+            (_now(), telegram_id),
+        )
         conn.execute(
             "INSERT INTO sales_bot_payments(id,telegram_id,amount_toman,status,created_at) VALUES(?,?,?,'awaiting_receipt',?)",
             (payment_id, telegram_id, amount, _now()),
