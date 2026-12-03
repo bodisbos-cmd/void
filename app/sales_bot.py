@@ -459,14 +459,14 @@ def _payment_create(panel, telegram_id: str, amount: int) -> str:
     return payment_id
 
 
-async def _notify_admin_receipt(panel, token: str, payment: dict) -> None:
+async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
     admin_id = _setting(panel, "sales_bot_admin_id")
     if not admin_id:
-        return
+        return False
     caption = (
-        "رسید جدید شارژ کیف پول\n"
-        f"کاربر تلگرام: {payment['telegram_id']}\n"
-        f"مبلغ درخواستی: {_format_toman(payment['amount_toman'])}\n"
+        "رسید جدید شارژ کیف پول\\n"
+        f"کاربر تلگرام: {payment['telegram_id']}\\n"
+        f"مبلغ درخواستی: {_format_toman(payment['amount_toman'])}\\n"
         f"شناسه: {payment['id'][:12]}"
     )
     markup = {"inline_keyboard": [[
@@ -476,11 +476,11 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> None:
     payload = {"chat_id": admin_id, "caption": caption, "reply_markup": markup}
     if payment.get("receipt_kind") == "photo":
         payload["photo"] = payment["receipt_file_id"]
-        await _send(token, "sendPhoto", payload)
+        result = await _send(token, "sendPhoto", payload)
     else:
         payload["document"] = payment["receipt_file_id"]
-        await _send(token, "sendDocument", payload)
-
+        result = await _send(token, "sendDocument", payload)
+    return bool(isinstance(result, dict) and result.get("ok") is True)
 
 async def _handle_message(panel, token: str, message: dict) -> None:
     chat = message.get("chat") or {}
@@ -657,7 +657,24 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         if not payment:
             await _send_menu(token, chat_id, "درخواست شارژ منتظری پیدا نشد. ابتدا از بخش کیف پول مبلغ را انتخاب کن.")
             return
-        await _notify_admin_receipt(panel, token, payment)
+        try:
+            notified = await _notify_admin_receipt(panel, token, payment)
+        except Exception as exc:
+            panel.event("WARNING", f"Sales-bot receipt notification failed: {str(exc)[:160]}")
+            notified = False
+        if not notified:
+            with panel.db() as conn:
+                conn.execute(
+                    "UPDATE sales_bot_payments SET status='awaiting_receipt',receipt_file_id=NULL,receipt_kind=NULL "
+                    "WHERE id=? AND status='awaiting_review'",
+                    (payment["id"],),
+                )
+            await _send_menu(
+                token,
+                chat_id,
+                "ارسال رسید برای مدیر ناموفق شد؛ رسید ثبت نهایی نشد. تنظیمات بات را با پشتیبانی بررسی کن و سپس رسید را دوباره بفرست.",
+            )
+            return
         await _send_menu(token, chat_id, "رسید برای مدیر ارسال شد. پس از بررسی، نتیجه در همین چت اعلام می‌شود.")
         return
 
