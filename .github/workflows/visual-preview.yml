@@ -470,20 +470,23 @@ jobs:
                   page.locator("#abyssThemeSelect").select_option(theme_name)
                   theme_state = page.evaluate("""() => {
                     const card=document.querySelector('.workspace .card');
+                    const sidebar=document.querySelector('.sidebar');
+                    const input=document.querySelector('.workspace input:not([type=checkbox])');
                     return {theme:document.documentElement.dataset.abyssTheme,
                       background:card?getComputedStyle(card).backgroundColor:null,
                       text:card?getComputedStyle(card).color:null,
-                      sidebar:getComputedStyle(document.querySelector('.sidebar')).backgroundColor};
+                      sidebar:sidebar?getComputedStyle(sidebar).backgroundColor:null,
+                      input:input?getComputedStyle(input).backgroundColor:null};
                   }""")
                   theme_checks[theme_name] = theme_state
-                  if theme_state["theme"] != theme_name or not theme_state["background"] or not theme_state["text"]:
-                      raise SystemExit("Theme did not apply to the dashboard surfaces: " + repr(theme_state))
+                  if theme_state["theme"] != theme_name or not theme_state["sidebar"] or not theme_state["text"] or not theme_state["input"]:
+                      raise SystemExit("Theme did not apply to the sidebar, inputs and readable text: " + repr(theme_state))
                   if theme_name in {"angel","graphite","paper"}:
                       capture_screenshot(page, out / ("02-theme-" + theme_name + ".png"), full_page=False)
-              if theme_checks["angel"]["background"] == theme_checks["abyss"]["background"] or theme_checks["paper"]["background"] == theme_checks["abyss"]["background"]:
-                  raise SystemExit("Light themes are still rendering the default dark card surface: " + repr(theme_checks))
-              if len({value["background"] for value in theme_checks.values()}) < 4:
-                  raise SystemExit("Theme choices are not visually distinct on dashboard cards: " + repr(theme_checks))
+              if theme_checks["angel"]["sidebar"] == theme_checks["abyss"]["sidebar"] or theme_checks["paper"]["sidebar"] == theme_checks["abyss"]["sidebar"]:
+                  raise SystemExit("Light themes are still rendering the default dark sidebar surface: " + repr(theme_checks))
+              if len({value["sidebar"] for value in theme_checks.values()}) < 4:
+                  raise SystemExit("Theme choices are not visually distinct on the sidebar surface: " + repr(theme_checks))
               print("THEME_RENDER_CHECKS=" + repr(theme_checks), flush=True)
               page.locator("#abyssThemeSelect").select_option("abyss")
               capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
