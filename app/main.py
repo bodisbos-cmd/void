@@ -3972,6 +3972,11 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
 LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + "</body>")
 DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + '</body>')
 
+PWA_HEAD = '<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
+PWA_BOOT = '<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
+DASH = DASH.replace("</head>",PWA_HEAD+"</head>",1).replace("</body>",PWA_BOOT+"</body>",1)
+LOGIN = LOGIN.replace("</head>",PWA_HEAD+"</head>",1).replace("</body>",PWA_BOOT+"</body>",1)
+
 @app.get("/dashboard.js",response_class=PlainTextResponse)
 async def dashboard_js():
     return PlainTextResponse(DASH_JS,media_type="application/javascript",headers={"Cache-Control":"no-store"})
@@ -3980,6 +3985,18 @@ LOGO_PATH = Path(__file__).with_name("abyss-tunnel-logo.jpg")
 @app.get("/brand/abyss-tunnel-logo.jpg",include_in_schema=False)
 async def abyss_brand_logo():
     return FileResponse(LOGO_PATH,media_type="image/jpeg",headers={"Cache-Control":"public, max-age=86400"})
+@app.get("/favicon.svg",include_in_schema=False)
+async def pwa_favicon():
+    return FileResponse(Path(__file__).with_name("favicon.svg"),media_type="image/svg+xml",headers={"Cache-Control":"public, max-age=86400"})
+
+@app.get("/site.webmanifest",include_in_schema=False)
+async def pwa_manifest():
+    return FileResponse(Path(__file__).with_name("site.webmanifest"),media_type="application/manifest+json",headers={"Cache-Control":"public, max-age=3600"})
+
+@app.get("/service-worker.js",include_in_schema=False)
+async def pwa_service_worker():
+    return FileResponse(Path(__file__).with_name("service-worker.js"),media_type="application/javascript",headers={"Cache-Control":"no-cache","Service-Worker-Allowed":"/"})
+
 
 @app.get("/",response_class=HTMLResponse)
 async def home(r:Request):
