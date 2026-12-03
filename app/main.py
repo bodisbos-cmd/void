@@ -14,7 +14,18 @@ from itsdangerous import BadSignature
 from starlette.background import BackgroundTask
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.sessions import SessionMiddleware
-from app.location import lookup_server_location
+try:
+    from app.location import lookup_server_location
+except ModuleNotFoundError as import_error:
+    if import_error.name != "app":
+        raise
+    import importlib.util
+    _location_spec=importlib.util.spec_from_file_location("void_location",Path(__file__).with_name("location.py"))
+    if _location_spec is None or _location_spec.loader is None:
+        raise RuntimeError("Could not load server location helper")
+    _location_module=importlib.util.module_from_spec(_location_spec)
+    _location_spec.loader.exec_module(_location_module)
+    lookup_server_location=_location_module.lookup_server_location
 
 APP_NAME="Void"
 # Server country is resolved from the server public egress IP (cached locally). No subscriber IP is used.
