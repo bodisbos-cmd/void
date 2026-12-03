@@ -166,21 +166,21 @@ jobs:
               # Exercise the real login UI on common phone, tablet, laptop, Mac and desktop viewports.
               # Touch emulation models responsive behavior; it does not certify physical hardware or native Safari.
               login_profiles = [
-                  ("phone-320x568",320,568,True,True,2,True),
-                  ("android-360x800",360,800,True,True,2,True),
+                  ("phone-320x568",320,568,True,True,2,False),
+                  ("android-360x800",360,800,True,True,2,False),
                   ("iphone-375x667",375,667,True,True,2,False),
                   ("iphone-390x844",390,844,True,True,3,True),
                   ("phone-430x932",430,932,True,True,3,False),
                   ("phone-landscape-568x320",568,320,True,True,2,False),
-                  ("phone-landscape-844x390",844,390,True,True,2,True),
+                  ("phone-landscape-844x390",844,390,True,True,2,False),
                   ("ipad-portrait-768x1024",768,1024,True,True,2,True),
                   ("ipad-portrait-810x1080",810,1080,True,True,2,False),
-                  ("ipad-landscape-1024x768",1024,768,True,True,2,True),
+                  ("ipad-landscape-1024x768",1024,768,True,True,2,False),
                   ("laptop-1024x768",1024,768,False,False,1,False),
                   ("laptop-1280x720",1280,720,False,False,1,False),
-                  ("laptop-1366x768",1366,768,False,False,1,True),
+                  ("laptop-1366x768",1366,768,False,False,1,False),
                   ("macbook-1440x900",1440,900,False,False,2,True),
-                  ("desktop-1920x1080",1920,1080,False,False,1,True),
+                  ("desktop-1920x1080",1920,1080,False,False,1,False),
                   ("ultrawide-2560x1440",2560,1440,False,False,1,False),
               ]
               login_results = []
@@ -451,6 +451,32 @@ jobs:
                       or sidebar_logo["wordmarkBackground"] not in transparent_backgrounds or sidebar_logo["wordmarkBackgroundImage"] != "none"
                       or sidebar_logo["wordmarkBorder"] != "none" or sidebar_logo["wordmarkBoxShadow"] != "none"):
                   raise SystemExit("Desktop sidebar brand must be plain text without a logo, box, background, border or shadow: " + repr(sidebar_logo))
+              page.locator("#abyssThemeSelect").wait_for(state="visible")
+              theme_values = page.locator("#abyssThemeSelect option").evaluate_all("(els) => els.map(e => e.value)")
+              expected_themes = {"abyss","angel","graphite","slate","ocean","emerald","paper"}
+              if set(theme_values) != expected_themes:
+                  raise SystemExit("Theme selector is missing a supported theme: " + repr(theme_values))
+              theme_checks = {}
+              for theme_name in theme_values:
+                  page.locator("#abyssThemeSelect").select_option(theme_name)
+                  theme_state = page.evaluate("""() => {
+                    const card=document.querySelector('.workspace .card');
+                    return {theme:document.documentElement.dataset.abyssTheme,
+                      background:card?getComputedStyle(card).backgroundColor:null,
+                      text:card?getComputedStyle(card).color:null,
+                      sidebar:getComputedStyle(document.querySelector('.sidebar')).backgroundColor};
+                  }""")
+                  theme_checks[theme_name] = theme_state
+                  if theme_state["theme"] != theme_name or not theme_state["background"] or not theme_state["text"]:
+                      raise SystemExit("Theme did not apply to the dashboard surfaces: " + repr(theme_state))
+                  if theme_name in {"angel","graphite","paper"}:
+                      capture_screenshot(page, out / ("02-theme-" + theme_name + ".png"), full_page=False)
+              if theme_checks["angel"]["background"] == theme_checks["abyss"]["background"] or theme_checks["paper"]["background"] == theme_checks["abyss"]["background"]:
+                  raise SystemExit("Light themes are still rendering the default dark card surface: " + repr(theme_checks))
+              if len({value["background"] for value in theme_checks.values()}) < 4:
+                  raise SystemExit("Theme choices are not visually distinct on dashboard cards: " + repr(theme_checks))
+              print("THEME_RENDER_CHECKS=" + repr(theme_checks), flush=True)
+              page.locator("#abyssThemeSelect").select_option("abyss")
               capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
               capture_screenshot(page, out / "19-dashboard-activity-desktop.png", full_page=True)
               for nav, filename in [("clients","03-users-desktop.png"),("create","04-create-desktop.png"),("servers","05-servers-desktop.png"),("protocols","06-protocols-desktop.png"),("reports","07-reports-desktop.png"),("settings","08-settings-desktop.png"),("salesbot","21-salesbot-desktop.png")]:
@@ -760,6 +786,19 @@ jobs:
                     "bodyPrefix": qr_response.body()[:180]
                   }))
                   raise SystemExit("Subscription QR failed to render: " + repr(qr_result))
+              download_layout = subscription.evaluate("""() => {
+                const panel=document.querySelector('#abyssTroubleshoot + .panel'), grid=panel?.querySelector('.profiles');
+                const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {width:r.width,height:r.height,x:r.x,right:r.right}};
+                return {panel:box(panel),shell:box(document.querySelector('.shell')),
+                  columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,
+                  cards:grid?.querySelectorAll('.profile').length||0,
+                  gridWidth:grid?.getBoundingClientRect().width||0};
+              }""")
+              print("SUBSCRIPTION_DOWNLOAD_GRID=" + repr(download_layout), flush=True)
+              if (not download_layout["panel"] or not download_layout["shell"]
+                  or download_layout["panel"]["width"]<download_layout["shell"]["width"]*.92
+                  or download_layout["columns"]<3 or download_layout["cards"]<5):
+                  raise SystemExit("Official app downloads must use the full page width and a three-column desktop grid: " + repr(download_layout))
               capture_screenshot(subscription, out / "11-subscription-desktop.png", full_page=True)
               subscription_mobile = browser.new_page(viewport={"width":390,"height":844}, device_scale_factor=1, is_mobile=True, has_touch=True)
               subscription_mobile.set_default_timeout(6000)
@@ -769,6 +808,17 @@ jobs:
               if sub_response is None or sub_response.status >= 400:
                   raise SystemExit("Mobile subscription page did not load successfully")
               sub_overflow = subscription_mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth})")
+              mobile_downloads = subscription_mobile.evaluate("""() => {
+                const panel=document.querySelector('#abyssTroubleshoot + .panel'),grid=panel?.querySelector('.profiles');
+                return {panelWidth:panel?.getBoundingClientRect().width||0,columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,
+                  cards:grid?.querySelectorAll('.profile').length||0,viewport:innerWidth,
+                  documentWidth:document.documentElement.scrollWidth};
+              }""")
+              if (mobile_downloads["panelWidth"]<mobile_downloads["viewport"]-36
+                  or mobile_downloads["columns"]!=1 or mobile_downloads["cards"]<5
+                  or mobile_downloads["documentWidth"]>mobile_downloads["viewport"]+1):
+                  raise SystemExit("Mobile official app downloads do not fit the viewport in a single column: " + repr(mobile_downloads))
+              print("SUBSCRIPTION_MOBILE_DOWNLOADS=" + repr(mobile_downloads))
               print("SUBSCRIPTION_MOBILE_OVERFLOW=" + repr(sub_overflow))
               if max(sub_overflow["documentWidth"],sub_overflow["bodyWidth"]) > sub_overflow["viewport"] + 1:
                   raise SystemExit("Subscription page has horizontal overflow: " + repr(sub_overflow))
@@ -891,22 +941,24 @@ jobs:
               if drawer_layers["sidebarOverflowY"] not in ("auto","scroll") or drawer_layers["navOverflowY"] in ("auto","scroll"):
                   raise SystemExit("Mobile drawer content must use one scroll container and not clip its lower menu items: " + repr(drawer_layers))
               drawer_bottom = mobile.evaluate(r"""() => {
-                const sidebar=document.getElementById('sidebar'), actions=sidebar.querySelector('.sidebar-quick-actions'), close=sidebar.querySelector('.side-brand .sidebar-close');
+                const sidebar=document.getElementById('sidebar'), actions=sidebar.querySelector('.sidebar-quick-actions');
                 sidebar.scrollTop=sidebar.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
-                const header=sidebar.querySelector('.side-brand');
+                const header=sidebar.querySelector('.side-brand'), firstNav=sidebar.querySelector('.side-nav .nav-item');
                 const headerStyle=header?getComputedStyle(header):null;
+                const hr=header?.getBoundingClientRect(),nr=firstNav?.getBoundingClientRect();
                 return {scrollTop:sidebar.scrollTop,scrollHeight:sidebar.scrollHeight,clientHeight:sidebar.clientHeight,
                   reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
-                  actionsVisible:inside(actions),closeVisible:inside(close),
-                  stickyHeaderOpaque:!!headerStyle&&headerStyle.position==='sticky'&&(()=>{const color=headerStyle.backgroundColor;const match=color.match(/rgba?\([^)]*(?:,\s*([0-9.]+))?\)/);return headerStyle.backgroundImage==='none'&&!!match&&(match[1]===undefined||Number(match[1])>=0.99)})()};
+                  actionsVisible:inside(actions),headerPosition:headerStyle?.position||'missing',
+                  headerUnpinned:!!headerStyle&&headerStyle.position!=='sticky'&&headerStyle.position!=='fixed',
+                  brandNavNoOverlap:!hr||!nr||hr.bottom<=nr.top+1||nr.bottom<=hr.top+1};
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if drawer_bottom["scrollHeight"] > drawer_bottom["clientHeight"] + 1:
-                  if not drawer_bottom["reachedEnd"] or not drawer_bottom["actionsVisible"] or not drawer_bottom["closeVisible"]:
-                      raise SystemExit("Mobile drawer lower controls are clipped or unreachable: " + repr(drawer_bottom))
-                  if not drawer_bottom["stickyHeaderOpaque"]:
-                      raise SystemExit("Mobile drawer's sticky brand header must remain opaque while scrolling: " + repr(drawer_bottom))
+                  if not drawer_bottom["reachedEnd"] or not drawer_bottom["actionsVisible"]:
+                      raise SystemExit("Mobile drawer's lower controls are clipped or unreachable: " + repr(drawer_bottom))
+                  if not drawer_bottom["headerUnpinned"] or not drawer_bottom["brandNavNoOverlap"]:
+                      raise SystemExit("Mobile drawer brand header still covers navigation while scrolling: " + repr(drawer_bottom))
                   capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
               mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
               capture_screenshot(mobile, out / "10-mobile-menu.png", full_page=False)
@@ -932,18 +984,30 @@ jobs:
               }""", timeout=10000)
               mobile_clients = mobile.evaluate("""() => {
                 const box=s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+                const wrapper=document.querySelector('#clients .clients-table-scroll'), tableEl=document.querySelector('#clients .clients-table');
+                const firstRow=document.querySelector('#clients .clients-table tbody tr'), actions=firstRow?.querySelector('.actions');
                 const table=box('#clients'),details=box('#clientDetailsPanel');
-                const firstRow=document.querySelector('#clients .clients-table tbody tr');
                 return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,table,details,
+                  tableDisplay:tableEl?getComputedStyle(tableEl).display:null,
+                  headerDisplay:tableEl?getComputedStyle(tableEl.querySelector('thead')).display:null,
                   rowDisplay:firstRow?getComputedStyle(firstRow).display:null,
-                  rowWidth:firstRow?firstRow.getBoundingClientRect().width:0,
-                  tableScrollWidth:document.querySelector('#clients .clients-table-scroll')?.scrollWidth||0,
+                  wrapperClientWidth:wrapper?.clientWidth||0,tableScrollWidth:wrapper?.scrollWidth||0,
+                  tableMinWidth:tableEl?parseFloat(getComputedStyle(tableEl).minWidth)||0:0,
+                  internalHorizontalScroll:!!wrapper&&wrapper.scrollWidth>wrapper.clientWidth+20,
+                  actionGridColumns:actions?getComputedStyle(actions).gridTemplateColumns.split(' ').length:0,
+                  actionCount:actions?.querySelectorAll('.client-action').length||0,
                   noOverlap:!!table&&!!details&&(table.bottom<=details.y+1||details.bottom<=table.y+1)};
               }""")
               print("MOBILE_CLIENTS_LAYOUT=" + repr(mobile_clients))
               mobile_action_labels=mobile.locator("#clients .clients-table tbody tr").first.locator(".client-action span:last-child").all_text_contents()
-              if max(mobile_clients["documentWidth"],mobile_clients["bodyWidth"])>mobile_clients["viewport"]+1 or not mobile_clients["noOverlap"] or mobile_clients["rowDisplay"]!="grid" or mobile_clients["tableScrollWidth"]>mobile_clients["viewport"]+1 or len(mobile_action_labels)<7:
-                  raise SystemExit("Mobile user-management layout overflows, clips a table, or has unclear controls: " + repr({"layout":mobile_clients,"actions":mobile_action_labels}))
+              if (max(mobile_clients["documentWidth"],mobile_clients["bodyWidth"])>mobile_clients["viewport"]+1
+                  or not mobile_clients["noOverlap"] or mobile_clients["tableDisplay"]!="table"
+                  or mobile_clients["headerDisplay"]!="table-header-group" or mobile_clients["rowDisplay"]!="table-row"
+                  or not mobile_clients["internalHorizontalScroll"] or mobile_clients["tableMinWidth"]<800
+                  or mobile_clients["actionGridColumns"]<4 or mobile_clients["actionCount"]<8
+                  or len(mobile_action_labels)<8 or "QR" not in mobile_action_labels):
+                  raise SystemExit("Mobile user-management must keep the desktop table in a local scroll frame and show all compact actions: " + repr({"layout":mobile_clients,"actions":mobile_action_labels}))
+              capture_screenshot(mobile, out / "13-users-mobile-viewport.png", full_page=False)
               capture_screenshot(mobile, out / "13-users-mobile.png", full_page=True)
               # Navigation to another section closes the mobile drawer; reopen it before selecting the next page.
               mobile.evaluate("""() => {
@@ -992,6 +1056,18 @@ jobs:
               mobile.locator("#salesBotPlanAddButton").click()
               if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
                   raise SystemExit("Mobile Telegram sales-bot plan editor cannot add a plan")
+              mobile.evaluate("window.scrollTo(0,0)")
+              sales_menu_button = mobile.evaluate("""() => {
+                const e=document.getElementById('menuToggle'),r=e?.getBoundingClientRect(),s=e?getComputedStyle(e):null;
+                return {position:s?.position||null,top:r?.top??null,rightGap:r?innerWidth-r.right:null,
+                  width:r?.width??null,height:r?.height??null,visibility:s?.visibility||null};
+              }""")
+              if (sales_menu_button["position"]!="fixed" or sales_menu_button["top"]>20
+                  or sales_menu_button["rightGap"] is None or sales_menu_button["rightGap"]>20
+                  or sales_menu_button["visibility"]=="hidden"):
+                  raise SystemExit("Mobile hamburger is not anchored at the top-right of the viewport on the sales-bot page: " + repr(sales_menu_button))
+              capture_screenshot(mobile, out / "22-salesbot-mobile-viewport.png", full_page=False)
+              capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
               capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
               # A fresh non-mobile context checks the tablet breakpoint for the same sections.
               tablet = browser.new_page(viewport={"width":1024,"height":768}, device_scale_factor=1)
