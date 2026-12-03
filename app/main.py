@@ -267,6 +267,29 @@ def get_profile_flags():
         saved={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
     return {p["key"]:saved.get("profile:"+p["key"],"0" if p.get("experimental") else "1")=="1" for p in PROFILES}
 
+def profile_capacity_state(c, exclude_client_id=None):
+    """Return profile flags, account limits, and assigned-account counts inside a DB transaction."""
+    saved_flags={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
+    flags={p["key"]:saved_flags.get("profile:"+p["key"],"0" if p.get("experimental") else "1")=="1" for p in PROFILES}
+    saved_limits={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile_max_clients:%'")}
+    limits={}
+    for profile in PROFILES:
+        key=profile["key"]
+        try: value=int(saved_limits.get("profile_max_clients:"+key,"0"))
+        except (TypeError,ValueError): value=0
+        limits[key]=value if 0<=value<=100000 else 0
+    counts={p["key"]:0 for p in PROFILES}
+    query="SELECT id,profile_keys FROM clients"; params=()
+    if exclude_client_id is not None:
+        query+=" WHERE id<>?"; params=(exclude_client_id,)
+    for row in c.execute(query,params):
+        try: selected=json.loads(row["profile_keys"]) if row["profile_keys"] else None
+        except (TypeError,ValueError): selected=None
+        if not isinstance(selected,list): selected=[key for key,enabled in flags.items() if enabled]
+        for key in set(selected):
+            if key in counts: counts[key]+=1
+    return flags,limits,counts
+
 def get_ss2022_server_password():
     with db() as c:
         row=c.execute("SELECT value FROM settings WHERE key='ss2022_server_password'").fetchone()
@@ -4263,37 +4286,56 @@ async def dismiss_telegram_support_prompt(r:Request):
 @app.get("/api/settings")
 async def read_settings(r:Request):
     require_admin(r)
-    flags=get_profile_flags()
-    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],"protocol":p.get("protocol","vless"),"network":p.get("network","—"),"path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),"experimental":bool(p.get("experimental",False))} for p in PROFILES]}
+    with db() as c:
+        flags,limits,counts=profile_capacity_state(c)
+    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],
+        "protocol":p.get("protocol","vless"),"network":p.get("network","—"),
+        "path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),
+        "experimental":bool(p.get("experimental",False)),
+        "max_clients":limits[p["key"]],"assigned_clients":counts[p["key"]]} for p in PROFILES]}
 
 @app.patch("/api/settings/profiles")
 async def update_profile_settings(r:Request):
     require_role(r,"owner","admin"); require_csrf(r); body=await r.json()
-    profiles=body.get("profiles") if isinstance(body,dict) else None
-    keys={p["key"] for p in PROFILES}
-    if not isinstance(profiles,dict) or not profiles or set(profiles)-keys or any(not isinstance(v,bool) for v in profiles.values()):
+    if not isinstance(body,dict) or not body or set(body)-{"profiles","max_clients"}:
+        raise HTTPException(422,"Provide profile flags and/or account limits only")
+    profiles=body.get("profiles",{}); limits=body.get("max_clients",{}); keys={p["key"] for p in PROFILES}
+    if not isinstance(profiles,dict) or set(profiles)-keys or any(not isinstance(v,bool) for v in profiles.values()):
         raise HTTPException(422,"profiles must contain supported profile keys and boolean values")
-    current=get_profile_flags()
-    updated={**current,**profiles}
-    if not any(updated.values()): raise HTTPException(422,"At least one connection profile must remain enabled")
+    if not isinstance(limits,dict) or set(limits)-keys or any(not isinstance(v,int) or isinstance(v,bool) or not 0<=v<=100000 for v in limits.values()):
+        raise HTTPException(422,"max_clients must contain whole numbers from 0 to 100000")
+    if not profiles and not limits: raise HTTPException(422,"No profile setting was provided")
+    current=get_profile_flags(); updated={**current,**profiles}
+    if profiles and not any(updated.values()): raise HTTPException(422,"At least one connection profile must remain enabled")
+    previous={}
     with db() as c:
-        previous={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
         for key,value in profiles.items():
-            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",("profile:"+key,"1" if value else "0"))
-    try:
-        await start_xray()
-    except Exception as e:
-        with db() as c:
-            for key in profiles:
-                setting="profile:"+key
-                if setting in previous: c.execute("UPDATE settings SET value=? WHERE key=?",(previous[setting],setting))
-                else: c.execute("DELETE FROM settings WHERE key=?",(setting,))
+            setting="profile:"+key; row=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()
+            previous[setting]=row["value"] if row else None
+            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(setting,"1" if value else "0"))
+        for key,value in limits.items():
+            setting="profile_max_clients:"+key; row=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()
+            previous[setting]=row["value"] if row else None
+            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(setting,str(value)))
+    if profiles:
         try: await start_xray()
-        except Exception as restore_error: event("ERROR",f"Xray recovery after failed profile update also failed: {restore_error}")
-        event("ERROR",f"Profile update rolled back because Xray update failed: {e}")
-        raise HTTPException(503,"Profile settings were not saved because Xray could not apply the configuration")
-    event("INFO","Updated enabled connection profiles.")
-    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":updated[p["key"]],"protocol":p.get("protocol","vless"),"network":p.get("network","—"),"path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),"experimental":bool(p.get("experimental",False))} for p in PROFILES]}
+        except Exception as e:
+            with db() as c:
+                for setting,value in previous.items():
+                    if not setting.startswith("profile:"): continue
+                    if value is None: c.execute("DELETE FROM settings WHERE key=?",(setting,))
+                    else: c.execute("UPDATE settings SET value=? WHERE key=?",(value,setting))
+            try: await start_xray()
+            except Exception as restore_error: event("ERROR",f"Xray recovery after failed profile update also failed: {restore_error}")
+            event("ERROR",f"Profile update rolled back because Xray update failed: {e}")
+            raise HTTPException(503,"Profile settings were not saved because Xray could not apply the configuration")
+    event("INFO","Updated connection profiles and/or per-profile account capacity.")
+    with db() as c: flags,capacity,counts=profile_capacity_state(c)
+    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],
+        "protocol":p.get("protocol","vless"),"network":p.get("network","—"),
+        "path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),
+        "experimental":bool(p.get("experimental",False)),
+        "max_clients":capacity[p["key"]],"assigned_clients":counts[p["key"]]} for p in PROFILES]}
 
 @app.post("/api/clients")
 async def create_client(r:Request):
@@ -4312,9 +4354,15 @@ async def create_client(r:Request):
         raise HTTPException(422,"Resellers must assign a finite quota to every client")
     cid,uid,token=str(uuid.uuid4()),str(uuid.uuid4()),secrets.token_urlsafe(32)
     with db() as c:
-        # Serialize allocation checks and inserts to prevent concurrent requests
-        # from spending the same remaining reseller quota twice.
+        # Serialize quota and profile capacity checks with the client insert.
         c.execute("BEGIN IMMEDIATE")
+        active_flags,capacity,assigned=profile_capacity_state(c)
+        capacity_profiles=selected_profiles if selected_profiles is not None else [key for key,enabled in active_flags.items() if enabled]
+        profile_labels={p["key"]:p["label"] for p in PROFILES}
+        for profile_key in capacity_profiles:
+            maximum=capacity.get(profile_key,0)
+            if maximum and assigned.get(profile_key,0)>=maximum:
+                raise HTTPException(409,f"{profile_labels.get(profile_key,profile_key)} is at capacity ({assigned.get(profile_key,0)}/{maximum} accounts)")
         if owner is not None:
             assert_reseller_chain_enabled(c,owner)
             parent=c.execute("SELECT quota_bytes FROM resellers WHERE id=?",(owner,)).fetchone()
@@ -4355,6 +4403,13 @@ async def update_client(cid:str,r:Request):
         if not row: raise HTTPException(404,"Client not found")
         previous=dict(row)
         updates={}
+        if "profiles" in b:
+            active_flags,capacity,assigned=profile_capacity_state(c,exclude_client_id=cid)
+            profile_labels={p["key"]:p["label"] for p in PROFILES}
+            for profile_key in b["profiles"]:
+                maximum=capacity.get(profile_key,0)
+                if maximum and assigned.get(profile_key,0)>=maximum:
+                    raise HTTPException(409,f"{profile_labels.get(profile_key,profile_key)} is at capacity ({assigned.get(profile_key,0)}/{maximum} accounts)")
         if "enabled" in b: updates["enabled"]=int(b["enabled"])
         if "name" in b: updates["name"]=b["name"]
         if "note" in b: updates["note"]=b["note"].strip()
