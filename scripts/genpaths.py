@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate persisted random Nginx transport locations before Nginx starts."""
 import os
+import re
 import secrets
 import sqlite3
 from pathlib import Path
@@ -51,14 +52,22 @@ def main():
                 "SELECT key,value FROM settings WHERE key LIKE 'asset_path:%'"
             )
         }
+        used_paths = set()
         for key, (_, prefix) in PREFIXES.items():
             setting = "asset_path:" + key
-            if not saved.get(setting):
+            existing = saved.get(setting)
+            expected = r"/" + re.escape(prefix) + r"/[0-9a-f]{24}"
+            if not existing or not re.fullmatch(expected, str(existing)) or existing in used_paths:
                 generated = "/" + prefix + "/" + secrets.token_hex(12)
+                while generated in used_paths:
+                    generated = "/" + prefix + "/" + secrets.token_hex(12)
                 conn.execute(
-                    "INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",
+                    "INSERT INTO settings(key,value) VALUES(?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                     (setting, generated),
                 )
+                saved[setting] = generated
+            used_paths.add(saved[setting])
         conn.commit()
         saved = {
             row["key"]: row["value"]
