@@ -463,3 +463,45 @@ def test_sales_bot_management_endpoints_are_owner_only(runtime):
         json={"token": "123456789:" + "A" * 35, "admin_telegram_id": "123456789", "payment_info": "", "plans": []},
     ).status_code == 403
     assert runtime.post("/api/sales-bot/test", json={"token": "123456789:" + "A" * 35}).status_code == 403
+
+@pytest.mark.parametrize("prior_status", ["awaiting_review", "approved"])
+def test_receipt_file_cannot_be_reused_for_another_users_topup(runtime, monkeypatch, prior_status):
+    _new_user("123456789")
+    _new_user("987654321")
+    prior_payment = sales_bot._payment_create(panel, "123456789", 50000)
+    current_payment = sales_bot._payment_create(panel, "987654321", 100000)
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE sales_bot_payments SET status=?,receipt_file_id=?,receipt_kind='photo' WHERE id=?",
+            (prior_status, "same-telegram-receipt-file", prior_payment),
+        )
+
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "111111111")
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel,
+        "synthetic-test-token",
+        {
+            "chat": {"id": 987654321, "type": "private"},
+            "from": {"id": 987654321, "username": "second_user", "first_name": "Second"},
+            "photo": [{"file_id": "same-telegram-receipt-file", "file_size": 2048}],
+        },
+    ))
+
+    with panel.db() as conn:
+        payment = conn.execute(
+            "SELECT status,receipt_file_id,receipt_kind FROM sales_bot_payments WHERE id=?",
+            (current_payment,),
+        ).fetchone()
+    assert payment["status"] == "awaiting_receipt"
+    assert payment["receipt_file_id"] is None
+    assert payment["receipt_kind"] is None
+    assert not any(method == "sendPhoto" for method, _ in sent)
+    assert any("قبلاً" in payload.get("text", "") for method, payload in sent if method == "sendMessage")
+
