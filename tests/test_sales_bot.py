@@ -237,15 +237,24 @@ def test_bot_api_settings_validate_before_persisting_secret(runtime):
 
 def test_pwa_assets_are_served_with_expected_content_types(runtime):
     icon = runtime.get("/favicon.svg")
+    brand_icon = runtime.get("/brand/abyss-tunnel-logo.jpg")
     manifest = runtime.get("/site.webmanifest")
     worker = runtime.get("/service-worker.js")
 
     assert icon.status_code == 200
     assert "image/svg+xml" in icon.headers["content-type"]
     assert "<svg" in icon.text
+    assert brand_icon.status_code == 200
+    assert "image/jpeg" in brand_icon.headers["content-type"]
+    assert len(brand_icon.content) > 1024
     assert manifest.status_code == 200
     assert "application/manifest+json" in manifest.headers["content-type"]
-    assert manifest.json()["display"] == "standalone"
+    manifest_data = manifest.json()
+    assert manifest_data["display"] == "standalone"
+    for asset in manifest_data["icons"]:
+        response = runtime.get(asset["src"])
+        assert response.status_code == 200, asset
+        assert asset["type"] in response.headers.get("content-type", ""), asset
     assert worker.status_code == 200
     assert "Service-Worker-Allowed" in worker.headers
     assert "Authenticated pages, subscriptions, APIs" in worker.text
