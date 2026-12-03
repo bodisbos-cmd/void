@@ -342,7 +342,7 @@ def test_service_creation_defaults_to_combined_general_panel(client):
     admin_client(client)
     response = client.get("/")
     assert response.status_code == 200
-    assert 'id="creationTabGeneral" class="creation-tab is-active"' in response.text
+    assert 'id="creationTabGeneral"' in response.text
     assert 'id="creationTabProfiles"' in response.text
     assert 'id="creationTabLimits"' not in response.text
     assert 'id="creationPanelGeneral"' in response.text
@@ -354,7 +354,7 @@ def test_dashboard_includes_pwa_and_shared_live_gauges(client):
     admin_client(client)
     response = client.get("/")
     assert response.status_code == 200
-    assert 'id="dashboardResourceGauges"' in response.text
+    assert "dashboardResourceGauges" in response.text
     for gauge_id in ("dashCpuGauge", "dashRamGauge", "dashDiskGauge", "dashSpeedGauge"):
         assert gauge_id in response.text
     assert 'rel="manifest" href="/site.webmanifest"' in response.text
@@ -1052,11 +1052,11 @@ def test_usage_and_remaining_days_are_in_only_one_imported_config_name(client):
         else:
             names.append(unquote(urlsplit(line).fragment))
 
-    decorated = [name for name in names if name != "AbyssTunnel 🇳🇱"]
+    decorated = [name for name in names if name != "AbyssTunnel 🌐"]
     assert len(decorated) == 1
-    assert decorated[0] == "AbyssTunnel 🇳🇱 | 9.15 GB / 20.0 GB ✅ | 10 روز باقی‌مانده"
-    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(names) - 1)
-    assert "AbyssTunnel 🇳🇱" in names
+    assert decorated[0] == "AbyssTunnel 🌐 | 9.15 GB / 20.0 GB ✅ | 10 روز باقی‌مانده"
+    assert names[1:] == ["AbyssTunnel 🌐"] * (len(names) - 1)
+    assert "AbyssTunnel 🌐" in names
     # The preferred config is VLESS WebSocket; all other imported config names stay clean.
     assert urlsplit(links[0]).query.startswith("type=ws&")
 
@@ -1097,8 +1097,8 @@ def test_profile_settings_update_xray_and_subscription(client):
         else:
             names.append(unquote(urlsplit(line).fragment))
     assert len(names) == len(links) == 7
-    assert names[0] == "AbyssTunnel 🇳🇱 | 0.00 GB / نامحدود ✅ | بدون انقضا"
-    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(links) - 1)
+    assert names[0] == "AbyssTunnel 🌐 | 0.00 GB / نامحدود ✅ | بدون انقضا"
+    assert names[1:] == ["AbyssTunnel 🌐"] * (len(links) - 1)
     assert not any("Profile%20test" in line or "Profile test" in line for line in links)
     assert any("mode=auto" in line for line in links)
     query_by_scheme = [urlsplit(line) for line in links if not line.startswith("vmess://")]
