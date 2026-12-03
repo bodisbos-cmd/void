@@ -912,9 +912,16 @@ def install_sales_bot(app, panel):
         return {"payments": rows}
 
     async def worker():
-        offset = int(_setting(panel, "sales_bot_offset", "0") or 0)
+        offset = 0
+        active_token = ""
         while True:
             token = _setting(panel, "sales_bot_token")
+            if token != active_token:
+                active_token = token
+                try:
+                    offset = max(0, int(_setting(panel, "sales_bot_offset", "0") or 0))
+                except (TypeError, ValueError):
+                    offset = 0
             admin_id = _setting(panel, "sales_bot_admin_id")
             if not token or not admin_id:
                 await asyncio.sleep(5)
@@ -932,12 +939,12 @@ def install_sales_bot(app, panel):
                     continue
                 for update in result.get("result") or []:
                     update_id = int(update.get("update_id", 0))
-                    offset = max(offset, update_id + 1)
-                    _set_setting(panel, "sales_bot_offset", str(offset))
                     if isinstance(update.get("callback_query"), dict):
                         await _handle_callback(panel, token, update["callback_query"])
                     elif isinstance(update.get("message"), dict):
                         await _handle_message(panel, token, update["message"])
+                    offset = max(offset, update_id + 1)
+                    _set_setting(panel, "sales_bot_offset", str(offset))
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -945,6 +952,7 @@ def install_sales_bot(app, panel):
                 await asyncio.sleep(4)
 
     panel._globals["_sales_bot_worker"] = worker
+    panel._globals["_sales_bot_init_tables"] = lambda: _init_tables(panel)
     return worker
 
 
