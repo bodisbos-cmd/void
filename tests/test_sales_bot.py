@@ -357,7 +357,10 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
         json={
             "token": token,
             "admin_telegram_id": "123456789, 987654321\n234567890",
-            "payment_info": "شماره کارت تست",
+            "admin_roles": "123456789=owner\\n987654321=payments\\n234567890=support",
+            "payment_info": "راهنمای پرداخت",
+            "payment_card_number": "4111 1111 1111 1111",
+            "payment_card_holder": "Void Test",
             "plans": [{"name": "10GB", "volume_gb": 10, "duration_days": 30, "price_toman": 20000}],
         },
         headers={"X-CSRF-Token": csrf},
@@ -369,7 +372,17 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
     assert token not in settings.text
     assert settings.json()["token_masked"].endswith("AAAA")
     assert settings.json()["plans"][0]["volume_gb"] == 10
+    assert settings.json()["payment_card_number"] == "4111111111111111"
+    assert settings.json()["payment_card_holder"] == "Void Test"
+    assert settings.json()["admin_roles"] == '{"123456789":"owner","987654321":"payments","234567890":"support"}'
     assert settings.json()["admin_telegram_ids"] == ["123456789", "987654321", "234567890"]
+
+    invalid_card = runtime.put(
+        "/api/sales-bot/settings",
+        json={"token": "", "admin_telegram_id": "123456789", "payment_card_number": "1234567890123456", "plans": []},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert invalid_card.status_code == 422
 
     missing_csrf = runtime.put(
         "/api/sales-bot/settings",
@@ -520,3 +533,36 @@ def test_receipt_file_cannot_be_reused_for_another_users_topup(runtime, monkeypa
     assert not any(method == "sendPhoto" for method, _ in sent)
     assert any("قبلاً" in payload.get("text", "") for method, payload in sent if method == "sendMessage")
 
+
+
+
+def test_customer_services_menu_includes_qr_url_for_each_owned_config(runtime, monkeypatch):
+    _new_user()
+    with panel.db() as conn:
+        conn.execute(
+            "INSERT INTO clients(id,name,client_uuid,sub_token,enabled,created_at,note,expires_at,quota_bytes,used_bytes) "
+            "VALUES(?,?,?,?,1,?,'test',NULL,10737418240,0)",
+            ("qr-test-client", "QR test", "qr-test-uuid", "qr-test-token", "2026-12-01T00:00:00+00:00"),
+        )
+        conn.execute(
+            "INSERT INTO sales_bot_orders(id,telegram_id,plan_id,client_id,amount_toman,status,source_message_id,created_at) "
+            "VALUES('qr-test-order',?,'qrplan',?,1000,'completed',1,'2026-12-01T00:00:00+00:00')",
+            ("123456789", "qr-test-client"),
+        )
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel, "synthetic-test-token",
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Customer"},
+         "text": sales_bot.MENU_SERVICES},
+    ))
+    message = next(payload for method, payload in sent if method == "sendMessage" and "inline_keyboard" in payload.get("reply_markup", {}))
+    buttons = [button for row in message["reply_markup"]["inline_keyboard"] for button in row]
+    qr = next(button for button in buttons if button["text"].startswith("نمایش QR"))
+    assert qr["url"].endswith("/sub/qr-test-token/qr")
