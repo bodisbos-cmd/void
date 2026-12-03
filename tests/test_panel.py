@@ -127,6 +127,8 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert 'سازنده · Abyss Tunnel' in response.text
     assert 'id="sidebar"' in response.text
     assert 'id="menuToggle"' in response.text
+    assert 'data-nav="salesbot" data-owner-only onclick="showSection(\'salesbot\')"' in response.text
+    assert "بات فروش تلگرام" in response.text
     assert 'id="abyss-layout-repair"' in response.text
     assert 'id="abyss-layout-repair-js"' in response.text
     assert 'id="overviewStats"' in response.text
