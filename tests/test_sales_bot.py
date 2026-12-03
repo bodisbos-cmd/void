@@ -65,6 +65,21 @@ def _plan():
     }
 
 
+def test_telegram_admin_roles_are_validated_and_enforced():
+    admins = ["123456789", "987654321", "234567890"]
+    assert sales_bot._parse_admin_roles(
+        "123456789=owner\\n987654321=payments\\n234567890=support", admins
+    ) == {
+        "123456789": "owner",
+        "987654321": "payments",
+        "234567890": "support",
+    }
+    with pytest.raises(ValueError):
+        sales_bot._parse_admin_roles("999999999=owner", admins)
+    with pytest.raises(ValueError):
+        sales_bot._parse_admin_roles("123456789=superuser", admins)
+
+
 def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_deduplicates():
     assert sales_bot._parse_admin_ids("123456789, 987654321\n234567890;123456789") == [
         "123456789", "987654321", "234567890"
