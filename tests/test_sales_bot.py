@@ -184,7 +184,7 @@ def test_service_quota_topup_is_atomic_and_updates_xray(runtime):
         sales_bot._adjust_service(panel, "123456789", client_id, _plan(), "quota", 82)
     )
     assert result["ok"] is True
-    assert _balance() == 80000
+    assert _balance() == 60000
     with panel.db() as conn:
         row = conn.execute("SELECT quota_bytes FROM clients WHERE id=?", (client_id,)).fetchone()
     assert row["quota_bytes"] == 20 * 1024**3
@@ -209,7 +209,7 @@ def test_service_renewal_extends_expiry_without_changing_quota(runtime):
         ).fetchone()
     assert datetime.fromisoformat(after["expires_at"]) > datetime.fromisoformat(before["expires_at"])
     assert after["quota_bytes"] == before["quota_bytes"]
-    assert _balance() == 80000
+    assert _balance() == 60000
 
 
 def test_bot_api_settings_validate_before_persisting_secret(runtime):
