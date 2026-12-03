@@ -338,6 +338,43 @@ def test_system_metrics_exposes_traffic_history_for_dashboard_chart(client):
     assert {"at", "recorded_traffic_bytes"} <= set(history[-1])
 
 
+def test_service_creation_defaults_to_combined_general_panel(client):
+    admin_client(client)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert 'id="creationTabGeneral" class="creation-tab is-active"' in response.text
+    assert 'id="creationTabProfiles"' in response.text
+    assert 'id="creationTabLimits"' not in response.text
+    assert 'id="creationPanelGeneral"' in response.text
+    assert 'id="creationPanelProfiles"' in response.text
+    assert 'id="days"' in response.text and 'id="quota"' in response.text
+
+
+def test_dashboard_includes_pwa_and_shared_live_gauges(client):
+    admin_client(client)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert 'id="dashboardResourceGauges"' in response.text
+    for gauge_id in ("dashCpuGauge", "dashRamGauge", "dashDiskGauge", "dashSpeedGauge"):
+        assert gauge_id in response.text
+    assert 'rel="manifest" href="/site.webmanifest"' in response.text
+    assert 'href="/favicon.svg"' in response.text
+    assert '/service-worker.js' in response.text
+
+
+def test_live_metrics_reports_country_without_assuming_netherlands(client, monkeypatch):
+    admin_client(client)
+    monkeypatch.setattr(panel, "SERVER_LOCATION", {
+        "country": "Germany", "country_code": "DE", "flag": "🇩🇪", "source": "test"
+    })
+    monkeypatch.setattr(panel, "ABYSS_LOCATION_FLAG", "🇩🇪")
+    response = client.get("/api/system/metrics?period=24h")
+    assert response.status_code == 200
+    current = response.json()["current"]
+    assert current["server_location"]["country"] == "Germany"
+    assert current["server_location_flag"] == "🇩🇪"
+
+
 def test_dashboard_usage_chart_note_is_not_hidden(client):
     admin_client(client)
     response = client.get("/")
@@ -718,7 +755,7 @@ def test_diagnostics_distinguish_local_route_from_real_tunnel(client):
         assert "route_ok" in profile
         assert profile["tunnel_tested"] is False
         assert profile["status"] in {
-            "disabled", "listener_missing", "gateway_error", "upgrade_handshake_failed", "route_reachable_tunnel_unverified"
+            "disabled", "listener_missing", "gateway_error", "upgrade_handshake_failed", "route_reachable_tunnel_unverified", "insufficient_samples"
         }
 
 
@@ -735,7 +772,7 @@ def test_subscription_diagnostics_only_probe_profiles_in_that_subscription(clien
     token = subscription.json()["url"].rsplit("/sub/", 1)[1]
     probed = []
 
-    def fake_probe(profile):
+    def fake_probe(profile, base_url=None):
         probed.append(profile["key"])
         return {"key": profile["key"], "route_ok": True, "latency_ms": 1}
 
