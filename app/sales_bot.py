@@ -494,10 +494,15 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
         payload = {"chat_id": admin_id, "caption": caption, "reply_markup": markup}
         if payment.get("receipt_kind") == "photo":
             payload["photo"] = payment["receipt_file_id"]
-            result = await _send(token, "sendPhoto", payload)
+            method = "sendPhoto"
         else:
             payload["document"] = payment["receipt_file_id"]
-            result = await _send(token, "sendDocument", payload)
+            method = "sendDocument"
+        try:
+            result = await _send(token, method, payload)
+        except Exception as exc:
+            panel.event("WARNING", f"Sales-bot receipt delivery failed for admin …{admin_id[-4:]}: {str(exc)[:120]}")
+            continue
         if isinstance(result,dict) and result.get("ok") is True:
             delivered += 1
     return delivered > 0
@@ -706,11 +711,14 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         first_name = str(user.get("first_name") or "")[:80]
         body = text[:2500] if text else "[پیام غیرمتنی]"
         for admin_id in admin_ids:
-            await _send(token, "sendMessage", {
-                "chat_id": admin_id,
-                "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\\n\\n{body}",
-                "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
-            })
+            try:
+                await _send(token, "sendMessage", {
+                    "chat_id": admin_id,
+                    "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\\n\\n{body}",
+                    "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
+                })
+            except Exception as exc:
+                panel.event("WARNING", f"Sales-bot support delivery failed for admin …{admin_id[-4:]}: {str(exc)[:120]}")
         await _send_menu(token, chat_id, "پیامت برای مدیران ارسال شد.")
     else:
         await _send_menu(token, chat_id, "از دکمه‌های منو استفاده کن.")
