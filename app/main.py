@@ -1292,7 +1292,7 @@ async function loadSalesBotSettings(){
   set('salesBotPendingCount',Number(d.pending_payments||0).toLocaleString('fa-IR'));
   set('salesBotPendingAmount',Number(d.pending_amount_toman||0).toLocaleString('fa-IR')+' تومان');
   document.getElementById('salesBotAdminId').value=d.admin_telegram_id||'';
-  document.getElementById('salesBotAdminRoles').value=Object.entries(d.admin_roles||{}).map(([id,role])=>id+'='+role).join('\\n');
+  document.getElementById('salesBotAdminRoles').value=Object.entries(typeof d.admin_roles==='string'?JSON.parse(d.admin_roles||'{}'):(d.admin_roles||{})).map(([id,role])=>id+'='+role).join('\\n');
   document.getElementById('salesBotPaymentInfo').value=d.payment_info||'';
   document.getElementById('salesBotCardNumber').value=d.payment_card_number||'';
   document.getElementById('salesBotCardHolder').value=d.payment_card_holder||'';
