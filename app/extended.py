@@ -284,7 +284,18 @@ def install_extended(app, namespace):
     p=type("PanelNamespace",(),namespace)
     p._globals=namespace
     _init(p)
-    from app.sales_bot import install_sales_bot
+    try:
+        from app.sales_bot import install_sales_bot
+    except ModuleNotFoundError as import_error:
+        if import_error.name != "app":
+            raise
+        import importlib.util
+        sales_bot_spec=importlib.util.spec_from_file_location("void_sales_bot",Path(__file__).with_name("sales_bot.py"))
+        if sales_bot_spec is None or sales_bot_spec.loader is None:
+            raise RuntimeError("Could not load Telegram sales bot module")
+        sales_bot_module=importlib.util.module_from_spec(sales_bot_spec)
+        sales_bot_spec.loader.exec_module(sales_bot_module)
+        install_sales_bot=sales_bot_module.install_sales_bot
     install_sales_bot(app,p)
 
     @app.get("/api/admin/users")
