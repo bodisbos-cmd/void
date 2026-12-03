@@ -1257,13 +1257,15 @@ function salesBotPlansFromForm(){
   name:row.querySelector('[data-plan-name]')?.value.trim()||'',
   volume_gb:Number(row.querySelector('[data-plan-volume]')?.value),
   duration_days:Number(row.querySelector('[data-plan-days]')?.value),
-  price_toman:Number(row.querySelector('[data-plan-price]')?.value)
+  price_toman:Number(row.querySelector('[data-plan-price]')?.value),
+  description:row.querySelector('[data-plan-description]')?.value.trim()||'',
+  profiles:(row.querySelector('[data-plan-profiles]')?.value||'').split(',').map(x=>x.trim()).filter(Boolean)
  }));
 }
 function renderSalesBotPlans(plans){
  const host=document.getElementById('salesBotPlans');if(!host)return;
  if(!Array.isArray(plans)||!plans.length){host.innerHTML='<div class="small">هنوز طرحی تعریف نشده است؛ برای افزودن طرح از دکمه پایین استفاده کن.</div>';return}
- host.innerHTML=plans.map(plan=>'<article class="sales-bot-plan"><input type="hidden" data-plan-id value="'+esc(String(plan.id||''))+'"><label class="field"><span>نام طرح</span><input data-plan-name maxlength="48" value="'+esc(String(plan.name||''))+'" placeholder="مثلاً 10 گیگ"></label><label class="field"><span>حجم (GB)</span><input data-plan-volume type="number" min="1" max="1000" step="1" inputmode="numeric" value="'+esc(String(plan.volume_gb??10))+'"></label><label class="field"><span>اعتبار (روز)</span><input data-plan-days type="number" min="1" max="3650" step="1" inputmode="numeric" value="'+esc(String(plan.duration_days??30))+'"></label><label class="field"><span>قیمت (تومان)</span><input data-plan-price type="number" min="1" max="100000000" step="1" inputmode="numeric" value="'+esc(String(plan.price_toman??20000))+'"></label><button type="button" class="danger sales-plan-delete" onclick="removeSalesBotPlan(this)">حذف</button></article>').join('');
+ host.innerHTML=plans.map(plan=>'<article class="sales-bot-plan"><input type="hidden" data-plan-id value="'+esc(String(plan.id||''))+'"><label class="field"><span>نام طرح</span><input data-plan-name maxlength="48" value="'+esc(String(plan.name||''))+'" placeholder="مثلاً 10 گیگ"></label><label class="field"><span>حجم (GB)</span><input data-plan-volume type="number" min="1" max="1000" step="1" inputmode="numeric" value="'+esc(String(plan.volume_gb??10))+'"></label><label class="field"><span>اعتبار (روز)</span><input data-plan-days type="number" min="1" max="3650" step="1" inputmode="numeric" value="'+esc(String(plan.duration_days??30))+'"></label><label class="field"><span>قیمت (تومان)</span><input data-plan-price type="number" min="1" max="100000000" step="1" inputmode="numeric" value="'+esc(String(plan.price_toman??20000))+'"></label><label class="field"><span>توضیح طرح / نوع سرویس</span><input data-plan-description maxlength="300" value="'+esc(String(plan.description||''))+'" placeholder="مثلاً مناسب استفاده روزانه یا گیمینگ"></label><label class="field"><span>پروفایل‌های قابل ارائه (کلیدها با ویرگول)</span><input data-plan-profiles value="'+esc((Array.isArray(plan.profiles)?plan.profiles:[]).join(', '))+'" placeholder="ws, xhttp_auto"><small>کلیدها را از بخش پروتکل‌ها بردار؛ خالی یعنی همه پروفایل‌های فعال پنل.</small></label><button type="button" class="danger sales-plan-delete" onclick="removeSalesBotPlan(this)">حذف</button></article>').join('');
 }
 function addSalesBotPlan(){
  const plans=salesBotPlansFromForm();plans.push({id:'plan'+Math.random().toString(36).slice(2,9),name:'',volume_gb:10,duration_days:30,price_toman:20000});
