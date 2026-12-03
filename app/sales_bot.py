@@ -62,6 +62,18 @@ def _set_setting(panel, key: str, value: str) -> None:
         )
 
 
+def _valid_card_number(value: str) -> bool:
+    digits = [int(ch) for ch in value]
+    checksum = 0
+    for index, digit in enumerate(reversed(digits)):
+        if index % 2:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        checksum += digit
+    return checksum % 10 == 0
+
+
 def _plans(panel) -> list[dict]:
     try:
         values = json.loads(_setting(panel, "sales_bot_plans", "[]"))
@@ -616,6 +628,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
                     {"text": "تمدید · " + str(row["name"])[:25], "callback_data": "adjust:renew:" + str(row["id"])},
                     {"text": "افزایش حجم · " + str(row["name"])[:20], "callback_data": "adjust:quota:" + str(row["id"])},
                 ])
+            buttons.append([{"text": "نمایش QR · " + str(row["name"])[:24], "url": url + "/qr"}])
         await _send(token, "sendMessage", {
             "chat_id": chat_id,
             "text": "\n\n".join(lines),
@@ -842,6 +855,12 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
             return
         payment_id = _payment_create(panel, telegram_id, amount)
         payment_info = _setting(panel, "sales_bot_payment_info", "").strip()
+        card_number = _setting(panel, "sales_bot_payment_card_number", "").strip()
+        card_holder = _setting(panel, "sales_bot_payment_card_holder", "").strip()
+        if card_number:
+            payment_info = (payment_info + "\\n\\n" if payment_info else "") + "شماره کارت: " + card_number
+        if card_holder:
+            payment_info += "\\nبه نام: " + card_holder
         if not payment_info:
             with panel.db() as conn:
                 conn.execute("DELETE FROM sales_bot_payments WHERE id=?", (payment_id,))
@@ -914,6 +933,8 @@ def install_sales_bot(app, panel):
             "admin_telegram_id": _setting(panel, "sales_bot_admin_id"),
             "admin_telegram_ids": _admin_ids(panel),
             "payment_info": _setting(panel, "sales_bot_payment_info"),
+            "payment_card_number": _setting(panel, "sales_bot_payment_card_number"),
+            "payment_card_holder": _setting(panel, "sales_bot_payment_card_holder"),
             "plans": _plans(panel),
             "bot_username": _setting(panel, "sales_bot_username"),
             "users": int(users),
@@ -925,7 +946,7 @@ def install_sales_bot(app, panel):
     async def save_sales_bot_settings(request: Request):
         owner(request)
         body = await request.json()
-        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "payment_info", "plans"}:
+        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
             raise HTTPException(422, "Unsupported sales bot settings")
         token = str(body.get("token") or "").strip()
         current = _setting(panel, "sales_bot_token")
@@ -942,6 +963,12 @@ def install_sales_bot(app, panel):
         payment_info = str(body.get("payment_info") or "").strip()
         if len(payment_info) > 2000:
             raise HTTPException(422, "Payment instructions are too long")
+        card_number = re.sub(r"\\D", "", str(body.get("payment_card_number") or ""))
+        card_holder = str(body.get("payment_card_holder") or "").strip()
+        if card_number and (len(card_number) != 16 or not _valid_card_number(card_number)):
+            raise HTTPException(422, "Payment card number must be a valid 16-digit card number")
+        if len(card_holder) > 80:
+            raise HTTPException(422, "Card holder name is too long")
         plans = body.get("plans")
         if not isinstance(plans, list) or len(plans) > 20:
             raise HTTPException(422, "Plans must be a list containing at most 20 items")
@@ -969,6 +996,8 @@ def install_sales_bot(app, panel):
             _set_setting(panel, "sales_bot_username", "")
         _set_setting(panel, "sales_bot_admin_id", admin_id)
         _set_setting(panel, "sales_bot_payment_info", payment_info)
+        _set_setting(panel, "sales_bot_payment_card_number", card_number)
+        _set_setting(panel, "sales_bot_payment_card_holder", card_holder)
         _set_setting(panel, "sales_bot_plans", json.dumps(normalized, ensure_ascii=False, separators=(",", ":")))
         panel.event("INFO", "Telegram storefront settings updated.")
         return {"ok": True, "configured": bool(_setting(panel, "sales_bot_token")), "plan_count": len(normalized)}
