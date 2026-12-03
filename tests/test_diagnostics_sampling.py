@@ -69,3 +69,55 @@ def test_route_probe_uses_true_even_sample_median(monkeypatch):
     monkeypatch.setattr(extended, "_probe_profile_once", lambda profile, base_url=None: next(values))
     result = extended._probe_profile({"key": "ws", "enabled": True}, sample_count=4)
     assert result["latency_ms"] == 130
+
+
+def test_raw_tcp_probe_never_reports_local_listener_time_as_ping(monkeypatch):
+    calls = []
+
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, exc_type, exc, tb): return False
+
+    def fake_connect(address, timeout):
+        calls.append((address, timeout))
+        return FakeSocket()
+
+    monkeypatch.setattr(extended.socket, "create_connection", fake_connect)
+    result = extended._probe_profile_once({
+        "key": "reality",
+        "label": "REALITY TCP",
+        "path": "",
+        "port": 10014,
+        "network": "raw",
+        "tcp_proxy_domain": "public.proxy.example",
+        "tcp_proxy_port": 23456,
+        "enabled": True,
+    })
+    assert calls == [
+        (("127.0.0.1", 10014), 0.6),
+        (("public.proxy.example", 23456), 2.5),
+    ]
+    assert result["measurement_type"] == "server_public_tcp_proxy_connect"
+    assert result["route_ok"] is True
+    assert result["latency_ms"] == result["route_latency_ms"]
+
+
+def test_raw_tcp_probe_keeps_latency_unknown_without_public_proxy(monkeypatch):
+    class FakeSocket:
+        def __enter__(self): return self
+        def __exit__(self, exc_type, exc, tb): return False
+
+    monkeypatch.setattr(extended.socket, "create_connection", lambda *args, **kwargs: FakeSocket())
+    result = extended._probe_profile_once({
+        "key": "reality",
+        "label": "REALITY TCP",
+        "path": "",
+        "port": 10014,
+        "network": "raw",
+        "enabled": True,
+    })
+    assert result["listener_ok"] is True
+    assert result["latency_ms"] is None
+    assert result["route_latency_ms"] is None
+    assert result["route_ok"] is False
+    assert result["status"] == "latency_unavailable"
