@@ -468,6 +468,20 @@ jobs:
               theme_checks = {}
               for theme_name in theme_values:
                   page.locator("#abyssThemeSelect").select_option(theme_name)
+                  # Wait for the input's real computed surface to finish its CSS
+                  # transition before comparing it with the newly selected theme token.
+                  page.wait_for_function("""() => {
+                    const input=document.querySelector('.workspace input:not([type=checkbox])');
+                    if(!input) return false;
+                    const token=getComputedStyle(document.documentElement).getPropertyValue('--ab-input').trim();
+                    const probe=document.createElement('div');
+                    probe.style.backgroundColor=token;
+                    if(!probe.style.backgroundColor) return false;
+                    document.body.appendChild(probe);
+                    const expected=getComputedStyle(probe).backgroundColor;
+                    probe.remove();
+                    return getComputedStyle(input).backgroundColor===expected;
+                  }""", timeout=2500)
                   theme_state = page.evaluate("""() => {
                     const root=getComputedStyle(document.documentElement);
                     const card=document.querySelector('.workspace .card');
