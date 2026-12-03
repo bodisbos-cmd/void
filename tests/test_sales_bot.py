@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
 os.environ.setdefault("COOKIE_SECURE", "0")
+os.environ.setdefault("DATA_DIR", "/tmp/void-sales-bot-tests")
 os.environ.setdefault("ABYSS_TEST_MODE", "1")
 
 import app.main as panel
