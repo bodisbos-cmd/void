@@ -16,6 +16,7 @@ os.environ["ABYSS_TEST_MODE"] = "1"
 from fastapi.testclient import TestClient
 import pytest
 import app.main as panel
+import app.extended as extended
 
 
 @pytest.fixture
@@ -403,3 +404,69 @@ def test_all_protocol_profiles_generate_distinct_valid_uri_schemes(client):
     assert len({x["port"] for x in inbound}) == 9
     for item in inbound:
         assert item["streamSettings"]["network"] in {"ws", "httpupgrade", "xhttp"}
+
+def test_diagnostics_never_use_untrusted_request_host_for_outbound_probes(client, monkeypatch):
+    csrf = admin_login(client)
+    monkeypatch.setattr(panel, "BASE_URL", "https://panel.example")
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", "railway-panel.example")
+
+    probed_origins = []
+
+    def fake_probe(profile, base_url=None, sample_count=3):
+        probed_origins.append(base_url)
+        return {
+            "key": profile["key"],
+            "label": profile["label"],
+            "enabled": profile.get("enabled", True),
+            "route_ok": True,
+            "latency_ms": 10.0,
+            "route_latency_ms": 10.0,
+            "measurement_type": "server_public_endpoint_round_trip" if base_url else "server_local_route_response",
+            "sample_count": sample_count,
+            "successful_samples": sample_count,
+            "sample_loss_percent": 0.0,
+            "tunnel_tested": False,
+        }
+
+    monkeypatch.setattr(extended, "_probe_profile", fake_probe)
+
+    system = client.get(
+        "/api/system/profiles/check",
+        headers={"Host": "169.254.169.254:80", "X-Forwarded-Proto": "http"},
+    )
+    assert system.status_code == 200, system.text
+    assert probed_origins
+    assert set(probed_origins) == {"https://panel.example"}
+
+    made = client.post(
+        "/api/clients",
+        json={"name": "host-header diagnostic"},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert made.status_code == 200, made.text
+    info = client.get(f"/api/clients/{made.json()['id']}/subscription").json()
+    token = info["page_url"].rsplit("/", 1)[1]
+
+    probed_origins.clear()
+    customer = client.get(
+        f"/s/{token}/diagnostics",
+        headers={"Host": "10.0.0.25:2375", "X-Forwarded-Proto": "http"},
+    )
+    assert customer.status_code == 200, customer.text
+    assert probed_origins
+    assert set(probed_origins) == {"https://panel.example"}
+
+
+def test_diagnostics_fall_back_to_configured_railway_domain_or_local_route(monkeypatch):
+    monkeypatch.setattr(panel, "BASE_URL", "")
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", "void-production.up.railway.app")
+    assert extended._diagnostic_base_url(type("P", (), {"_globals": {
+        "BASE_URL": panel.BASE_URL,
+        "PUBLIC_DOMAIN": panel.PUBLIC_DOMAIN,
+    }})()) == "https://void-production.up.railway.app"
+
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", "")
+    assert extended._diagnostic_base_url(type("P", (), {"_globals": {
+        "BASE_URL": panel.BASE_URL,
+        "PUBLIC_DOMAIN": panel.PUBLIC_DOMAIN,
+    }})()) is None
