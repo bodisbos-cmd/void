@@ -380,8 +380,8 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> None:
         f"شناسه: {payment['id'][:12]}"
     )
     markup = {"inline_keyboard": [[
-        {"text": "✅ تأیید و شارژ کیف پول", "callback_data": "pay:ok:" + payment["id"][:24]},
-        {"text": "❌ رد رسید", "callback_data": "pay:no:" + payment["id"][:24]},
+        {"text": "✅ تأیید و شارژ کیف پول", "callback_data": "pay:ok:" + payment["id"]},
+        {"text": "❌ رد رسید", "callback_data": "pay:no:" + payment["id"]},
     ]]}
     payload = {"chat_id": admin_id, "caption": caption, "reply_markup": markup}
     if payment.get("receipt_kind") == "photo":
@@ -566,6 +566,10 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
     await _send(token, "answerCallbackQuery", {"callback_query_id": callback_id})
 
     if data.startswith("buy:") and chat.get("type") == "private":
+        try:
+            _ensure_user(panel, user)
+        except ValueError:
+            return
         plan_id = data.split(":", 1)[1]
         plan = next((item for item in _plans(panel) if item.get("id") == plan_id), None)
         if not plan:
