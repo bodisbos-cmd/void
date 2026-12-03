@@ -135,10 +135,29 @@ def _probe_profile_once(profile, base_url=None):
         result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
         return result
     if profile["network"]=="raw":
-        result["route_latency_ms"]=result["listener_latency_ms"]; result["latency_ms"]=result["route_latency_ms"]
-        result["route_ok"]=True; result["status"]="listener_reachable_tunnel_unverified"
-        result["measurement_type"]="server_local_listener_tcp"
-        result["hint"]="این فقط زمان اتصال TCP از داخل سرور به listener است؛ handshake یا سرعت دستگاه کاربر را اندازه نمی‌گیرد."
+        proxy_host=str(profile.get("tcp_proxy_domain") or "").strip()
+        try: proxy_port=int(profile.get("tcp_proxy_port") or 0)
+        except (TypeError,ValueError): proxy_port=0
+        if not proxy_host or not 1<=proxy_port<=65535:
+            result["status"]="latency_unavailable"
+            result["hint"]="listener داخلی در دسترس است، اما نشانی عمومی TCP Proxy برای تخمین تأخیر ثبت نشده است؛ عدد محلی به‌عنوان پینگ نمایش داده نمی‌شود."
+            result["measurement_type"]="server_local_listener_tcp"
+            result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
+            return result
+        public_started=time.monotonic()
+        try:
+            with socket.create_connection((proxy_host,proxy_port),timeout=2.5):
+                result["route_ok"]=True
+            result["route_latency_ms"]=round((time.monotonic()-public_started)*1000,1)
+            result["status"]="route_reachable_tunnel_unverified"
+            result["measurement_type"]="server_public_tcp_proxy_connect"
+            result["hint"]="زمان اتصال TCP از سمت سرور به دامنه و پورت عمومی Railway اندازه‌گیری شده؛ این handshake REALITY یا پینگ گوشی نیست."
+        except (TimeoutError,OSError) as exc:
+            result["route_latency_ms"]=round((time.monotonic()-public_started)*1000,1)
+            result["error"]="TCP Proxy did not respond: "+str(exc)[:120]
+            result["status"]="gateway_error"
+            result["hint"]="TCP Proxy عمومی از سمت سرور پاسخ نداد؛ دامنه، پورت و وضعیت Railway TCP Proxy را بررسی کن."
+        result["latency_ms"]=result["route_latency_ms"]
         result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
         return result
     parsed=urlsplit(str(base_url or ""))
