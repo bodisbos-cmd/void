@@ -314,3 +314,83 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
         json={"token": "", "admin_telegram_id": "123456789", "payment_info": "", "plans": []},
     )
     assert missing_csrf.status_code == 403
+
+@pytest.mark.parametrize(
+    ("telegram_delivery_ok", "expected_status"),
+    [(True, "awaiting_review"), (False, "awaiting_receipt")],
+)
+def test_receipt_upload_only_confirms_when_admin_notification_succeeds(
+    runtime, monkeypatch, telegram_delivery_ok, expected_status
+):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
+    payment_id = sales_bot._payment_create(panel, "123456789", 50000)
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, payload))
+        return {"ok": telegram_delivery_ok}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel,
+        "synthetic-test-token",
+        {
+            "chat": {"id": 123456789, "type": "private"},
+            "from": {"id": 123456789, "username": "void_test", "first_name": "Void Test"},
+            "photo": [{"file_id": "telegram-photo-file", "file_size": 2048}],
+        },
+    ))
+
+    with panel.db() as conn:
+        payment = conn.execute(
+            "SELECT status,receipt_file_id,receipt_kind FROM sales_bot_payments WHERE id=?",
+            (payment_id,),
+        ).fetchone()
+    assert payment["status"] == expected_status
+    if telegram_delivery_ok:
+        assert payment["receipt_file_id"] == "telegram-photo-file"
+        assert payment["receipt_kind"] == "photo"
+        assert any(method == "sendPhoto" and payload["chat_id"] == "987654321" for method, payload in sent)
+        user_message = next(payload["text"] for method, payload in sent if method == "sendMessage")
+        assert "رسید برای مدیر ارسال شد" in user_message
+    else:
+        assert payment["receipt_file_id"] is None
+        assert payment["receipt_kind"] is None
+        assert any(method == "sendPhoto" and payload["chat_id"] == "987654321" for method, payload in sent)
+        user_message = next(payload["text"] for method, payload in sent if method == "sendMessage")
+        assert "ناموفق" in user_message and "دوباره بفرست" in user_message
+
+
+def test_sales_bot_management_endpoints_are_owner_only(runtime):
+    owner_csrf = _admin_csrf(runtime)
+    created = runtime.post(
+        "/api/admin/users",
+        json={"username": "botviewer", "password": "StrongPass123456", "role": "viewer"},
+        headers={"X-CSRF-Token": owner_csrf},
+    )
+    assert created.status_code == 200, created.text
+
+    runtime.get("/logout")
+    page = runtime.get("/login")
+    token_match = __import__("re").search(r'name="csrf_token" value="([^"]+)"', page.text)
+    assert token_match
+    import html
+    login = runtime.post(
+        "/login",
+        data={
+            "username": "botviewer",
+            "password": "StrongPass123456",
+            "csrf_token": html.unescape(token_match.group(1)),
+        },
+        follow_redirects=False,
+    )
+    assert login.status_code == 303
+
+    assert runtime.get("/api/sales-bot/settings").status_code == 403
+    assert runtime.get("/api/sales-bot/payments").status_code == 403
+    assert runtime.put(
+        "/api/sales-bot/settings",
+        json={"token": "123456789:" + "A" * 35, "admin_telegram_id": "123456789", "payment_info": "", "plans": []},
+    ).status_code == 403
+    assert runtime.post("/api/sales-bot/test", json={"token": "123456789:" + "A" * 35}).status_code == 403
