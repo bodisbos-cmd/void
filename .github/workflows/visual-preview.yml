@@ -461,21 +461,18 @@ jobs:
                       raise SystemExit("Section navigation exceeded the 1500 ms feedback budget: " + nav + " " + str(nav_elapsed_ms))
                   if nav == "create":
                       tabs = page.locator('#createServiceCard .creation-tab[role="tab"]')
-                      if tabs.count() != 3:
-                          raise SystemExit("Create service page must expose the three reference tabs")
-                      page.locator('#creationTabLimits').click()
-                      if not page.locator('#creationPanelLimits').is_visible() or page.locator('#creationPanelGeneral').is_visible():
-                          raise SystemExit("Create service limits tab did not switch panels")
+                      if tabs.count() != 2:
+                          raise SystemExit("Create service page must expose combined General and Profiles tabs")
+                      if page.locator('#creationTabGeneral').get_attribute('aria-selected') != 'true' or not page.locator('#creationPanelGeneral').is_visible():
+                          raise SystemExit("Create service must open with General selected")
+                      for field_id in ("name","note","days","quota"):
+                          label=page.locator('label[for="' + field_id + '"]')
+                          if label.count()!=1 or not label.is_visible():
+                              raise SystemExit("Combined General form is missing a visible field: " + field_id)
+                      capture_screenshot(page, out / "12-create-general-desktop.png", full_page=True)
                       page.locator('#creationTabProfiles').click()
                       if not page.locator('#creationPanelProfiles').is_visible() or page.locator('#clientProfileChoices input[name="clientProfile"]').count() < 1:
                           raise SystemExit("Create service protocol tab has no profile checkboxes")
-                      page.locator('#creationTabGeneral').click()
-                      if not page.locator('#creationPanelGeneral').is_visible() or page.locator('#creationTabGeneral').get_attribute('aria-selected') != 'true':
-                          raise SystemExit("Create service general tab did not restore correctly")
-                      # Capture the protocol-choice state that matches the supplied reference, not the temporary tab used for the interaction test.
-                      page.locator('#creationTabProfiles').click()
-                      if not page.locator('#creationPanelProfiles').is_visible():
-                          raise SystemExit("Create service preview did not return to the reference protocol-choice panel")
                       profile_columns = page.locator('#clientProfileChoices').evaluate("(e) => getComputedStyle(e).gridTemplateColumns.split(' ').length")
                       print("CREATE_PROFILE_COLUMNS=" + repr(profile_columns))
                       if profile_columns != 4:
@@ -483,10 +480,6 @@ jobs:
                       profile_checks = page.locator('#clientProfileChoices input[name="clientProfile"]')
                       if profile_checks.count() < 2:
                           raise SystemExit("Service creation must expose multiple selectable protocol profiles")
-                      for field_id in ("name","note","days","quota"):
-                          label=page.locator('label[for="' + field_id + '"]')
-                          if label.count()!=1:
-                              raise SystemExit("Service creation field is missing one visible label: " + field_id)
                       originally_checked = profile_checks.evaluate_all("(els) => els.map((e) => e.checked)")
                       profile_checks.nth(0).check()
                       profile_checks.nth(1).check()
@@ -495,16 +488,18 @@ jobs:
                       if checked_count < 2:
                           raise SystemExit("Service creation protocol choices behave as single-select instead of multi-select")
                       profile_checks.evaluate_all("(els, prior) => els.forEach((e, i) => { if (e.checked !== prior[i]) e.click(); })", originally_checked)
-                      # Submit a real service through the UI, then verify that the overview counters
-                      # and the latest-service row refresh without requiring a manual page reload.
+                      capture_screenshot(page, out / "13-create-profiles-desktop.png", full_page=True)
+                      # Submit with General visible; the profile selection remains in the hidden panel.
                       page.locator('#creationTabGeneral').click()
+                      if not page.locator('#creationPanelGeneral').is_visible():
+                          raise SystemExit("Create service General panel did not restore correctly")
                       page.locator('#name').fill("visual-created-client")
                       page.locator('#note').fill("Created by browser regression test")
-                      page.locator('#creationTabLimits').click()
                       page.locator('#days').fill("14")
                       page.locator('#quota').fill("5")
                       page.locator('#creationTabProfiles').click()
                       page.locator('#clientProfileChoices input[name="clientProfile"]:enabled').first.check()
+                      page.locator('#creationTabGeneral').click()
                       total_before=int(page.locator('#total').inner_text().strip())
                       page.locator('.creation-submit-row button').click()
                       page.wait_for_function("document.getElementById('dashboardActionStatus')?.textContent.includes('visual-created-client')", timeout=15000)
