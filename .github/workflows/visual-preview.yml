@@ -506,6 +506,16 @@ jobs:
                   print("NAVIGATION_FEEDBACK_MS=" + repr({"section": nav, "ms": nav_elapsed_ms}), flush=True)
                   if nav_elapsed_ms > 1500:
                       raise SystemExit("Section navigation exceeded the 1500 ms feedback budget: " + nav + " " + str(nav_elapsed_ms))
+                  if nav == "salesbot":
+                      desktop_sidebar = page.evaluate("""() => {
+                        const e=document.querySelector('main.app-shell>aside.sidebar'),r=e?.getBoundingClientRect(),s=e?getComputedStyle(e):null;
+                        return {viewportHeight:innerHeight,top:r?.top??null,bottom:r?.bottom??null,height:r?.height??null,
+                          position:s?.position||null,minHeight:s?.minHeight||null,display:s?.display||null};
+                      }""")
+                      print("SALESBOT_DESKTOP_SIDEBAR=" + repr(desktop_sidebar), flush=True)
+                      if (desktop_sidebar["height"] < desktop_sidebar["viewportHeight"]-2
+                          or desktop_sidebar["top"] > 1 or desktop_sidebar["bottom"] < desktop_sidebar["viewportHeight"]-2):
+                          raise SystemExit("Desktop sidebar does not fill the viewport on the sales-bot page: " + repr(desktop_sidebar))
                   if nav == "create":
                       tabs = page.locator('#createServiceCard .creation-tab[role="tab"]')
                       if tabs.count() != 2:
@@ -813,8 +823,8 @@ jobs:
               print("SUBSCRIPTION_DOWNLOAD_GRID=" + repr(download_layout), flush=True)
               if (not download_layout["panel"] or not download_layout["shell"]
                   or download_layout["panel"]["width"]<download_layout["shell"]["width"]*.92
-                  or download_layout["columns"]<3 or download_layout["cards"]<5):
-                  raise SystemExit("Official app downloads must use the full page width and a three-column desktop grid: " + repr(download_layout))
+                  or download_layout["columns"]<4 or download_layout["cards"]<5):
+                  raise SystemExit("Official app downloads must use the full page width and a four-column desktop grid: " + repr(download_layout))
               capture_screenshot(subscription, out / "11-subscription-desktop.png", full_page=True)
               subscription_mobile = browser.new_page(viewport={"width":390,"height":844}, device_scale_factor=1, is_mobile=True, has_touch=True)
               subscription_mobile.set_default_timeout(6000)
