@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio, base64, hashlib, hmac, io, json, logging, os, secrets, shutil, socket, sqlite3, subprocess, time, uuid
+import re
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone, timedelta
 from html import escape as html_escape
@@ -193,19 +194,29 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS idx_resellers_parent ON resellers(parent_id)")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('created_at',?)",(utc_now(),))
 def _resolve_asset_paths():
-    """Load persisted random paths, generating them only for profiles that lack one."""
+    """Load persisted random paths, rejecting malformed or duplicate Nginx locations."""
     with db() as c:
         saved={row["key"]:row["value"] for row in c.execute(
             "SELECT key,value FROM settings WHERE key LIKE 'asset_path:%'")}
+        used_paths=set()
         for profile in PROFILES:
             if profile["network"]=="raw":
                 continue
             setting="asset_path:"+profile["key"]
-            if setting not in saved or not saved[setting]:
-                generated=_random_asset_path(profile["path_prefix"])
-                c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(setting,generated))
-                saved[setting]=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()["value"]
-            profile["path"]=saved[setting]
+            path=saved.get(setting)
+            expected=r"/"+re.escape(profile["path_prefix"])+r"/[0-9a-f]{24}"
+            if not path or not re.fullmatch(expected,str(path)) or path in used_paths:
+                path=_random_asset_path(profile["path_prefix"])
+                while path in used_paths:
+                    path=_random_asset_path(profile["path_prefix"])
+                c.execute(
+                    "INSERT INTO settings(key,value) VALUES(?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (setting,path),
+                )
+            saved[setting]=path
+            used_paths.add(path)
+            profile["path"]=path
 
 
 def _write_inbounds_inc():
