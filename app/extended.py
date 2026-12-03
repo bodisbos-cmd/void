@@ -20,6 +20,37 @@ def _global(panel, name):
     if isinstance(namespace,dict) and name in namespace: return namespace[name]
     return getattr(panel,name,None)
 
+def _validated_origin(value):
+    value=str(value or "").strip().rstrip("/")
+    if not value:
+        return None
+    try:
+        parsed=urlsplit(value)
+        port=parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http","https"} or not parsed.hostname:
+        return None
+    if parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
+        return None
+    if port is not None and not 1 <= port <= 65535:
+        return None
+    if any(char.isspace() for char in value):
+        return None
+    return value
+
+
+def _diagnostic_base_url(panel):
+    """Use only server-configured public origins; never trust a request Host header."""
+    configured=_validated_origin(_global(panel,"BASE_URL"))
+    if configured:
+        return configured
+    domain=str(_global(panel,"PUBLIC_DOMAIN") or "").strip()
+    if not domain:
+        return None
+    candidate=domain if "://" in domain else "https://"+domain
+    return _validated_origin(candidate)
+
 def _db_path(panel):
     return Path(_global(panel, "DB_PATH"))
 
@@ -431,7 +462,8 @@ def install_extended(app, namespace):
         _admin(request,p)
         flags=p.get_profile_flags()
         profiles=[dict(profile,enabled=bool(flags.get(profile["key"],False))) for profile in p.PROFILES]
-        results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,str(request.base_url)) for profile in profiles))
+        diagnostic_base_url=_diagnostic_base_url(p)
+        results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in profiles))
         return {"checks":results,"note":"سه نمونه از سمت سرور اندازه‌گیری می‌شود. مقدار میانه، تخمین تأخیر مسیر عمومی همین سرور است؛ پینگ دستگاه یا سرعت کامل تونل نیست."}
 
     @app.get("/api/system/diagnostics")
@@ -441,7 +473,8 @@ def install_extended(app, namespace):
             raise HTTPException(422,"Unsupported carrier")
         flags=p.get_profile_flags()
         profiles=[dict(profile,enabled=bool(flags.get(profile["key"],False))) for profile in p.PROFILES]
-        checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,str(request.base_url)) for profile in profiles))
+        diagnostic_base_url=_diagnostic_base_url(p)
+        checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in profiles))
         installed=Path(str(_global(p,"XRAY_BIN") or "")).is_file()
         proc=_global(p,"xray_proc")
         running=bool(proc and proc.poll() is None)
@@ -791,7 +824,8 @@ def install_extended(app, namespace):
         subscription_keys={item["key"] for item in links}
         enabled_profiles=[x["key"] for x in p.PROFILES if flags[x["key"]]]
         selected=[x for x in p.PROFILES if flags[x["key"]] and x["key"] in subscription_keys]
-        route_checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,str(request.base_url)) for profile in selected))
+        diagnostic_base_url=_diagnostic_base_url(p)
+        route_checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in selected))
         return {"ok":not expired and (remaining is None or remaining>0) and bool(links),
           "service_enabled":bool(client["enabled"]),"expiry_ok":not expired,"quota_ok":remaining is None or remaining>0,
           "xray_installed":Path(p.XRAY_BIN).exists(),"xray_running":bool(p.xray_proc and p.xray_proc.poll() is None),
