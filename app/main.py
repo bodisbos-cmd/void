@@ -939,8 +939,8 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
   <div class="section-title">اتصال و تنظیمات فروشگاه</div>
   <div class="fields sales-bot-fields">
     <label class="field" for="salesBotToken"><span>توکن ربات از BotFather</span><input id="salesBotToken" type="password" autocomplete="new-password" placeholder="توکن را فقط هنگام اتصال یا تغییر وارد کن"></label>
-    <label class="field" for="salesBotAdminId"><span>شناسه‌های عددی مدیران بات تلگرام</span><input id="salesBotAdminId" inputmode="numeric" autocomplete="off" placeholder="123456789, 987654321"></label>
-    <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="3" maxlength="2000" placeholder="شماره کارت یا اطلاعات پرداخت و توضیح لازم برای مشتری"></textarea></label>
+    <label class="field" for="salesBotAdminId"><span>شناسه‌های عددی مدیران بات تلگرام</span><textarea id="salesBotAdminId" rows="2" inputmode="text" autocomplete="off" placeholder="123456789, 987654321"></textarea></label>
+    <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="3" maxlength="2000" placeholder="شماره کارت: 0000-0000-0000-0000&#10;به نام: نام صاحب کارت&#10;راهنما: پس از واریز، تصویر رسید را در بات ارسال کن."></textarea></label>
   </div>
   <div class="small" id="salesBotTokenHint">توکن ذخیره‌شده هرگز دوباره به مرورگر برگردانده نمی‌شود. برای تغییر، توکن جدید را وارد کن؛ برای نگه‌داشتن توکن فعلی، این کادر را خالی بگذار.</div>
   <div class="tools sales-bot-tools">
