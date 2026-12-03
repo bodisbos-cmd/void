@@ -487,6 +487,10 @@ jobs:
                   raise SystemExit("Light themes are still rendering the default dark sidebar surface: " + repr(theme_checks))
               if len({value["sidebar"] for value in theme_checks.values()}) < 4:
                   raise SystemExit("Theme choices are not visually distinct on the sidebar surface: " + repr(theme_checks))
+              if (theme_checks["angel"]["input"] == theme_checks["abyss"]["input"]
+                  or theme_checks["paper"]["input"] == theme_checks["abyss"]["input"]
+                  or len({value["input"] for value in theme_checks.values()}) < 4):
+                  raise SystemExit("Theme choices are not reaching the real input surfaces: " + repr(theme_checks))
               print("THEME_RENDER_CHECKS=" + repr(theme_checks), flush=True)
               page.locator("#abyssThemeSelect").select_option("abyss")
               capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
