@@ -261,12 +261,23 @@ def _nginx_config_test():
 
 def _download_items():
     return [
-      ("Hiddify · Google Play (Android)","https://play.google.com/store/apps/details?id=app.hiddify.com"),
-      ("Hiddify · App Store (iPhone/iPad)","https://apps.apple.com/app/hiddify-proxy-vpn/id6596777532"),
-      ("v2rayNG · GitHub (Android)","https://github.com/2dust/v2rayNG/releases"),
-      ("Hiddify · GitHub (Android/Desktop)","https://github.com/hiddify/hiddify-app/releases"),
-      ("NekoBox · GitHub (Android)","https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"),
-      ("v2rayN · GitHub (Windows)","https://github.com/2dust/v2rayN/releases")]
+      ("Hiddify · Android / Google Play","https://play.google.com/store/apps/details?id=app.hiddify.com"),
+      ("Hiddify · iPhone / iPad App Store","https://apps.apple.com/app/hiddify-proxy-vpn/id6596777532"),
+      ("Hiddify · Windows / macOS / Linux · Official releases","https://github.com/hiddify/hiddify-app/releases"),
+      ("Hiddify · راهنمای رسمی نصب برای همه سیستم‌عامل‌ها","https://hiddify.com/app/How-to-install-Hiddify-app/"),
+      ("Happ · Android · APK پایدار رسمی","https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk"),
+      ("Happ · iPhone / iPad · App Store","https://apps.apple.com/us/app/happ-proxy-utility/id6504287215"),
+      ("Happ · Windows / macOS / Linux · دانلود رسمی","https://www.happ.su/main"),
+      ("V2BOX · Android / iOS · سایت رسمی و لینک فروشگاه‌ها","https://v2box.app/"),
+      ("V2BOX · iPhone / iPad · App Store","https://apps.apple.com/us/app/v2box-v2ray-client/id6446814690"),
+      ("v2rayNG · Android · GitHub رسمی","https://github.com/2dust/v2rayNG/releases"),
+      ("NekoBox · Android · GitHub رسمی","https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"),
+      ("v2rayN · Windows / macOS / Linux · GitHub رسمی","https://github.com/2dust/v2rayN/releases"),
+      ("NapsternetV / NPV Tunnel · Android و iOS · سایت رسمی","https://npvtunnel.net/"),
+      ("NapsternetV · iPhone / iPad · App Store","https://apps.apple.com/us/app/napsternetv/id1629465476"),
+      ("DNSChanger · Android · Google Play","https://play.google.com/store/apps/details?id=com.frostnerd.dnschanger"),
+      ("Cisco Secure Client · صفحه دانلود رسمی Cisco (اشتراک Void را وارد نمی‌کند)","https://www.cisco.com/c/en/us/support/security/secure-client/series.html"),
+    ]
 
 def install_extended(app, namespace):
     p=type("PanelNamespace",(),namespace)
