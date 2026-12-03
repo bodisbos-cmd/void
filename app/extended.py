@@ -810,5 +810,8 @@ def install_extended(app, namespace):
             if parsed and parsed.scheme=="https" and parsed.hostname in {"t.me","www.t.me","telegram.me"}:
                 ad='<section class="panel" style="margin-top:14px"><div class="section-head"><h2>'+p.html_escape(label)+'</h2><span class="badge">OFFICIAL</span></div><a class="btn" href="'+p.html_escape(channel,quote=True)+'" target="_blank" rel="noopener noreferrer">ورود به کانال ↗</a></section>'
                 body=body.replace("</main>",ad+"</main>",1)
+        pwa_head='<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
+        pwa_boot='<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
+        body=body.replace("</head>",pwa_head+"</head>",1).replace("</body>",pwa_boot+"</body>",1)
         headers=dict(response.headers); headers.pop("content-length",None); headers.pop("content-encoding",None)
         return Response(content=body,status_code=response.status_code,headers=headers,media_type="text/html",background=response.background)
