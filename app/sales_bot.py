@@ -311,6 +311,85 @@ async def _create_plan_client(panel, telegram_id: str, plan: dict, source_messag
     return {"ok": True, "duplicate": False, "order": {"id": order_id}, "client": {"id": client_id, "name": name, "sub_token": sub_token}}
 
 
+async def _adjust_service(panel, telegram_id: str, client_id: str, plan: dict, action: str, source_message_id: int) -> dict:
+    if action not in {"renew", "quota"}:
+        return {"ok": False, "error": "نوع عملیات معتبر نیست."}
+    order_id = uuid.uuid4().hex
+    order_plan_id = action + "_" + str(plan["id"])
+    price = int(plan["price_toman"])
+    now = _now()
+    old_expiry = None
+    old_quota = None
+    with panel.db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT * FROM sales_bot_orders WHERE telegram_id=? AND source_message_id=? AND plan_id=?",
+            (telegram_id, source_message_id, order_plan_id),
+        ).fetchone()
+        if existing:
+            return {"ok": False, "error": "این عملیات از همین پیام قبلاً ثبت شده است."}
+        client = conn.execute(
+            "SELECT c.id,c.expires_at,c.quota_bytes,c.enabled FROM clients c "
+            "JOIN sales_bot_orders o ON o.client_id=c.id "
+            "WHERE c.id=? AND o.telegram_id=? AND o.status='completed' LIMIT 1",
+            (client_id, telegram_id),
+        ).fetchone()
+        user = conn.execute("SELECT wallet_toman FROM sales_bot_users WHERE telegram_id=?", (telegram_id,)).fetchone()
+        if not client or not user:
+            return {"ok": False, "error": "سرویس یا کیف پول متعلق به این حساب نیست."}
+        balance = int(user["wallet_toman"] or 0)
+        if balance < price:
+            return {"ok": False, "insufficient": True, "balance": balance, "price": price}
+        old_expiry = client["expires_at"]
+        old_quota = client["quota_bytes"]
+        if action == "quota" and old_quota is None:
+            return {"ok": False, "error": "این سرویس حجم نامحدود دارد و افزایش حجم برایش لازم نیست."}
+        if action == "renew":
+            expiry = None
+            if old_expiry:
+                try:
+                    expiry = datetime.fromisoformat(str(old_expiry).replace("Z", "+00:00"))
+                except ValueError:
+                    return {"ok": False, "error": "تاریخ انقضای فعلی معتبر نیست؛ ابتدا سرویس را از پنل بررسی کن."}
+            base = expiry if expiry and expiry > datetime.now(timezone.utc) else datetime.now(timezone.utc)
+            new_expiry = (base + timedelta(days=int(plan["duration_days"]))).isoformat(timespec="seconds")
+            conn.execute("UPDATE clients SET expires_at=? WHERE id=?", (new_expiry, client_id))
+        else:
+            new_quota = int(old_quota) + int(plan["volume_gb"]) * 1024**3
+            conn.execute("UPDATE clients SET quota_bytes=? WHERE id=?", (new_quota, client_id))
+        conn.execute(
+            "INSERT INTO sales_bot_orders(id,telegram_id,plan_id,client_id,amount_toman,status,source_message_id,created_at) "
+            "VALUES(?,?,?,?,?,'creating',?,?)",
+            (order_id, telegram_id, order_plan_id, client_id, price, source_message_id, now),
+        )
+        conn.execute("UPDATE sales_bot_users SET wallet_toman=wallet_toman-? WHERE telegram_id=? AND wallet_toman>=?", (price, telegram_id, price))
+        conn.execute(
+            "INSERT INTO sales_bot_ledger(id,telegram_id,amount_toman,kind,reference,created_at) VALUES(?,?,?,?,?,?)",
+            (uuid.uuid4().hex, telegram_id, -price, "purchase", order_id, now),
+        )
+    try:
+        await panel.start_xray()
+    except Exception as exc:
+        with panel.db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("UPDATE clients SET expires_at=?,quota_bytes=? WHERE id=?", (old_expiry, old_quota, client_id))
+            conn.execute("UPDATE sales_bot_users SET wallet_toman=wallet_toman+? WHERE telegram_id=?", (price, telegram_id))
+            conn.execute(
+                "INSERT OR IGNORE INTO sales_bot_ledger(id,telegram_id,amount_toman,kind,reference,created_at) VALUES(?,?,?,?,?,?)",
+                (uuid.uuid4().hex, telegram_id, price, "refund", order_id, _now()),
+            )
+            conn.execute("UPDATE sales_bot_orders SET status='failed' WHERE id=?", (order_id,))
+        try:
+            await panel.start_xray()
+        except Exception as recovery_error:
+            panel.event("ERROR", f"Sales-bot adjustment rollback failed: {str(recovery_error)[:160]}")
+        panel.event("ERROR", f"Sales-bot adjustment rolled back: {str(exc)[:160]}")
+        return {"ok": False, "error": "اعمال تغییر در هسته ناموفق بود؛ مبلغ به کیف پول برگشت."}
+    with panel.db() as conn:
+        conn.execute("UPDATE sales_bot_orders SET status='completed' WHERE id=? AND status='creating'", (order_id,))
+    return {"ok": True, "message": "تمدید سرویس با موفقیت انجام شد." if action == "renew" else "حجم سرویس با موفقیت افزایش یافت."}
+
+
 def _approve_payment(panel, payment_id: str, reviewer_id: str) -> tuple[bool, str]:
     with panel.db() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -474,7 +553,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     if text == MENU_SERVICES:
         with panel.db() as conn:
             rows = conn.execute(
-                "SELECT c.name,c.sub_token,c.expires_at,c.quota_bytes,c.used_bytes,c.enabled,o.created_at "
+                "SELECT c.id,c.name,c.sub_token,c.expires_at,c.quota_bytes,c.used_bytes,c.enabled,o.created_at "
                 "FROM sales_bot_orders o JOIN clients c ON c.id=o.client_id "
                 "WHERE o.telegram_id=? AND o.status='completed' ORDER BY o.created_at DESC LIMIT 10",
                 (chat_id,),
@@ -484,18 +563,26 @@ async def _handle_message(panel, token: str, message: dict) -> None:
             return
         base = _base_url(panel)
         lines = []
+        buttons = []
         for row in rows:
             used = int(row["used_bytes"] or 0) / 1024**3
             quota = int(row["quota_bytes"] or 0) / 1024**3
             expires = str(row["expires_at"] or "بدون انقضا")[:10]
             state = "فعال" if row["enabled"] else "غیرفعال"
             url = (base + "/s/" + str(row["sub_token"])) if base else "/s/" + str(row["sub_token"])
-            lines.append(
-                f"• {row['name']} · {state}\n"
-                f"مصرف: {used:.2f}/{quota:.2f} GB · اعتبار تا: {expires}\n"
-                f"اشتراک: {url}"
-            )
-        await _send_menu(token, chat_id, "\n\n".join(lines))
+            lines.append(f"• {row['name']} · {state}\nمصرف: {used:.2f}/{quota:.2f} GB · اعتبار تا: {expires}\nاشتراک: {url}")
+            if row["enabled"]:
+                buttons.append([
+                    {"text": "تمدید · " + str(row["name"])[:25], "callback_data": "adjust:renew:" + str(row["id"])},
+                    {"text": "افزایش حجم · " + str(row["name"])[:20], "callback_data": "adjust:quota:" + str(row["id"])},
+                ])
+        await _send(token, "sendMessage", {
+            "chat_id": chat_id,
+            "text": "\n\n".join(lines),
+            "reply_markup": {"inline_keyboard": buttons},
+            "disable_web_page_preview": True,
+        })
+        await _send_menu(token, chat_id, "برای تمدید یا افزایش حجم، سرویس را از دکمه‌های بالا انتخاب کن.")
         return
 
     if text == MENU_WALLET:
@@ -585,6 +672,54 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
     data = str(callback.get("data") or "")
     admin_id = _setting(panel, "sales_bot_admin_id")
     await _send(token, "answerCallbackQuery", {"callback_query_id": callback_id})
+
+    if data.startswith("adjust:") and chat.get("type") == "private":
+        parts = data.split(":")
+        if len(parts) == 3 and parts[1] in {"renew", "quota"} and parts[2]:
+            client_id = parts[2]
+            with panel.db() as conn:
+                owned = conn.execute(
+                    "SELECT 1 FROM sales_bot_orders WHERE client_id=? AND telegram_id=? AND status='completed' LIMIT 1",
+                    (client_id, telegram_id),
+                ).fetchone()
+            if not owned:
+                await _send_menu(token, chat_id, "این سرویس متعلق به حساب تلگرام تو نیست.")
+                return
+            plans = _plans(panel)
+            if not plans:
+                await _send_menu(token, chat_id, "هیچ طرحی برای تمدید یا افزایش حجم تعریف نشده است.")
+                return
+            prefix = parts[1]
+            title = "مدت تمدید" if prefix == "renew" else "حجم افزوده"
+            buttons = [[
+                {"text": f"{plan['name']} · {_format_toman(plan['price_toman'])}",
+                 "callback_data": prefix + ":" + client_id + ":" + plan["id"]}
+            ] for plan in plans]
+            await _send(token, "sendMessage", {
+                "chat_id": chat_id,
+                "text": f"طرح {title} را انتخاب کن.",
+                "reply_markup": {"inline_keyboard": buttons},
+            })
+        return
+
+    if data.startswith("renew:") or data.startswith("quota:"):
+        parts = data.split(":")
+        if len(parts) == 3 and parts[1] and parts[2] and chat.get("type") == "private":
+            action, client_id, plan_id = parts
+            plan = next((item for item in _plans(panel) if item.get("id") == plan_id), None)
+            if not plan:
+                await _send_menu(token, chat_id, "این طرح دیگر فعال نیست.")
+                return
+            result = await _adjust_service(panel, telegram_id, client_id, plan, action, message_id)
+            if result.get("insufficient"):
+                await _send(token, "sendMessage", {
+                    "chat_id": chat_id,
+                    "text": f"موجودی کافی نیست؛ موجودی: {_format_toman(result['balance'])}، قیمت: {_format_toman(result['price'])}.",
+                    "reply_markup": {"inline_keyboard": [[{"text": "شارژ کیف پول", "callback_data": "open:wallet"}]]},
+                })
+            else:
+                await _send_menu(token, chat_id, result.get("message") or result.get("error") or "عملیات انجام نشد.")
+        return
 
     if data.startswith("buy:") and chat.get("type") == "private":
         try:
