@@ -611,11 +611,16 @@ async def lifespan(app):
     init_db()
     _resolve_asset_paths()
     _write_inbounds_inc()
-    if os.getenv("ABYSS_TEST_MODE")=="1":
+    if os.getenv("ABYSS_TEST_MODE")=="1" and not (
+        os.getenv("ABYSS_LOCATION_FLAG","").strip()
+        or os.getenv("ABYSS_LOCATION_COUNTRY","").strip()
+    ):
         SERVER_LOCATION={"country":"نامشخص","country_code":"","flag":"🌐","source":"test"}
         ABYSS_LOCATION_FLAG="🌐"
     else:
         try:
+            # Explicit overrides remain deterministic in CI; otherwise test mode
+            # keeps the offline/unknown fallback and never performs a GeoIP lookup.
             SERVER_LOCATION=await asyncio.to_thread(lookup_server_location,DATA_DIR)
             ABYSS_LOCATION_FLAG=str(SERVER_LOCATION.get("flag") or "🌐")
         except Exception as e:
