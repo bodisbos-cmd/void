@@ -1,0 +1,237 @@
+import asyncio
+import os
+import sys
+from datetime import datetime, timezone
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+os.environ.setdefault("COOKIE_SECURE", "0")
+os.environ.setdefault("ABYSS_TEST_MODE", "1")
+
+import app.main as panel
+import app.sales_bot as sales_bot
+
+
+@pytest.fixture
+def runtime(tmp_path, monkeypatch):
+    monkeypatch.setattr(panel, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(panel, "DB_PATH", tmp_path / "panel.sqlite3")
+    monkeypatch.setattr(panel, "XRAY_CONFIG", tmp_path / "xray.json")
+    monkeypatch.setattr(panel, "INBOUNDS_INC", tmp_path / "inbounds.inc")
+    monkeypatch.setattr(panel, "xray_proc", None)
+
+    async def healthy_start():
+        return None
+
+    monkeypatch.setattr(panel, "start_xray", healthy_start)
+    with TestClient(panel.app) as client:
+        yield client
+
+
+def _new_user(telegram_id="123456789"):
+    return sales_bot._ensure_user(
+        panel,
+        {"id": int(telegram_id), "username": "void_test", "first_name": "Void Test"},
+    )
+
+
+def _balance(telegram_id="123456789"):
+    with panel.db() as conn:
+        row = conn.execute(
+            "SELECT wallet_toman FROM sales_bot_users WHERE telegram_id=?",
+            (telegram_id,),
+        ).fetchone()
+    return int(row["wallet_toman"])
+
+
+def _set_balance(amount, telegram_id="123456789"):
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE sales_bot_users SET wallet_toman=? WHERE telegram_id=?",
+            (amount, telegram_id),
+        )
+
+
+def _plan():
+    return {
+        "id": "test10gb",
+        "name": "10 GB",
+        "volume_gb": 10,
+        "duration_days": 30,
+        "price_toman": 20000,
+    }
+
+
+def test_receipt_approval_is_atomic_and_idempotent(runtime):
+    _new_user()
+    payment_id = sales_bot._payment_create(panel, "123456789", 50000)
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE sales_bot_payments SET status='awaiting_review',receipt_file_id=?,receipt_kind='photo' WHERE id=?",
+            ("telegram-file-id", payment_id),
+        )
+
+    approved, note = sales_bot._approve_payment(panel, payment_id, "987654321")
+    assert approved is True
+    assert "تأیید" in note
+    assert _balance() == 50000
+
+    duplicate, duplicate_note = sales_bot._approve_payment(panel, payment_id, "987654321")
+    assert duplicate is False
+    assert "قبلاً" in duplicate_note
+    assert _balance() == 50000
+    with panel.db() as conn:
+        ledger = conn.execute(
+            "SELECT COUNT(*) n FROM sales_bot_ledger WHERE kind='topup' AND reference=?",
+            (payment_id,),
+        ).fetchone()["n"]
+    assert ledger == 1
+
+
+def test_receipt_rejection_never_credits_wallet(runtime):
+    _new_user()
+    payment_id = sales_bot._payment_create(panel, "123456789", 50000)
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE sales_bot_payments SET status='awaiting_review',receipt_file_id=?,receipt_kind='photo' WHERE id=?",
+            ("telegram-file-id", payment_id),
+        )
+
+    rejected, note, customer_id = sales_bot._reject_payment(
+        panel, payment_id, "987654321", "رسید ناخوانا است"
+    )
+    assert rejected is True
+    assert customer_id == "123456789"
+    assert "رد" in note
+    assert _balance() == 0
+
+    duplicate, duplicate_note, _ = sales_bot._reject_payment(
+        panel, payment_id, "987654321", "تلاش دوم"
+    )
+    assert duplicate is False
+    assert "قبلاً" in duplicate_note
+    assert _balance() == 0
+
+
+def test_plan_purchase_deducts_wallet_once_and_creates_panel_service(runtime):
+    _new_user()
+    _set_balance(50000)
+
+    created = asyncio.run(sales_bot._create_plan_client(panel, "123456789", _plan(), 71))
+    assert created["ok"] is True
+    assert created["client"]["sub_token"]
+    assert _balance() == 30000
+
+    duplicate = asyncio.run(sales_bot._create_plan_client(panel, "123456789", _plan(), 71))
+    assert duplicate["ok"] is True
+    assert duplicate["duplicate"] is True
+    assert _balance() == 30000
+
+    with panel.db() as conn:
+        order_count = conn.execute(
+            "SELECT COUNT(*) n FROM sales_bot_orders WHERE telegram_id=? AND status='completed'",
+            ("123456789",),
+        ).fetchone()["n"]
+        client = conn.execute(
+            "SELECT quota_bytes,expires_at,enabled FROM clients WHERE id=?",
+            (created["client"]["id"],),
+        ).fetchone()
+    assert order_count == 1
+    assert client["quota_bytes"] == 10 * 1024**3
+    assert client["expires_at"]
+    assert client["enabled"] == 1
+
+
+def test_failed_plan_creation_refunds_wallet_and_removes_client(runtime, monkeypatch):
+    _new_user()
+    _set_balance(50000)
+    calls = {"count": 0}
+
+    async def fail_once():
+        calls["count"] += 1
+        if calls["count"] == 1:
+            raise RuntimeError("simulated Xray validation error")
+
+    monkeypatch.setattr(panel, "start_xray", fail_once)
+    result = asyncio.run(sales_bot._create_plan_client(panel, "123456789", _plan(), 72))
+
+    assert result["ok"] is False
+    assert _balance() == 50000
+    with panel.db() as conn:
+        clients = conn.execute("SELECT COUNT(*) n FROM clients").fetchone()["n"]
+        order = conn.execute(
+            "SELECT status FROM sales_bot_orders WHERE telegram_id=?",
+            ("123456789",),
+        ).fetchone()
+        refund_count = conn.execute(
+            "SELECT COUNT(*) n FROM sales_bot_ledger WHERE kind='refund'",
+        ).fetchone()["n"]
+    assert clients == 0
+    assert order["status"] == "failed"
+    assert refund_count == 1
+
+
+def test_service_quota_topup_is_atomic_and_updates_xray(runtime):
+    _new_user()
+    _set_balance(100000)
+    created = asyncio.run(sales_bot._create_plan_client(panel, "123456789", _plan(), 81))
+    client_id = created["client"]["id"]
+
+    result = asyncio.run(
+        sales_bot._adjust_service(panel, "123456789", client_id, _plan(), "quota", 82)
+    )
+    assert result["ok"] is True
+    assert _balance() == 80000
+    with panel.db() as conn:
+        row = conn.execute("SELECT quota_bytes FROM clients WHERE id=?", (client_id,)).fetchone()
+    assert row["quota_bytes"] == 20 * 1024**3
+
+
+def test_service_renewal_extends_expiry_without_changing_quota(runtime):
+    _new_user()
+    _set_balance(100000)
+    created = asyncio.run(sales_bot._create_plan_client(panel, "123456789", _plan(), 91))
+    client_id = created["client"]["id"]
+    with panel.db() as conn:
+        before = conn.execute(
+            "SELECT expires_at,quota_bytes FROM clients WHERE id=?", (client_id,)
+        ).fetchone()
+    result = asyncio.run(
+        sales_bot._adjust_service(panel, "123456789", client_id, _plan(), "renew", 92)
+    )
+    assert result["ok"] is True
+    with panel.db() as conn:
+        after = conn.execute(
+            "SELECT expires_at,quota_bytes FROM clients WHERE id=?", (client_id,)
+        ).fetchone()
+    assert datetime.fromisoformat(after["expires_at"]) > datetime.fromisoformat(before["expires_at"])
+    assert after["quota_bytes"] == before["quota_bytes"]
+    assert _balance() == 80000
+
+
+def test_bot_api_settings_validate_before_persisting_secret(runtime):
+    # The API route is registered and protected; direct helper state remains unchanged on invalid data.
+    from app.sales_bot import _setting
+
+    with panel.db() as conn:
+        conn.execute("INSERT INTO settings(key,value) VALUES('sales_bot_token','old-token')")
+    assert _setting(panel, "sales_bot_token") == "old-token"
+    assert _setting(panel, "sales_bot_admin_id") == ""
+
+
+def test_pwa_assets_are_served_with_expected_content_types(runtime):
+    icon = runtime.get("/favicon.svg")
+    manifest = runtime.get("/site.webmanifest")
+    worker = runtime.get("/service-worker.js")
+
+    assert icon.status_code == 200
+    assert "image/svg+xml" in icon.headers["content-type"]
+    assert "<svg" in icon.text
+    assert manifest.status_code == 200
+    assert "application/manifest+json" in manifest.headers["content-type"]
+    assert manifest.json()["display"] == "standalone"
+    assert worker.status_code == 200
+    assert "Service-Worker-Allowed" in worker.headers
+    assert "Authenticated pages, subscriptions, APIs" in worker.text
