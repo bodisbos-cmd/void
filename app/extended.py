@@ -106,7 +106,7 @@ def _metrics(p):
       "traffic_bytes_per_second":speed,"recorded_traffic_bytes":total_bytes,
       "clients_total":len(rows),"clients_active":sum(bool(x["enabled"]) for x in rows),
       "xray_installed":Path(_global(p,"XRAY_BIN")).exists(),"xray_running":bool(_global(p,"xray_proc") and _global(p,"xray_proc").poll() is None),
-      "metrics_scope":"container"}
+      "metrics_scope":"container","server_location":_global(p,"SERVER_LOCATION") or {"country":"نامشخص","flag":"🌐","source":"unavailable"},"server_location_flag":_global(p,"ABYSS_LOCATION_FLAG") or "🌐"}
     _HISTORY.append({k:snap[k] for k in ("at","cpu_percent","memory_used_percent","traffic_bytes_per_second")})
     del _HISTORY[:-60]
     return snap
