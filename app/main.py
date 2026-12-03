@@ -288,7 +288,8 @@ def get_reality_tcp_settings():
                 pass
     if not Path(XRAY_BIN).is_file():
         raise RuntimeError("The optional TCP REALITY profile requires the Xray binary.")
-    result=subprocess.run([XRAY_BIN,"x25519"],capture_output=True,text=True,timeout=10)
+    # Fixed Xray binary and literal arguments; no shell is invoked.
+    result=subprocess.run([XRAY_BIN,"x25519"],capture_output=True,text=True,timeout=10)  # nosec B603
     if result.returncode:
         raise RuntimeError("Xray could not generate REALITY keys: "+(result.stderr or result.stdout)[-300:])
     values={}
@@ -393,7 +394,8 @@ def make_xray_config():
 def validate_and_write_xray():
     tmp=XRAY_CONFIG.with_suffix(".tmp"); tmp.write_text(json.dumps(make_xray_config(),indent=2),encoding="utf-8"); tmp.replace(XRAY_CONFIG)
     if Path(XRAY_BIN).exists():
-        r=subprocess.run([XRAY_BIN,"run","-test","-config",str(XRAY_CONFIG)],capture_output=True,text=True,timeout=15)
+        # Fixed Xray binary and literal arguments; no shell is invoked.
+        r=subprocess.run([XRAY_BIN,"run","-test","-config",str(XRAY_CONFIG)],capture_output=True,text=True,timeout=15)  # nosec B603
         if r.returncode: raise RuntimeError("Xray configuration test failed: "+(r.stderr or r.stdout)[-1000:])
 def xray_api_ready(timeout=0.5):
     try:
@@ -458,7 +460,8 @@ async def start_xray():
         except OSError as e:
             LOG.warning("Could not rotate Xray log: %s",e)
         err=open(err_path,"ab")
-        try: xray_proc=subprocess.Popen([XRAY_BIN,"run","-config",str(XRAY_CONFIG)],stdout=err,stderr=err)
+        # Fixed Xray executable and literal arguments; no shell is invoked.
+        try: xray_proc=subprocess.Popen([XRAY_BIN,"run","-config",str(XRAY_CONFIG)],stdout=err,stderr=err)  # nosec B603
         finally: err.close()
         XRAY_PID_FILE.write_text(str(xray_proc.pid),encoding="ascii")
         for _ in range(15):
@@ -470,7 +473,8 @@ async def start_xray():
         raise RuntimeError("Xray process started but its local API did not become ready")
 def read_xray_stats():
     if not Path(XRAY_BIN).exists(): return {}
-    result=subprocess.run([XRAY_BIN,"api","statsquery","--server=127.0.0.1:10085","--pattern","user>>>client-","--reset"],capture_output=True,text=True,timeout=8)
+    # Fixed Xray binary and local API arguments; no shell is invoked.
+    result=subprocess.run([XRAY_BIN,"api","statsquery","--server=127.0.0.1:10085","--pattern","user>>>client-","--reset"],capture_output=True,text=True,timeout=8)  # nosec B603
     if result.returncode: raise RuntimeError((result.stderr or result.stdout)[-500:])
     try: payload=json.loads(result.stdout)
     except json.JSONDecodeError: raise RuntimeError("Xray stats API returned invalid JSON")
