@@ -362,6 +362,23 @@ def test_receipt_upload_only_confirms_when_admin_notification_succeeds(
         assert "ناموفق" in user_message and "دوباره بفرست" in user_message
 
 
+
+def test_sales_bot_sidebar_item_has_a_real_settings_page(runtime):
+    _admin_csrf(runtime)
+    response = runtime.get("/")
+    assert response.status_code == 200
+    page = response.text
+    assert 'data-nav="salesbot"' in page
+    assert 'data-section-page="salesbot"' in page
+    assert 'id="salesBotToken"' in page
+    assert 'id="salesBotAdminId"' in page
+    assert 'id="salesBotPlans"' in page
+    assert 'id="salesBotPayments"' in page
+    assert "کلیدهای API پنل" in page
+    assert "توکن ربات از BotFather" in page
+    assert "این کلیدها فقط برای دسترسی برنامه‌های خارجی به API خود Void هستند" in page
+
+
 def test_sales_bot_management_endpoints_are_owner_only(runtime):
     owner_csrf = _admin_csrf(runtime)
     created = runtime.post(

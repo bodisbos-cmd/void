@@ -1,5 +1,6 @@
 from __future__ import annotations
-import asyncio, base64, hashlib, hmac, io, json, logging, os, secrets, shutil, socket, sqlite3, subprocess, time, uuid
+import asyncio, base64, hashlib, hmac, io, json, logging, os, secrets, shutil, socket, sqlite3, time, uuid
+import subprocess  # nosec B404
 import re
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone, timedelta
@@ -76,7 +77,8 @@ def railway_tcp_reality_profile():
         return None
     return {"key":"vless_reality_tcp","label":"VLESS · REALITY · TCP مستقیم",
         "protocol":"vless","network":"raw","path":"","port":TCP_REALITY_INTERNAL_PORT,
-        "mode":None,"security":"reality","listen":"0.0.0.0","flow":"xtls-rprx-vision", # nosec B104: listener is appended only for an explicit Railway TCP Proxy mapping
+        "mode":None,"security":"reality","listen":"0.0.0.0", # nosec B104
+        "flow":"xtls-rprx-vision"
         "tcp_proxy_domain":domain,"tcp_proxy_port":port}
 _tcp_reality_profile=railway_tcp_reality_profile()
 if _tcp_reality_profile:
@@ -257,8 +259,9 @@ def event(level,message):
 def get_clients(include_client_uuid=False, owner_id=None, scoped=False):
     cols="id,name,client_uuid,enabled,created_at,note,expires_at,quota_bytes,used_bytes,owner_id,profile_keys" if include_client_uuid else "id,name,enabled,created_at,note,expires_at,quota_bytes,used_bytes,owner_id,profile_keys"
     with db() as c:
-        if scoped: return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients WHERE owner_id=? ORDER BY created_at DESC",(owner_id,))]  # nosec B608: cols is a fixed allowlisted projection
-        return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients ORDER BY created_at DESC")]  # nosec B608: cols is a fixed allowlisted projection
+        # cols is selected only from the two fixed allowlisted projections above.
+        if scoped: return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients WHERE owner_id=? ORDER BY created_at DESC",(owner_id,))]  # nosec B608
+        return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients ORDER BY created_at DESC")]  # nosec B608
 def get_profile_flags():
     with db() as c:
         saved={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
@@ -553,8 +556,7 @@ def get_client_usage_history(client_id, days=90, now=None):
             ).fetchall()
         return [{"at":int(row["sampled_at"]),"used_bytes":max(0,int(row["used_bytes"] or 0))} for row in rows]
     except Exception as e:
-        try: event("WARNING",f"Usage history unavailable for client {str(client_id)[:8]}: {e}")
-        except Exception: pass
+        LOG.warning("Usage history unavailable for client %s: %s",str(client_id)[:8],e)
         return []
 
 async def enforce_client_limits():
@@ -566,8 +568,7 @@ async def enforce_client_limits():
     try:
         record_client_usage_history()
     except Exception as e:
-        try: event("WARNING",f"Client usage history sample failed: {e}")
-        except Exception: pass
+        LOG.warning("Client usage history sample failed: %s",e)
     auto_disabled=[]
     with db() as c:
         rows=[dict(x) for x in c.execute("SELECT id,name,enabled,expires_at,quota_bytes,used_bytes FROM clients")]
@@ -860,7 +861,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <button class="nav-item" data-nav="backup" data-owner-only onclick="showSection('backup')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v4h8V4M8 14h8M8 17h5"/></svg></span>پشتیبان‌گیری</button>
 <button class="nav-item" data-nav="metrics" onclick="showSection('metrics')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>پایش زنده</button>
 <button class="nav-item" data-nav="admins" data-owner-only onclick="showSection('admins')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.5-3.6 3-5.5 7-5.5s6.5 1.9 7 5.5"/></svg></span>مدیریت مدیران</button>
-<button class="nav-item" data-nav="apikeys" data-owner-only onclick="showSection('apikeys')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>API و ربات</button><button class="nav-item" data-nav="salesbot" data-owner-only onclick="showSection('salesbot')"><span class="nav-icon" aria-hidden="true">✦</span>بات فروش تلگرام</button>
+<button class="nav-item" data-nav="apikeys" data-owner-only onclick="showSection('apikeys')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>کلیدهای API پنل</button><button class="nav-item" data-nav="salesbot" data-owner-only onclick="showSection('salesbot')"><span class="nav-icon" aria-hidden="true">✦</span>بات فروش تلگرام</button>
 <button class="nav-item" data-nav="events" onclick="showSection('events')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M10 18V5M16 18v-7M22 18V3" transform="translate(-1 1)"/></svg></span>رویدادهای اخیر</button>
 <a class="nav-item" href="/api-docs" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></span>مستندات API</a>
 <div class="abyss-utility-links" aria-label="پیوندهای پروژه"><a href="https://github.com/bodisbos-cmd/Void" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://github.com/bodisbos-cmd/Void/stargazers" target="_blank" rel="noopener">☆ ستاره دادن</a><a href="#support-link-not-configured" onclick="if(this.getAttribute('href')==='#support-link-not-configured'){alert('لینک حمایت مالی هنوز تنظیم نشده است؛ متغیر SUPPORT_URL را در Railway تنظیم کن.');return false}">◇ حمایت از پروژه</a><a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام</a><a href="#telegram-support" onclick="reopenTelegramSupport();return false">↻ نمایش دوبارهٔ پیام حمایت</a></div></nav><div class="side-caption" style="margin-top:18px">سازنده · Abyss Tunnel · دسترسی سریع</div><div class="sidebar-account-badge" aria-label="حساب فعلی"><span class="sidebar-account-avatar" aria-hidden="true">◉</span><span><b id="sidebarAccountUsername">admin</b><small id="sidebarAccountRole">مدیر کل</small></span></div><div class="sidebar-quick-actions" aria-label="اقدامات حساب"><button type="button" onclick="changePassword()" data-i18n="changePassword">تغییر رمز عبور</button><button type="button" onclick="load()" data-i18n="refresh">به‌روزرسانی</button><button type="button" class="sidebar-logout" onclick="location.href='/logout'" data-i18n="logout">خروج</button></div></aside>
@@ -893,12 +894,41 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <button type="button" class="settings-tab active" data-settings-tab="settings" onclick="showSection('settings')">پروفایل‌ها</button>
 <button type="button" class="settings-tab" data-settings-tab="backup" onclick="showSection('backup')">پشتیبان‌گیری</button>
 <button type="button" class="settings-tab" data-settings-tab="reports" onclick="showSection('reports')">گزارش‌ها</button>
-<button type="button" class="settings-tab" data-settings-tab="apikeys" onclick="showSection('apikeys')">API</button>
+<button type="button" class="settings-tab" data-settings-tab="apikeys" onclick="showSection('apikeys')">کلیدهای API</button>
 <button type="button" class="settings-tab" data-settings-tab="admins" onclick="showSection('admins')">مدیران</button>
 <button type="button" class="settings-tab" data-settings-tab="metrics" onclick="showSection('metrics')">پایش</button>
 </div><div class="small" data-i18n="settingsHelp">پروفایل‌های قابل ارائه در اشتراک و Xray را فعال یا غیرفعال کن.</div><div class="small" style="margin-top:8px">پروفایل‌های XHTTP با حالت‌های stream-up/stream-one و مسیرهای جایگزین آزمایشی‌اند؛ چون در آزمون تونل از درگاه HTTP/1.1 تایم‌اوت داشتند، پیش‌فرض خاموش‌اند. فقط برای آزمون دستی فعال‌شان کن.</div><div id="profileSettings" class="profile-grid"></div></section><section class="card" id="diagnosticsCard" data-section-page="diagnostics"><div class="section-title">عیب‌یابی هوشمند و پیشنهاد اتصال</div><div class="small">اعتبارسنجی Xray و Nginx، بررسی مسیرهای داخلی و پیشنهاد پروفایل بر پایهٔ گزارش واقعی کاربران هر اپراتور. این بررسی داخلی به‌تنهایی پینگ واقعی تونل را ثابت نمی‌کند.</div><div class="tools" style="margin-top:12px"><label class="small" for="diagnosticCarrier">اپراتور</label><select id="diagnosticCarrier"><option value="auto">نامشخص / انتخاب خودکار</option><option value="mci">همراه اول</option><option value="irancell">ایرانسل</option><option value="rightel">رایتل</option><option value="wifi">وای‌فای</option></select><button class="primary" onclick="runDiagnostics()">بررسی همه پروفایل‌ها</button><button data-owner-only class="danger" onclick="repairDiagnostics()">تعمیر امن و راه‌اندازی مجدد</button></div><div id="diagnosticSummary" class="small" style="margin-top:12px">هنوز بررسی اجرا نشده است.</div><div id="diagnosticResults" class="diag-grid"></div><div class="small" style="margin-top:12px">گزارش‌های تست از صفحهٔ اشتراک بر اساس اپراتور جمع می‌شوند؛ پیشنهادها پس از رسیدن به حداقل ۳ گزارش نمایش داده می‌شوند.</div></section><section class="card" id="metricsCard" data-section-page="metrics"><div class="section-title">پایش زنده سرویس</div><div class="small">آمار منابع همین کانتینر و ترافیک ثبت‌شده؛ سرعت و پینگ واقعی اینترنت کاربر نیست.</div><div class="stats"><div class="card"><span>CPU</span><div class="num" id="metricCpu">—</div></div><div class="card"><span>RAM</span><div class="num" id="metricRam">—</div></div><div class="card"><span>دیسک</span><div class="num" id="metricDisk">—</div></div><div class="card"><span>سرعت ثبت‌شده</span><div class="num" id="metricSpeed">—</div></div><div class="card"><span>Load</span><div class="num" id="metricLoad">—</div></div><div class="card"><span>مصرف ثبت‌شده</span><div class="num" id="metricTraffic">—</div></div></div><div class="tools"><button onclick="loadMetrics()">به‌روزرسانی آمار</button></div><div id="profileChecks" class="small" style="margin-top:12px">بررسی هنوز اجرا نشده است. وضعیت مسیر HTTP با اتصال واقعی تونل متفاوت است.</div></section>
 <section class="card" id="adminUsersCard" data-section-page="admins" data-owner-only><div class="section-title">مدیریت حساب‌های مدیر</div><div class="small">برای همکاران حساب جدا بساز. مشاهده‌گر فقط می‌تواند اطلاعات را ببیند.</div><div class="fields"><input id="adminUsername" maxlength="32" placeholder="نام کاربری"><input id="adminPassword" type="password" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRole"><option value="admin">مدیر</option><option value="viewer">مشاهده‌گر</option></select><button class="primary" onclick="createPanelAdmin()">ساخت حساب</button></div><div id="adminUsersList" style="margin-top:12px"></div></section>
-<section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">API و اتصال ربات</div><div class="small">کلید کامل فقط یک بار نمایش داده می‌شود؛ آن را در متغیر امن ربات نگه دار و داخل GitHub نگذار.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
+<section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">کلیدهای API پنل</div><div class="small">این کلیدها فقط برای دسترسی برنامه‌های خارجی به API خود Void هستند؛ با توکن ربات تلگرام که از BotFather می‌گیری فرق دارند. مقدار کامل کلید فقط یک بار نمایش داده می‌شود؛ آن را امن نگه دار و در GitHub قرار نده.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
+<section class="card" id="salesBotCard" data-section-page="salesbot" data-owner-only>
+  <div class="reference-page-head"><div><div class="section-title">بات فروش تلگرام</div><div class="small">فروش سرویس همین پنل از طریق یک ربات تلگرام؛ اتصال با توکن BotFather و long polling انجام می‌شود و به هاست ربات جداگانه نیاز ندارد.</div></div><span class="state-chip neutral" id="salesBotStatus" data-loaded="false">در حال دریافت وضعیت…</span></div>
+  <div class="sales-bot-summary">
+    <article class="sales-bot-stat"><span class="small">نام کاربری ربات</span><strong id="salesBotUsername">—</strong></article>
+    <article class="sales-bot-stat"><span class="small">کاربران ربات</span><strong id="salesBotUserCount">—</strong></article>
+    <article class="sales-bot-stat"><span class="small">رسیدهای در انتظار بررسی</span><strong id="salesBotPendingCount">—</strong></article>
+    <article class="sales-bot-stat"><span class="small">مجموع رسیدهای در انتظار</span><strong id="salesBotPendingAmount">—</strong></article>
+  </div>
+  <div class="section-title">اتصال و تنظیمات فروشگاه</div>
+  <div class="fields sales-bot-fields">
+    <label class="field" for="salesBotToken"><span>توکن ربات از BotFather</span><input id="salesBotToken" type="password" autocomplete="new-password" placeholder="توکن را فقط هنگام اتصال یا تغییر وارد کن"></label>
+    <label class="field" for="salesBotAdminId"><span>شناسه عددی تلگرام مدیر</span><input id="salesBotAdminId" inputmode="numeric" autocomplete="off" placeholder="مثلاً 123456789"></label>
+    <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="3" maxlength="2000" placeholder="شماره کارت یا اطلاعات پرداخت و توضیح لازم برای مشتری"></textarea></label>
+  </div>
+  <div class="small" id="salesBotTokenHint">توکن ذخیره‌شده هرگز دوباره به مرورگر برگردانده نمی‌شود. برای تغییر، توکن جدید را وارد کن؛ برای نگه‌داشتن توکن فعلی، این کادر را خالی بگذار.</div>
+  <div class="tools sales-bot-tools">
+    <button type="button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
+    <button type="button" class="primary" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
+    <span id="salesBotActionStatus" class="small" role="status" aria-live="polite"></span>
+  </div>
+  <div class="section-title" style="margin-top:22px">طرح‌های فروش</div>
+  <div class="small">حجم، اعتبار و قیمت باید عدد صحیح باشند. شناسه هر طرح برای تشخیص دکمه‌های خرید ساخته می‌شود.</div>
+  <div id="salesBotPlans" class="sales-bot-plans"><div class="small">در حال دریافت طرح‌ها…</div></div>
+  <div class="tools" style="margin-top:10px"><button id="salesBotAddPlan" type="button" onclick="addSalesBotPlan()">افزودن طرح +</button></div>
+  <div class="section-title" style="margin-top:22px">رسیدهای پرداخت</div>
+  <div class="small">تأیید یا رد رسید از دکمه‌های پیام ارسالی به مدیر در خود تلگرام انجام می‌شود؛ این قسمت وضعیت درخواست‌ها را در پنل نمایش می‌دهد.</div>
+  <div class="tools" style="margin-top:10px"><button type="button" onclick="loadSalesBotPayments()">به‌روزرسانی رسیدها</button></div>
+  <div id="salesBotPayments" class="sales-bot-payments"><div class="small">در انتظار دریافت رسیدها…</div></div>
+</section>
 <section id="panelHealthCard" class="card" data-section-page="dashboard"><div class="section-title">وضعیت سرویس‌ها</div><div id="status" class="small">در حال بررسی اتصال داشبورد…</div><div class="dashboard-component-list" id="dashboardComponentStatus"><div class="small">در حال دریافت وضعیت Nginx، Xray، Database و Panel…</div></div></section><section id="dashboardQuickCard" class="card" data-section-page="dashboard"><div class="section-title" data-i18n="quickDetails">جزئیات سریع</div><div id="dashboardQuickDetails" class="quick-detail-list" role="list" aria-label="جزئیات سریع"><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestService">آخرین سرویس ساخته‌شده</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestPanelChange">آخرین تغییر پنل</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestBackup">آخرین پشتیبان</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div></div><div class="dashboard-quick-actions" aria-label="اقدامات سریع"><button type="button" onclick="showSection('create')"><span aria-hidden="true">＋</span><span><b>ساخت سرویس</b><small>افزودن کانفیگ جدید</small></span></button><button type="button" onclick="showSection('clients')"><span aria-hidden="true">▤</span><span><b>مدیریت کاربران</b><small>مشاهده و کپی اشتراک</small></span></button><button type="button" onclick="showSection('diagnostics')"><span aria-hidden="true">⌁</span><span><b>عیب‌یابی</b><small>بررسی وضعیت اتصال</small></span></button><button type="button" onclick="showSection('metrics')"><span aria-hidden="true">↗</span><span><b>پایش زنده</b><small>مصرف و منابع سرور</small></span></button></div><div id="dashboardActionStatus" class="dashboard-action-status" role="status" aria-live="polite"></div><div id="dashboardStatusAccessible" class="quick-detail-list dashboard-status-sr-only" role="status" aria-live="polite"><div class="quick-detail-row"><span class="small">وضعیت Xray</span><strong>در حال بررسی</strong></div><div class="quick-detail-row"><span class="small">کاربران فعال</span><strong>در انتظار اطلاعات</strong></div></div><div id="recentActivityList" class="report-events" hidden aria-hidden="true"><div class="small">در انتظار دریافت اطلاعات…</div></div></section>
 <section id="dashboardActivityCard" class="card" data-section-page="dashboard" aria-labelledby="dashboardActivityTitle"><div class="dashboard-activity-head"><div><div class="section-title" id="dashboardActivityTitle">فعالیت‌های اخیر</div><div class="small">آخرین تغییرات ثبت‌شده در پنل</div></div><button type="button" class="dashboard-activity-more" onclick="showSection('events')">مشاهده همه رویدادها ↗</button></div><div id="dashboardActivityList" class="dashboard-activity-grid" role="list" aria-live="polite"><div class="dashboard-activity-empty">در انتظار دریافت رویدادها…</div></div></section><section class="card" data-section-page="events"><div class="section-title" data-i18n="events">رویدادهای اخیر</div><div id="events"></div></section></div></main><dialog id="subDialog"><div class="modal-top"><div><h2 data-i18n="subTitle">مدیریت لینک اشتراک</h2><div id="subClientName" class="small"></div></div><button onclick="closeSub()" aria-label="بستن">✕</button></div><div class="sub-layout"><div><div class="sub-field"><label for="pageUrl">لینک واحد اشتراک (مرورگر + برنامهٔ سازگار)</label><input id="pageUrl" readonly></div><div class="sub-buttons"><button class="primary" onclick="copyField('pageUrl',this)" aria-label="کپی لینک واحد اشتراک">کپی لینک</button><span id="copyStatus" class="small" aria-live="polite"></span><a class="button-link" id="openPage" target="_blank" rel="noopener">باز کردن صفحه اشتراک</a></div><p class="small">برای برنامهٔ سازگار هم همین لینک را وارد کن؛ حجم و زمان از هدر استاندارد اشتراک به برنامه‌های سازگار ارسال می‌شود.</p></div><div><img id="subQr" class="qr-preview" alt="QR code" width="170" height="170"><div class="small" style="text-align:center" data-i18n="qrHint">برای واردکردن سریع، QR را اسکن کن.</div></div></div></dialog><dialog id="profilesDialog"><div class="modal-top"><div><h2>پروفایل‌های این سرویس</h2><div id="profilesClientName" class="small"></div></div><button onclick="document.getElementById('profilesDialog').close()" aria-label="بستن">✕</button></div><div class="small">چند پروفایل را هم‌زمان فعال کن. پروفایل خاموش در تنظیمات اصلی قابل انتخاب نیست.</div><div id="editClientProfileChoices" class="profile-grid"></div><div class="tools" style="margin-top:16px"><button class="primary" onclick="saveClientProfiles()">ذخیرهٔ پروفایل‌ها</button><button onclick="document.getElementById('profilesDialog').close()">انصراف</button></div></dialog><dialog id="panelHelpDialog"><div class="modal-top"><div><h2>راهنمای پنل</h2><div class="small">راهنمای سریع بخش‌های اصلی</div></div><button type="button" onclick="document.getElementById('panelHelpDialog').close()" aria-label="بستن">✕</button></div><div class="help-dialog-grid"><article><b>کاربران</b><p class="small">مشاهده و جست‌وجوی سرویس‌ها، وضعیت مصرف و لینک اشتراک.</p></article><article><b>ساخت سرویس</b><p class="small">نام، مدت، حجم و پروفایل‌های فعال را انتخاب کن.</p></article><article><b>سرورها و پروتکل‌ها</b><p class="small">وضعیت واقعی همین استقرار و پروفایل‌های موجود را ببین.</p></article><article><b>گزارش‌ها</b><p class="small">خطاهای پیکربندی و مسیرهای داخلی را بررسی کن. پاسخ مسیر وب به‌تنهایی اتصال واقعی کاربر را ثابت نمی‌کند.</p></article><article><b>اشتراک</b><p class="small">از جزئیات هر سرویس، لینک اشتراک و QR Code را باز یا کپی کن.</p></article></div></dialog><dialog id="telegramSupportDialog" class="telegram-support-dialog" aria-labelledby="telegramSupportTitle" aria-describedby="telegramSupportDescription">
 <div class="telegram-support-symbol" aria-hidden="true">✦</div>
@@ -1078,7 +1108,7 @@ function runGlobalSearch(){
  else if(box.value.trim()) {const list=document.getElementById('globalSearchResults');if(list)list.hidden=false}
 }
 function showPanelHelp(){const dialog=document.getElementById('panelHelpDialog');if(dialog&&!dialog.open)dialog.showModal()}
-function showSection(name){const previous=document.querySelector('[data-section-page]:not(.nav-hidden)')?.dataset.sectionPage;document.querySelectorAll('[data-section-page]').forEach(el=>{const inactive=el.dataset.sectionPage!==name;el.classList.toggle('nav-hidden',inactive);if(inactive)el.style.setProperty('display','none','important');else el.style.removeProperty('display')});document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===name));document.querySelectorAll('[data-settings-tab]').forEach(el=>el.classList.toggle('active',el.dataset.settingsTab===name));const titles={dashboard:'داشبورد',clients:'مدیریت کاربران',create:'ساخت سرویس',servers:'مدیریت سرورها',protocols:'پروتکل‌ها',reports:'گزارش‌ها',reseller:'حساب‌های نمایندگی و سهمیه',settings:'تنظیمات اتصال',diagnostics:'عیب‌یابی هوشمند',backup:'پشتیبان‌گیری و بازیابی',metrics:'پایش زنده سرویس',admins:'مدیریت مدیران داشبورد',apikeys:'API و اتصال ربات',salesbot:'بات فروش تلگرام',events:'رویدادهای اخیر'};const title=document.getElementById('sectionTitle');if(title)title.textContent=titles[name]||'Abyss Tunnel';const side=document.getElementById('sidebar');if(side&&innerWidth<=850)side.classList.remove('open');if(name==='servers')loadServerStatus();if(name==='reports')loadReports();if(name==='protocols')loadProtocolCatalog();if((name==='dashboard'||name==='metrics')&&previous!==name&&latestOverview)loadMetrics();else if((previous==='dashboard'||previous==='metrics')&&name!==previous)trafficMetricsRequestId++}
+function showSection(name){const previous=document.querySelector('[data-section-page]:not(.nav-hidden)')?.dataset.sectionPage;document.querySelectorAll('[data-section-page]').forEach(el=>{const inactive=el.dataset.sectionPage!==name;el.classList.toggle('nav-hidden',inactive);if(inactive)el.style.setProperty('display','none','important');else el.style.removeProperty('display')});document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===name));document.querySelectorAll('[data-settings-tab]').forEach(el=>el.classList.toggle('active',el.dataset.settingsTab===name));const titles={dashboard:'داشبورد',clients:'مدیریت کاربران',create:'ساخت سرویس',servers:'مدیریت سرورها',protocols:'پروتکل‌ها',reports:'گزارش‌ها',reseller:'حساب‌های نمایندگی و سهمیه',settings:'تنظیمات اتصال',diagnostics:'عیب‌یابی هوشمند',backup:'پشتیبان‌گیری و بازیابی',metrics:'پایش زنده سرویس',admins:'مدیریت مدیران داشبورد',apikeys:'کلیدهای API پنل',salesbot:'بات فروش تلگرام',events:'رویدادهای اخیر'};const title=document.getElementById('sectionTitle');if(title)title.textContent=titles[name]||'Abyss Tunnel';const side=document.getElementById('sidebar');if(side&&innerWidth<=850)side.classList.remove('open');if(name==='servers')loadServerStatus();if(name==='apikeys')loadApiKeys();if(name==='salesbot')loadSalesBotSettings();if(name==='reports')loadReports();if(name==='protocols')loadProtocolCatalog();if((name==='dashboard'||name==='metrics')&&previous!==name&&latestOverview)loadMetrics();else if((previous==='dashboard'||previous==='metrics')&&name!==previous)trafficMetricsRequestId++}
 function toggleSidebar(){const side=document.getElementById('sidebar');if(side)side.classList.toggle('open')}
 function rootOnly(show){document.querySelectorAll('[data-owner-only]').forEach(el=>el.classList.toggle('hidden',!show))}
 let trafficChartPeriod='24h';
@@ -1184,6 +1214,74 @@ async function togglePanelAdmin(id,enabled){try{await api('/api/admin/users/'+id
 async function loadApiKeys(){const el=document.getElementById('apiKeysList');if(!el)return;try{const d=await api('/api/admin/api-keys');el.innerHTML=(d.keys||[]).map(k=>'<div class="client"><div class="client-info"><b>'+esc(k.name)+'</b><div class="small">'+esc(k.token_prefix)+' · '+esc((k.scopes||[]).join(', '))+' · '+(k.enabled?'فعال':'لغوشده')+'</div></div>'+(k.enabled?'<button class="danger" onclick="revokeApiKey(\''+k.id+'\')">لغو کلید</button>':'')+'</div>').join('')||'<div class="small">کلیدی ساخته نشده است.</div>'}catch(e){el.textContent='خطای دریافت کلیدها: '+e.message}}
 async function createApiKey(){const name=document.getElementById('apiKeyName').value.trim(),expiry=document.getElementById('apiKeyExpiry').value,scopes=[...document.querySelectorAll('.apiScope:checked')].map(x=>x.value);if(!name||!scopes.length){alert('نام کلید و حداقل یک مجوز را انتخاب کن.');return}try{const d=await api('/api/admin/api-keys',{method:'POST',body:JSON.stringify({name,scopes,expires_in_days:expiry?Number(expiry):null})});document.getElementById('apiKeyName').value='';alert('این کلید فقط همین یک بار نمایش داده می‌شود؛ آن را در جای امن ذخیره کن:\n\n'+d.token);await loadApiKeys()}catch(e){alert('ساخت کلید ناموفق بود: '+e.message)}}
 async function revokeApiKey(id){if(!confirm('این کلید API لغو شود؟'))return;try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await loadApiKeys()}catch(e){alert(e.message)}}
+
+function salesBotPlansFromForm(){
+ const host=document.getElementById('salesBotPlans');if(!host)return [];
+ return [...host.querySelectorAll('.sales-bot-plan')].map(row=>({
+  id:row.querySelector('[data-plan-id]')?.value.trim()||'',
+  name:row.querySelector('[data-plan-name]')?.value.trim()||'',
+  volume_gb:Number(row.querySelector('[data-plan-volume]')?.value),
+  duration_days:Number(row.querySelector('[data-plan-days]')?.value),
+  price_toman:Number(row.querySelector('[data-plan-price]')?.value)
+ }));
+}
+function renderSalesBotPlans(plans){
+ const host=document.getElementById('salesBotPlans');if(!host)return;
+ if(!Array.isArray(plans)||!plans.length){host.innerHTML='<div class="small">هنوز طرحی تعریف نشده است؛ برای افزودن طرح از دکمه پایین استفاده کن.</div>';return}
+ host.innerHTML=plans.map(plan=>'<article class="sales-bot-plan"><input type="hidden" data-plan-id value="'+esc(String(plan.id||''))+'"><label class="field"><span>نام طرح</span><input data-plan-name maxlength="48" value="'+esc(String(plan.name||''))+'" placeholder="مثلاً 10 گیگ"></label><label class="field"><span>حجم (GB)</span><input data-plan-volume type="number" min="1" max="1000" step="1" inputmode="numeric" value="'+esc(String(plan.volume_gb??10))+'"></label><label class="field"><span>اعتبار (روز)</span><input data-plan-days type="number" min="1" max="3650" step="1" inputmode="numeric" value="'+esc(String(plan.duration_days??30))+'"></label><label class="field"><span>قیمت (تومان)</span><input data-plan-price type="number" min="1" max="100000000" step="1" inputmode="numeric" value="'+esc(String(plan.price_toman??20000))+'"></label><button type="button" class="danger sales-plan-delete" onclick="removeSalesBotPlan(this)">حذف</button></article>').join('');
+}
+function addSalesBotPlan(){
+ const plans=salesBotPlansFromForm();plans.push({id:'plan'+Math.random().toString(36).slice(2,9),name:'',volume_gb:10,duration_days:30,price_toman:20000});
+ renderSalesBotPlans(plans);
+ const input=document.querySelector('#salesBotPlans .sales-bot-plan:last-child [data-plan-name]');if(input)input.focus();
+}
+function removeSalesBotPlan(button){
+ const row=button?.closest('.sales-bot-plan');if(row)row.remove();
+ const host=document.getElementById('salesBotPlans');
+ if(host&&!host.querySelector('.sales-bot-plan'))host.innerHTML='<div class="small">همه طرح‌ها حذف شده‌اند؛ برای افزودن طرح جدید دکمه پایین را بزن.</div>';
+}
+async function loadSalesBotPayments(){
+ const host=document.getElementById('salesBotPayments');if(!host)return;
+ try{
+  const d=await api('/api/sales-bot/payments'),rows=d.payments||[];
+  host.innerHTML=rows.length?rows.map(p=>'<article class="sales-bot-payment-row"><div><b>'+esc(String(p.telegram_id||''))+'</b><div class="small">'+esc(String(p.id||'').slice(0,12))+' · '+esc(String(p.created_at||''))+'</div></div><strong>'+Number(p.amount_toman||0).toLocaleString('fa-IR')+' تومان</strong><span class="sales-bot-payment-state">'+(p.status==='awaiting_review'?'در انتظار بررسی مدیر':'در انتظار دریافت رسید')+'</span></article>').join(''):'<div class="small">رسید پرداختی در انتظار بررسی وجود ندارد.</div>';
+ }catch(e){host.textContent='دریافت رسیدها ناموفق بود: '+e.message}
+}
+async function loadSalesBotSettings(){
+ const status=document.getElementById('salesBotStatus');if(!status)return;
+ status.dataset.loaded='false';status.textContent='در حال دریافت وضعیت…';
+ try{
+  const d=await api('/api/sales-bot/settings'),set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+  set('salesBotUsername',d.bot_username?'@'+d.bot_username:(d.configured?'نام کاربری هنوز از تلگرام دریافت نشده':'تنظیم نشده'));
+  set('salesBotUserCount',Number(d.users||0).toLocaleString('fa-IR'));
+  set('salesBotPendingCount',Number(d.pending_payments||0).toLocaleString('fa-IR'));
+  set('salesBotPendingAmount',Number(d.pending_amount_toman||0).toLocaleString('fa-IR')+' تومان');
+  document.getElementById('salesBotAdminId').value=d.admin_telegram_id||'';
+  document.getElementById('salesBotPaymentInfo').value=d.payment_info||'';
+  const token=document.getElementById('salesBotToken');token.value='';
+  token.placeholder=d.configured?'توکن ذخیره شده ('+(d.token_masked||'••••')+')؛ برای تغییر توکن جدید وارد کن':'توکن BotFather را وارد کن';
+  const hint=document.getElementById('salesBotTokenHint');
+  if(hint)hint.textContent=d.configured?'توکن ذخیره‌شده ('+(d.token_masked||'••••')+') قابل بازیابی نیست؛ برای تغییر، توکن جدید وارد کن و برای نگه‌داشتن توکن فعلی، کادر را خالی بگذار.':'توکن ربات پس از ذخیره هرگز دوباره به مرورگر برگردانده نمی‌شود.';
+  renderSalesBotPlans(d.plans||[]);
+  status.textContent=d.configured?'ربات پیکربندی شده':'ربات هنوز متصل نشده';
+  status.className='state-chip '+(d.configured?'good':'neutral');status.dataset.loaded='true';
+  await loadSalesBotPayments();
+ }catch(e){status.textContent='خطای دریافت تنظیمات: '+e.message;status.className='state-chip bad';status.dataset.loaded='error'}
+}
+async function saveSalesBotSettings(){
+ const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
+ const payload={token,admin_telegram_id:document.getElementById('salesBotAdminId').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,plans:salesBotPlansFromForm()};
+ if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
+ if(status)status.textContent='در حال ذخیره تنظیمات…';
+ try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
+ catch(e){if(status)status.textContent='ذخیره ناموفق بود: '+e.message}
+}
+async function testSalesBot(){
+ const status=document.getElementById('salesBotActionStatus');if(status)status.textContent='در حال بررسی اتصال به Telegram Bot API…';
+ try{const result=await api('/api/sales-bot/test',{method:'POST',body:JSON.stringify({token:document.getElementById('salesBotToken').value.trim()})});if(status)status.textContent='اتصال موفق است: @'+(result.username||'ربات');await loadSalesBotSettings()}
+ catch(e){if(status)status.textContent='بررسی اتصال ناموفق بود: '+e.message}
+}
+
 applyLanguage();showSection('dashboard');load();setInterval(()=>{const activeSection=document.querySelector('[data-section-page]:not(.nav-hidden)')?.dataset.sectionPage;if(document.visibilityState==='visible'&&(activeSection==='dashboard'||activeSection==='metrics'))loadMetrics()},15000);'''
 
 
@@ -2801,6 +2899,24 @@ html body:has(.login-layout) .login-visual h2{
 .client-detail-list>div b{max-width:65%;text-align:left;overflow-wrap:anywhere}
 .client-detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:13px}
 .client-detail-actions button{min-width:0;padding:9px 7px!important;font-size:11px!important}
+
+.sales-bot-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0 20px}
+.sales-bot-stat{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
+.sales-bot-stat strong{font-size:16px;overflow-wrap:anywhere}
+.sales-bot-fields .sales-bot-payment-field{grid-column:1/-1}
+.sales-bot-fields textarea{width:100%;min-height:88px;padding:11px 12px;border:1px solid #2c3d50;border-radius:11px;background:#080e17;color:var(--ab-text);font:inherit;resize:vertical}
+.sales-bot-tools{align-items:center;flex-wrap:wrap;margin-top:12px}
+.sales-bot-plans{display:grid;gap:9px;margin-top:12px}
+.sales-bot-plan{display:grid;grid-template-columns:minmax(140px,1.4fr) repeat(3,minmax(90px,.8fr)) auto;gap:8px;align-items:end;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);min-width:0}
+.sales-bot-plan .field{min-width:0}
+.sales-bot-plan .field input{width:100%;min-width:0}
+.sales-bot-plan .sales-plan-delete{min-height:40px;padding:8px 10px}
+.sales-bot-payments{display:grid;gap:8px;margin-top:12px}
+.sales-bot-payment-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:11px;border:1px solid var(--ab-line);border-radius:12px;background:var(--ab-glass);min-width:0}
+.sales-bot-payment-row>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1000px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-plan{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-plan .sales-plan-delete{grid-column:1/-1}}
+@media(max-width:600px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-payment-row{grid-template-columns:minmax(0,1fr) auto}.sales-bot-payment-row .sales-bot-payment-state{grid-column:1/-1}}
+
 @media(max-width:1150px){.clients-layout{grid-template-columns:minmax(0,1fr)!important}.client-details-panel{grid-row:2!important}.clients-table{min-width:620px}}
 @media(max-width:850px){.clients-layout{gap:10px!important}.client-details-panel{padding:12px!important}.clients-table th,.clients-table td{padding:9px 8px!important}.client-detail-actions button{min-height:40px!important}}
 
@@ -3919,7 +4035,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
 /* Give desktop users room to read and click every client operation. */
 @media(min-width:1151px){
  html body main.app-shell>.workspace .clients-layout{
-  grid-template-columns:minmax(0,1.65fr) minmax(285px,.85fr)!important;
+  grid-template-columns:minmax(0,1.9fr) minmax(285px,.8fr)!important;
  }
  html body main.app-shell>.workspace .clients-layout .clients-table{
   width:100%!important;
@@ -4250,14 +4366,16 @@ async def update_client(cid:str,r:Request):
             children=int(c.execute("SELECT COALESCE(SUM(quota_bytes),0) n FROM resellers WHERE parent_id=?",(owner,)).fetchone()["n"] or 0)
             parent=c.execute("SELECT quota_bytes FROM resellers WHERE id=?",(owner,)).fetchone()
             if allocated+children+new_quota>int(parent["quota_bytes"]): raise HTTPException(422,"Updated quota exceeds your remaining allocation")
-        c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in updates)+" WHERE id=?",(*updates.values(),cid))  # nosec B608: keys originate only from the explicit allowed-field mapping above
+        # Update keys come only from the explicit allowlisted field mapping above.
+        c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in updates)+" WHERE id=?",(*updates.values(),cid))  # nosec B608
     if ("enabled" in updates and updates["enabled"] != previous["enabled"]) or "profile_keys" in updates:
         try:
             await start_xray()
         except Exception as e:
             rollback={key:previous[key] for key in ("enabled","profile_keys") if key in updates}
             if rollback:
-                with db() as c: c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in rollback)+" WHERE id=?",(*rollback.values(),cid))  # nosec B608: keys are restricted to fixed enabled/profile_keys fields
+                # Rollback keys are restricted to enabled/profile_keys only.
+                with db() as c: c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in rollback)+" WHERE id=?",(*rollback.values(),cid))  # nosec B608
             try: await start_xray()
             except Exception as restore_error: event("ERROR",f"Xray recovery after failed client update also failed: {restore_error}")
             event("ERROR",f"Client update rolled back because Xray update failed: {e}")
@@ -4840,7 +4958,8 @@ async def update_reseller(rid:str,r:Request):
             updates["quota_bytes"]=amount
         if not updates: raise HTTPException(422,"No supported changes")
         try:
-            c.execute("UPDATE resellers SET "+", ".join(k+"=?" for k in updates)+" WHERE id=?",(*updates.values(),rid))  # nosec B608: keys are added only by fixed-field validation branches above
+            # Update keys are added only by the fixed-field validation branches above.
+            c.execute("UPDATE resellers SET "+", ".join(k+"=?" for k in updates)+" WHERE id=?",(*updates.values(),rid))  # nosec B608
         except sqlite3.IntegrityError as exc:
             raise HTTPException(409,"Username already exists") from exc
     return {"ok":True}

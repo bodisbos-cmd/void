@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build Void
         run: docker build --pull -t void-visual:ci .
       - name: Start isolated preview
@@ -336,7 +336,7 @@ jobs:
                   if not actual or any(section != name for section in actual):
                       raise SystemExit("Navigation showed inactive sections for " + name + ": " + repr(actual))
               assert_active_section("dashboard")
-              dashboard_layout = page.evaluate("""() => {
+              dashboard_layout = page.evaluate(r"""() => {
                 const rect = id => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; };
                 const chart=rect('dashboardUsageCard'), health=rect('panelHealthCard'), quick=rect('dashboardQuickCard'), stats=rect('overviewStats'), top=rect('sectionTitle'), activityCard=rect('dashboardActivityCard');
                 const dashboardActivityRows=[...document.querySelectorAll('#dashboardActivityList .dashboard-activity-item')];
@@ -453,7 +453,7 @@ jobs:
                   raise SystemExit("Desktop sidebar brand must be plain text without a logo, box, background, border or shadow: " + repr(sidebar_logo))
               capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
               capture_screenshot(page, out / "19-dashboard-activity-desktop.png", full_page=True)
-              for nav, filename in [("clients","03-users-desktop.png"),("create","04-create-desktop.png"),("servers","05-servers-desktop.png"),("protocols","06-protocols-desktop.png"),("reports","07-reports-desktop.png"),("settings","08-settings-desktop.png")]:
+              for nav, filename in [("clients","03-users-desktop.png"),("create","04-create-desktop.png"),("servers","05-servers-desktop.png"),("protocols","06-protocols-desktop.png"),("reports","07-reports-desktop.png"),("settings","08-settings-desktop.png"),("salesbot","21-salesbot-desktop.png")]:
                   locator = page.locator('[data-nav="' + nav + '"]').first
                   if not locator.count():
                       raise SystemExit("Missing navigation item: " + nav)
@@ -567,6 +567,7 @@ jobs:
                           actionButtonMinHeight:Math.min(...[...document.querySelectorAll('#clients .clients-table tbody .client-action')].map(e=>e.getBoundingClientRect().height)),
                           actionLabelMinFont:Math.min(...[...document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child')].map(e=>parseFloat(getComputedStyle(e).fontSize)||0)),
                           actionGridWidth:document.querySelector('#clients .clients-table tbody .actions')?.getBoundingClientRect().width||0,
+                          actionButtonsInsideCell:(()=>{const cell=document.querySelector('#clients .clients-table tbody tr td:last-child');if(!cell)return false;const r=cell.getBoundingClientRect();return [...cell.querySelectorAll('.client-action')].every(button=>{const b=button.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1})})(),
                           table,details,
                           sameRow:!!table&&!!details&&Math.abs(table.y-details.y)<=2,
                           inspectorRightOfTable:!!table&&!!details&&table.x<details.x&&table.right<=details.x+2
@@ -577,7 +578,7 @@ jobs:
                               or not client_view["sameRow"] or not client_view["inspectorRightOfTable"]
                               or client_view["table"]["width"]<600 or client_view["details"]["width"]<250
                               or client_view["actionGridColumns"]<4 or client_view["actionButtonMinHeight"]<34
-                              or client_view["actionLabelMinFont"]<10.5 or client_view["actionGridWidth"]<300):
+                              or client_view["actionLabelMinFont"]<10.5 or client_view["actionGridWidth"]<300 or not client_view["actionButtonsInsideCell"]):
                           raise SystemExit("Desktop client table/detail split diverged from the reference: " + repr(client_view))
                   elif nav == "protocols":
                       page.wait_for_function("""() => {
@@ -588,6 +589,28 @@ jobs:
                       print("PROTOCOL_TABLE_VIEW=" + repr(protocol_view))
                       if protocol_view["rows"]<1 or protocol_view["toggles"] != protocol_view["rows"]:
                           raise SystemExit("Protocol table/toggles are incomplete: " + repr(protocol_view))
+                  elif nav == "salesbot":
+                      page.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
+                      sales_bot_view=page.evaluate("""() => {
+                        const card=document.getElementById('salesBotCard'),token=document.getElementById('salesBotToken');
+                        const r=card.getBoundingClientRect();
+                        return {visible:!!card&&getComputedStyle(card).display!=='none',width:r.width,
+                          documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,
+                          tokenField:!!token,tokenBlank:token?.value==='',adminField:!!document.getElementById('salesBotAdminId'),
+                          paymentField:!!document.getElementById('salesBotPaymentInfo'),plans:!!document.getElementById('salesBotPlans'),
+                          payments:!!document.getElementById('salesBotPayments')};
+                      }""")
+                      print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
+                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not sales_bot_view["adminField"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"]:
+                          raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, or overflowing: " + repr(sales_bot_view))
+                      page.locator("#salesBotAddPlan").click()
+                      page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
+                      page.locator("#salesBotPlans [data-plan-volume]").first.fill("10")
+                      page.locator("#salesBotPlans [data-plan-days]").first.fill("30")
+                      page.locator("#salesBotPlans [data-plan-price]").first.fill("20000")
+                      plan_state=page.evaluate("salesBotPlansFromForm()")
+                      if len(plan_state)!=1 or plan_state[0]["name"]!="طرح آزمایشی" or plan_state[0]["volume_gb"]!=10 or plan_state[0]["price_toman"]!=20000:
+                          raise SystemExit("Telegram sales-bot plan editor did not preserve whole-number values: " + repr(plan_state))
                   capture_screenshot(page, out / filename, full_page=False)
               page.locator('[data-nav="dashboard"]').first.click()
               assert_active_section("dashboard")
@@ -781,7 +804,7 @@ jobs:
               mobile.locator('input[name="password"]').fill("admin")
               mobile.locator("form button").last.evaluate("(e) => e.click()")
               mobile.wait_for_url(lambda url: "/login" not in url, wait_until="domcontentloaded", timeout=10000)
-              mobile.wait_for_function("""async () => {
+              mobile.wait_for_function(r"""async () => {
                 const canvas=document.getElementById('usageSparkline');
                 if(!canvas)return false;
                 const response=await fetch('/api/system/metrics?period=24h',{cache:'no-store'});
@@ -866,7 +889,7 @@ jobs:
                   raise SystemExit("The sidebar repeats the login logo: " + repr(drawer_layers))
               if drawer_layers["sidebarOverflowY"] not in ("auto","scroll") or drawer_layers["navOverflowY"] in ("auto","scroll"):
                   raise SystemExit("Mobile drawer content must use one scroll container and not clip its lower menu items: " + repr(drawer_layers))
-              drawer_bottom = mobile.evaluate("""() => {
+              drawer_bottom = mobile.evaluate(r"""() => {
                 const sidebar=document.getElementById('sidebar'), actions=sidebar.querySelector('.sidebar-quick-actions'), close=sidebar.querySelector('.side-brand .sidebar-close');
                 sidebar.scrollTop=sidebar.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
@@ -954,7 +977,21 @@ jobs:
               if mobile.locator('#clientProfileChoices input[name="clientProfile"]:enabled').count()<1:
                   raise SystemExit("Mobile protocol tab has no enabled profile choices")
               capture_screenshot(mobile, out / "14-create-profiles-mobile.png", full_page=True)
-              mobile.locator('#creationTabGeneral').click()
+              mobile.locator("#menuToggle").click()
+              mobile.wait_for_function("document.body.classList.contains('abyss-menu-open')", timeout=3000)
+              mobile.locator('[data-nav="salesbot"]').first.click()
+              mobile.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
+              mobile_sales_bot=mobile.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                visible:getComputedStyle(document.getElementById('salesBotCard')).display!=='none',
+                token:!!document.getElementById('salesBotToken'),admin:!!document.getElementById('salesBotAdminId'),
+                plans:!!document.getElementById('salesBotPlans')})""")
+              print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
+              if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not mobile_sales_bot["admin"] or not mobile_sales_bot["plans"]:
+                  raise SystemExit("Mobile Telegram sales-bot settings page is missing or overflowing: " + repr(mobile_sales_bot))
+              mobile.locator("#salesBotAddPlan").click()
+              if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
+                  raise SystemExit("Mobile Telegram sales-bot plan editor cannot add a plan")
+              capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
               # A fresh non-mobile context checks the tablet breakpoint for the same sections.
               tablet = browser.new_page(viewport={"width":1024,"height":768}, device_scale_factor=1)
               tablet.on("pageerror", lambda e: errors.append("tablet: " + str(e) + " | " + str(getattr(e, "stack", ""))))
@@ -1010,6 +1047,16 @@ jobs:
                   raise SystemExit("Tablet protocol tab has no enabled profile choices")
               capture_screenshot(tablet, out / "16-create-profiles-tablet.png", full_page=True)
               tablet.locator('#creationTabGeneral').click()
+              tablet.locator('[data-nav="salesbot"]').first.click()
+              tablet.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
+              tablet_sales_bot=tablet.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                visible:getComputedStyle(document.getElementById('salesBotCard')).display!=='none',
+                token:!!document.getElementById('salesBotToken'),admin:!!document.getElementById('salesBotAdminId'),
+                plans:!!document.getElementById('salesBotPlans')})""")
+              print("SALES_BOT_TABLET=" + repr(tablet_sales_bot))
+              if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not tablet_sales_bot["admin"] or not tablet_sales_bot["plans"]:
+                  raise SystemExit("Tablet Telegram sales-bot settings page is missing or overflowing: " + repr(tablet_sales_bot))
+              capture_screenshot(tablet, out / "23-salesbot-tablet.png", full_page=True)
               tablet.close()
               print("BROWSER_ERRORS=" + repr(errors))
               if errors:
@@ -1033,7 +1080,7 @@ jobs:
           git push origin HEAD:main
       - name: Upload visual preview
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: void-visual-preview
           path: visual-preview/

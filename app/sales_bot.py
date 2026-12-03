@@ -946,7 +946,7 @@ def install_sales_bot(app, panel):
 
     async def worker():
         offset = 0
-        active_token = ""
+        active_token = None
         while True:
             token = _setting(panel, "sales_bot_token")
             if token != active_token:

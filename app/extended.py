@@ -1,6 +1,7 @@
 from __future__ import annotations
 import asyncio
-import hashlib, hmac, io, json, os, shutil, sqlite3, tempfile, time, zipfile, secrets, uuid, http.client, socket, subprocess
+import hashlib, hmac, io, json, os, shutil, sqlite3, tempfile, time, zipfile, secrets, uuid, http.client, socket
+import subprocess  # nosec B404
 import statistics
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -272,8 +273,9 @@ def _xray_config_test(panel):
     if not config.is_file():
         return {"ok":False,"status":"config_missing","detail":"فایل تنظیمات Xray هنوز ساخته نشده است."}
     try:
+        # Uses the configured Xray binary with literal arguments; no shell is invoked.
         result=subprocess.run([str(binary),"run","-test","-config",str(config)],
-          capture_output=True,text=True,timeout=15)
+          capture_output=True,text=True,timeout=15)  # nosec B603
         detail=(result.stderr or result.stdout or "").strip()[-600:]
         return {"ok":result.returncode==0,"status":"valid" if result.returncode==0 else "invalid",
           "detail":detail or ("تنظیمات معتبر است." if result.returncode==0 else "Xray تنظیمات را رد کرد.")}
@@ -282,7 +284,8 @@ def _xray_config_test(panel):
 
 def _nginx_config_test():
     """Validate Nginx without writing to the live root-owned pid file."""
-    if not shutil.which("nginx"):
+    nginx_binary=shutil.which("nginx")
+    if not nginx_binary:
         return {"installed":False,"ok":None,"error":None}
     try:
         live_config=Path("/etc/nginx/nginx.conf")
@@ -300,9 +303,10 @@ def _nginx_config_test():
             probe_config.write_text(
                 "pid "+str(temp_path/"nginx-diagnostics.pid")+";\n"+"\n".join(lines)+"\n",
                 encoding="utf-8")
+            # nginx_binary is the resolved executable path; arguments are fixed.
             result=subprocess.run(
-                ["nginx","-t","-c",str(probe_config)],
-                capture_output=True,text=True,timeout=8)
+                [nginx_binary,"-t","-c",str(probe_config)],
+                capture_output=True,text=True,timeout=8)  # nosec B603
             output="\n".join(part.strip() for part in (result.stdout,result.stderr) if part and part.strip())
             ok=result.returncode==0
             return {"installed":True,"ok":ok,
