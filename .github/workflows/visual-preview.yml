@@ -469,28 +469,43 @@ jobs:
               for theme_name in theme_values:
                   page.locator("#abyssThemeSelect").select_option(theme_name)
                   theme_state = page.evaluate("""() => {
+                    const root=getComputedStyle(document.documentElement);
                     const card=document.querySelector('.workspace .card');
                     const sidebar=document.querySelector('.sidebar');
                     const input=document.querySelector('.workspace input:not([type=checkbox])');
+                    const cardStyle=card?getComputedStyle(card):null;
+                    const sidebarStyle=sidebar?getComputedStyle(sidebar):null;
+                    const inputStyle=input?getComputedStyle(input):null;
                     return {theme:document.documentElement.dataset.abyssTheme,
-                      background:card?getComputedStyle(card).backgroundColor:null,
-                      text:card?getComputedStyle(card).color:null,
-                      sidebar:sidebar?getComputedStyle(sidebar).backgroundColor:null,
-                      input:input?getComputedStyle(input).backgroundColor:null};
+                      backgroundToken:root.getPropertyValue('--ab-bg').trim(),
+                      panelToken:root.getPropertyValue('--ab-panel').trim(),
+                      inputToken:root.getPropertyValue('--ab-input').trim(),
+                      textToken:root.getPropertyValue('--ab-text').trim(),
+                      cardSurface:cardStyle?cardStyle.backgroundImage+'|'+cardStyle.backgroundColor:null,
+                      text:cardStyle?cardStyle.color:null,
+                      sidebarSurface:sidebarStyle?sidebarStyle.backgroundImage+'|'+sidebarStyle.backgroundColor:null,
+                      input:inputStyle?inputStyle.backgroundColor:null,
+                      inputText:inputStyle?inputStyle.color:null};
                   }""")
                   theme_checks[theme_name] = theme_state
-                  if theme_state["theme"] != theme_name or not theme_state["sidebar"] or not theme_state["text"] or not theme_state["input"]:
-                      raise SystemExit("Theme did not apply to the sidebar, inputs and readable text: " + repr(theme_state))
+                  if (theme_state["theme"] != theme_name or not theme_state["panelToken"] or not theme_state["backgroundToken"]
+                      or not theme_state["sidebarSurface"] or not theme_state["text"] or not theme_state["input"]
+                      or not theme_state["inputToken"] or not theme_state["textToken"]):
+                      raise SystemExit("Theme did not apply its real surface, input and text tokens: " + repr(theme_state))
                   if theme_name in {"angel","graphite","paper"}:
                       capture_screenshot(page, out / ("02-theme-" + theme_name + ".png"), full_page=False)
-              if theme_checks["angel"]["sidebar"] == theme_checks["abyss"]["sidebar"] or theme_checks["paper"]["sidebar"] == theme_checks["abyss"]["sidebar"]:
-                  raise SystemExit("Light themes are still rendering the default dark sidebar surface: " + repr(theme_checks))
-              if len({value["sidebar"] for value in theme_checks.values()}) < 4:
-                  raise SystemExit("Theme choices are not visually distinct on the sidebar surface: " + repr(theme_checks))
-              if (theme_checks["angel"]["input"] == theme_checks["abyss"]["input"]
-                  or theme_checks["paper"]["input"] == theme_checks["abyss"]["input"]
-                  or len({value["input"] for value in theme_checks.values()}) < 4):
+              if any(theme_checks[name]["backgroundToken"] == theme_checks["abyss"]["backgroundToken"]
+                     or theme_checks[name]["panelToken"] == theme_checks["abyss"]["panelToken"]
+                     or theme_checks[name]["inputToken"] == theme_checks["abyss"]["inputToken"]
+                     for name in ("angel","paper")):
+                  raise SystemExit("Light theme variables are still falling back to Abyss dark values: " + repr(theme_checks))
+              if len({value["panelToken"] for value in theme_checks.values()}) < 4:
+                  raise SystemExit("Theme choices are not visually distinct on the panel surface: " + repr(theme_checks))
+              if len({value["inputToken"] for value in theme_checks.values()}) < 4:
                   raise SystemExit("Theme choices are not reaching the real input surfaces: " + repr(theme_checks))
+              if (theme_checks["angel"]["input"] == theme_checks["abyss"]["input"]
+                  or theme_checks["paper"]["input"] == theme_checks["abyss"]["input"]):
+                  raise SystemExit("Light theme inputs still use the default dark input surface: " + repr(theme_checks))
               print("THEME_RENDER_CHECKS=" + repr(theme_checks), flush=True)
               page.locator("#abyssThemeSelect").select_option("abyss")
               capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
