@@ -600,16 +600,22 @@ async def lifespan(app):
     init_db()
     _resolve_asset_paths()
     _write_inbounds_inc()
-    try:
-        SERVER_LOCATION=await asyncio.to_thread(lookup_server_location,DATA_DIR)
-        ABYSS_LOCATION_FLAG=str(SERVER_LOCATION.get("flag") or "🌐")
-    except Exception as e:
-        event("WARNING",f"Server country lookup unavailable: {e}")
+    if os.getenv("ABYSS_TEST_MODE")=="1":
+        SERVER_LOCATION={"country":"نامشخص","country_code":"","flag":"🌐","source":"test"}
+        ABYSS_LOCATION_FLAG="🌐"
+    else:
+        try:
+            SERVER_LOCATION=await asyncio.to_thread(lookup_server_location,DATA_DIR)
+            ABYSS_LOCATION_FLAG=str(SERVER_LOCATION.get("flag") or "🌐")
+        except Exception as e:
+            event("WARNING",f"Server country lookup unavailable: {e}")
     try: await start_xray()
     except Exception as e: event("ERROR",f"Xray startup failed: {e}")
     task=asyncio.create_task(monitor())
     sales_bot_task=None
+    sales_bot_init=globals().get("_sales_bot_init_tables")
     sales_bot_worker=globals().get("_sales_bot_worker")
+    if callable(sales_bot_init): sales_bot_init()
     if callable(sales_bot_worker):
         sales_bot_task=asyncio.create_task(sales_bot_worker())
     try:
