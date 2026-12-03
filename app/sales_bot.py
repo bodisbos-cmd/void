@@ -39,7 +39,8 @@ def _setting(panel, key: str, default: str = "") -> str:
 
 def _parse_admin_ids(value: str) -> list[str]:
     """Validate and normalize the comma/semicolon/newline-separated Telegram admin list."""
-    parts=[item.strip() for item in re.split(r"[,;\\s]+",str(value or "")) if item.strip()]
+    raw=str(value or "").replace(";",",").replace(chr(10),",").replace(chr(13),",")
+    parts=[item.strip() for item in raw.split(",") if item.strip()]
     if not parts or len(parts)>20 or any(not item.isdigit() or not 5<=len(item)<=20 for item in parts):
         raise ValueError("Telegram admin IDs must be 5 to 20 digits each (maximum 20 admins)")
     return list(dict.fromkeys(parts))
@@ -511,7 +512,8 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         account = _ensure_user(panel, user)
     except ValueError:
         return
-    admin_id = _setting(panel, "sales_bot_admin_id")
+    admin_ids = _admin_ids(panel)
+    is_admin = chat_id in admin_ids
     text = str(message.get("text") or "").strip()
 
     # Administrator rejection reasons are consumed only in the configured private admin chat.
@@ -723,7 +725,8 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
     chat_id = str(chat.get("id") or "")
     message_id = int(message.get("message_id") or 0)
     data = str(callback.get("data") or "")
-    admin_id = _setting(panel, "sales_bot_admin_id")
+    admin_ids = _admin_ids(panel)
+    is_admin = chat_id in admin_ids
     await _send(token, "answerCallbackQuery", {"callback_query_id": callback_id})
 
     if data.startswith("adjust:") and chat.get("type") == "private":
@@ -884,6 +887,7 @@ def install_sales_bot(app, panel):
             "configured": bool(token),
             "token_masked": ("••••" + token[-4:]) if token else "",
             "admin_telegram_id": _setting(panel, "sales_bot_admin_id"),
+            "admin_telegram_ids": _admin_ids(panel),
             "payment_info": _setting(panel, "sales_bot_payment_info"),
             "plans": _plans(panel),
             "bot_username": _setting(panel, "sales_bot_username"),
@@ -904,9 +908,12 @@ def install_sales_bot(app, panel):
             raise HTTPException(422, "Telegram Bot Token format is invalid")
         if not token and not current:
             raise HTTPException(422, "Enter the Telegram Bot Token first")
-        admin_id = str(body.get("admin_telegram_id") or "").strip()
-        if not admin_id.isdigit() or not 5 <= len(admin_id) <= 20:
-            raise HTTPException(422, "Admin Telegram ID must contain 5 to 20 digits")
+        admin_value = str(body.get("admin_telegram_id") or "").strip()
+        try:
+            admin_ids = _parse_admin_ids(admin_value)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        admin_id = ",".join(admin_ids)
         payment_info = str(body.get("payment_info") or "").strip()
         if len(payment_info) > 2000:
             raise HTTPException(422, "Payment instructions are too long")
