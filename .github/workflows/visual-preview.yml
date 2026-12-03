@@ -598,10 +598,11 @@ jobs:
                           documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,
                           tokenField:!!token,tokenBlank:token?.value==='',adminField:!!document.getElementById('salesBotAdminId'),
                           paymentField:!!document.getElementById('salesBotPaymentInfo'),plans:!!document.getElementById('salesBotPlans'),
-                          payments:!!document.getElementById('salesBotPayments')};
+                          payments:!!document.getElementById('salesBotPayments'),
+                          salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
                       }""")
                       print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
-                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not sales_bot_view["adminField"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"]:
+                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not sales_bot_view["adminField"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
                           raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, or overflowing: " + repr(sales_bot_view))
                       page.locator("#salesBotPlanAddButton").click()
                       page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
@@ -984,9 +985,9 @@ jobs:
               mobile_sales_bot=mobile.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
                 visible:getComputedStyle(document.getElementById('salesBotCard')).display!=='none',
                 token:!!document.getElementById('salesBotToken'),admin:!!document.getElementById('salesBotAdminId'),
-                plans:!!document.getElementById('salesBotPlans')})""")
+                plans:!!document.getElementById('salesBotPlans'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length})""")
               print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
-              if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not mobile_sales_bot["admin"] or not mobile_sales_bot["plans"]:
+              if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not mobile_sales_bot["admin"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1:
                   raise SystemExit("Mobile Telegram sales-bot settings page is missing or overflowing: " + repr(mobile_sales_bot))
               mobile.locator("#salesBotPlanAddButton").click()
               if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
@@ -1052,9 +1053,9 @@ jobs:
               tablet_sales_bot=tablet.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
                 visible:getComputedStyle(document.getElementById('salesBotCard')).display!=='none',
                 token:!!document.getElementById('salesBotToken'),admin:!!document.getElementById('salesBotAdminId'),
-                plans:!!document.getElementById('salesBotPlans')})""")
+                plans:!!document.getElementById('salesBotPlans'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length})""")
               print("SALES_BOT_TABLET=" + repr(tablet_sales_bot))
-              if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not tablet_sales_bot["admin"] or not tablet_sales_bot["plans"]:
+              if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not tablet_sales_bot["admin"] or not tablet_sales_bot["plans"] or tablet_sales_bot["salesBotSections"]!=1:
                   raise SystemExit("Tablet Telegram sales-bot settings page is missing or overflowing: " + repr(tablet_sales_bot))
               capture_screenshot(tablet, out / "23-salesbot-tablet.png", full_page=True)
               tablet.close()
