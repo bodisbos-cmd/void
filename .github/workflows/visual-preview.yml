@@ -1253,7 +1253,7 @@ jobs:
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
-                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
                 }).map(e=>e.textContent.trim());
                 const lastNav=nav.querySelector('.nav-item:last-child'),
                   headerStyle=getComputedStyle(header),hr=header.getBoundingClientRect(),
@@ -1321,7 +1321,7 @@ jobs:
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
-                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
                 }).map(e=>e.textContent.trim());
                 return {reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
                   lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
@@ -1366,7 +1366,7 @@ jobs:
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
-                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
                 }).map(e=>e.textContent.trim());
                 const lr=last.getBoundingClientRect();
                 return {clippedNavItems,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1};
@@ -1404,7 +1404,7 @@ jobs:
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
-                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
                 }).map(e=>e.textContent.trim());
                 return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   clippedNavItems,projectLinks:[...links.querySelectorAll('a')].filter(inside).length,
