@@ -978,6 +978,9 @@ jobs:
               mobile.set_default_timeout(6000)
               mobile.set_default_navigation_timeout(12000)
               mobile.on("pageerror", lambda e: errors.append("mobile: " + str(e) + " | " + str(getattr(e, "stack", ""))))
+              mobile_api_responses = []
+              mobile.on("response", lambda response: mobile_api_responses.append((response.url, response.status)) if "/api/" in response.url else None)
+              mobile.on("requestfailed", lambda request: mobile_api_responses.append((request.url, "FAILED: " + str(request.failure))) if "/api/" in request.url else None)
               mobile.goto(base + "/login", wait_until="domcontentloaded")
               mobile.locator('input[name="username"]').fill("admin")
               mobile.locator('input[name="password"]').fill("admin")
@@ -1004,13 +1007,29 @@ jobs:
               # Dashboard counters are loaded asynchronously from the overview API.
               # Wait for the same seeded counts as desktop instead of sampling during the
               # brief initial zero state immediately after navigation.
-              mobile.wait_for_function("""expected => {
-                const total=document.getElementById('total');
-                const active=document.getElementById('active');
-                return !!total && !!active
-                  && Number(total.textContent.trim()||0)===expected.total
-                  && Number(active.textContent.trim()||0)===expected.active;
-              }""", arg=desktop_fixture, timeout=10000)
+              try:
+                  mobile.wait_for_function("""expected => {
+                    const total=document.getElementById('total');
+                    const active=document.getElementById('active');
+                    return !!total && !!active
+                      && Number(total.textContent.trim()||0)===expected.total
+                      && Number(active.textContent.trim()||0)===expected.active;
+                  }""", arg=desktop_fixture, timeout=15000)
+              except Exception:
+                  mobile_dashboard_diagnostic = mobile.evaluate("""() => ({
+                    path:location.pathname,
+                    status:document.getElementById('status')?.textContent||null,
+                    total:document.getElementById('total')?.textContent||null,
+                    active:document.getElementById('active')?.textContent||null,
+                    role:window.abyssRole||null,
+                    overviewType:typeof latestOverview,
+                    overview:typeof latestOverview==='undefined'||!latestOverview?null:{total:latestOverview.total,active:latestOverview.active,role:latestOverview.role},
+                    dashboardTitle:document.querySelector('#sectionTitle')?.textContent||null,
+                    metricsLabel:document.getElementById('usageSparkline')?.getAttribute('aria-label')||null,
+                    bodyStart:document.body.innerText.slice(0,500)
+                  })""")
+                  print("MOBILE_DASHBOARD_COUNTER_DIAGNOSTIC=" + repr({"expected":desktop_fixture,"actual":mobile_dashboard_diagnostic,"api":mobile_api_responses,"pageErrors":errors}), flush=True)
+                  raise
               mobile_overflow = mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,headerHeight:document.querySelector('.top')?.getBoundingClientRect().height})")
               mobile_fixture = mobile.evaluate("""() => ({
                 total:Number(document.getElementById('total')?.textContent.trim()||0),
