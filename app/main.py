@@ -4505,6 +4505,14 @@ html[data-abyss-theme="paper"] .workspace>#panelHealthCard>.section-title,
 html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
  color:#435566!important
 }
+/* Touch-compact rules have higher specificity; keep the open drawer above its shade. */
+@media(max-width:850px){
+ html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar,
+ html body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important
+ }
+ html body main.app-shell>#abyssMenuShade{z-index:10020!important}
+}
 </style>"""
 
 ABYSS_FINAL_REVIEW_CSS = r"""<style id="abyss-final-review-polish">
