@@ -45,9 +45,10 @@ DEFAULT_FAQ_TEXT = (
     "برای شروع /start، خرید /buy، سرویس‌ها /services، کیف پول /wallet، دعوت /referral، پشتیبانی /support و راهنما /help یا /faq را بفرست."
 )
 
-DEFAULT_BOT_DESCRIPTION = "فروشگاه سرویس Void؛ طرح‌های فعال را ببین، سرویس بخر، کیف پولت را شارژ کن و لینک اشتراک و QR سرویس‌هایت را مدیریت کن. برای راهنمایی از دستور /help استفاده کن."
-DEFAULT_BOT_SHORT_DESCRIPTION = "خرید سرویس، کیف پول، اشتراک و پشتیبانی"
-DEFAULT_WELCOME_MESSAGE = "سلام {name} 👋\nبه فروشگاه سرویس خوش آمدی.\nاز دکمه‌های پایین برای دیدن طرح‌ها، خرید، مدیریت سرویس‌ها، شارژ کیف پول یا ارتباط با پشتیبانی استفاده کن.\nراهنمای کامل: /help"
+DEFAULT_BOT_DISPLAY_NAME = "Void"
+DEFAULT_BOT_DESCRIPTION = "فروشگاه سرویس {bot_name}؛ طرح‌های فعال را ببین، سرویس بخر، کیف پولت را شارژ کن و لینک اشتراک و QR سرویس‌هایت را مدیریت کن. برای راهنمایی از دستور /help استفاده کن."
+DEFAULT_BOT_SHORT_DESCRIPTION = "{bot_name} · خرید سرویس، کیف پول و پشتیبانی"
+DEFAULT_WELCOME_MESSAGE = "سلام {name} 👋\nبه {bot_name} خوش آمدی.\nاز دکمه‌های پایین برای دیدن طرح‌ها، خرید، مدیریت سرویس‌ها، شارژ کیف پول یا ارتباط با پشتیبانی استفاده کن.\nراهنمای کامل: /help"
 BOT_COMMANDS = [
     {"command": "start", "description": "شروع، ثبت حساب و نمایش منوی اصلی"},
     {"command": "buy", "description": "مشاهده طرح‌های فعال و خرید سرویس"},
@@ -370,7 +371,7 @@ def _base_url(panel) -> str:
     return ""
 
 
-async def _send_menu(token: str, chat_id: str, text: str = "به فروشگاه سرویس Void خوش آمدی.") -> None:
+async def _send_menu(token: str, chat_id: str, text: str = "به فروشگاه سرویس خوش آمدی.") -> None:
     await _send(token, "sendMessage", {
         "chat_id": chat_id,
         "text": text,
@@ -379,11 +380,24 @@ async def _send_menu(token: str, chat_id: str, text: str = "به فروشگاه 
     })
 
 
+def _bot_display_name(panel) -> str:
+    value = _setting(panel, "sales_bot_display_name", DEFAULT_BOT_DISPLAY_NAME).strip()
+    return value or DEFAULT_BOT_DISPLAY_NAME
+
+
+def _render_bot_name(template: str, panel) -> str:
+    return str(template or "").replace("{bot_name}", _bot_display_name(panel))
+
+
 async def _sync_bot_profile(token: str, panel) -> bool:
-    """Publish the Persian profile, command menu and command descriptions in Telegram."""
-    description = _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
-    short_description = _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION).strip() or DEFAULT_BOT_SHORT_DESCRIPTION
+    """Publish the customer-selected bot name, profile, commands and descriptions in Telegram."""
+    bot_name = _bot_display_name(panel)
+    description_template = _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
+    short_description_template = _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION).strip() or DEFAULT_BOT_SHORT_DESCRIPTION
+    description = _render_bot_name(description_template, panel)
+    short_description = _render_bot_name(short_description_template, panel)
     methods = (
+        ("setMyName", {"name": bot_name}),
         ("setMyDescription", {"description": description}),
         ("setMyShortDescription", {"short_description": short_description}),
         ("setMyCommands", {"commands": BOT_COMMANDS}),
@@ -403,6 +417,7 @@ async def _sync_bot_profile(token: str, panel) -> bool:
 
 def _welcome_text(panel, first_name: str) -> str:
     template = _setting(panel, "sales_bot_welcome_message", DEFAULT_WELCOME_MESSAGE).strip() or DEFAULT_WELCOME_MESSAGE
+    template = _render_bot_name(template, panel)
     return template.replace("{name}", str(first_name or "دوست عزیز")[:64])
 
 
@@ -1330,6 +1345,7 @@ def install_sales_bot(app, panel):
             admin_id = _setting(panel, "sales_bot_admin_id")
             profile_signature = (
                 token,
+                _bot_display_name(panel),
                 _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION),
                 _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION),
             )
