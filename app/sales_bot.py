@@ -678,9 +678,12 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
             payload["document"] = payment["receipt_file_id"]
             method = "sendDocument"
         try:
-            await _send(token, method, payload)
+            result = await _send(token, method, payload)
         except Exception as exc:
             panel.event("WARNING", f"Sales-bot viewer receipt notification failed for admin …{admin_id[-4:]}: {str(exc)[:120]}")
+            continue
+        if isinstance(result, dict) and result.get("ok") is True:
+            delivered += 1
     return delivered > 0
 
 async def _handle_message(panel, token: str, message: dict) -> None:
