@@ -163,6 +163,8 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_profile_feedback_carrier ON profile_feedback(carrier,profile_key,created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_clients_created ON clients(created_at DESC);
         """)
+        # Remove persisted values from the retired per-profile account-capacity feature.
+        c.execute("DELETE FROM settings WHERE key LIKE 'profile_max_clients:%' OR key='profile_max_clients'")
         feedback_columns={row["name"] for row in c.execute("PRAGMA table_info(profile_feedback)")}
         if "latency_ms" not in feedback_columns:
             c.execute("ALTER TABLE profile_feedback ADD COLUMN latency_ms INTEGER")
