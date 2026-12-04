@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 CAPTURES = {
     "login-desktop.jpg": "01-login-desktop.png",
+    "dashboard-desktop.jpg": "02-dashboard-desktop.png",
     "users-desktop.jpg": "03-users-desktop.png",
     "create-service-desktop.jpg": "04-create-desktop.png",
     "profiles-desktop.jpg": "06-protocols-desktop.png",
@@ -21,8 +22,11 @@ CAPTURES = {
     "sales-bot-mobile.jpg": "22-salesbot-mobile.png",
 }
 
-def save_jpeg(source: Path, destination: Path, max_width: int = 960) -> None:
+def save_jpeg(source: Path, destination: Path, max_width: int = 960, crop_height: int | None = None) -> None:
     image = Image.open(source).convert("RGB")
+    # The mobile sales-bot capture is a full-page image; use its first viewport in the README gallery.
+    if crop_height is not None and image.height > crop_height:
+        image = image.crop((0, 0, image.width, crop_height))
     if image.width > max_width:
         height = round(image.height * max_width / image.width)
         image = image.resize((max_width, height), Image.Resampling.LANCZOS)
@@ -99,13 +103,12 @@ def main() -> None:
         source = args.source / source_name
         if not source.is_file():
             raise SystemExit(f"Missing expected visual-preview capture: {source_name}")
-        save_jpeg(source, args.output / target, max_width=900 if "mobile" not in target and "320" not in target else 520)
+        save_jpeg(source, args.output / target, max_width=900 if "mobile" not in target and "320" not in target else 520, crop_height=844 if target == "sales-bot-mobile.jpg" else None)
 
-    dashboard_target = args.output / "dashboard-live.png"
-    Image.open(dashboard).save(dashboard_target, format="PNG", optimize=True)
+    save_jpeg(dashboard, args.output / "dashboard-desktop.jpg", max_width=900)
     make_showcase(args.source, args.output / "void-showcase.gif")
     make_social_preview(dashboard, args.output / "social-preview.jpg")
-    print(f"Published {len(CAPTURES)} screenshot images, GIF, dashboard PNG and social preview into {args.output}")
+    print(f"Published {len(CAPTURES)} screenshot images, GIF and social preview into {args.output}")
 
 if __name__ == "__main__":
     main()
