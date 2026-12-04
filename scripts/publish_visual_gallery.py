@@ -22,7 +22,7 @@ CAPTURES = {
     "sales-bot-mobile.jpg": "22-salesbot-mobile.png",
 }
 
-def save_jpeg(source: Path, destination: Path, max_width: int = 960, crop_height: int | None = None) -> None:
+def save_jpeg(source: Path, destination: Path, max_width: int = 850, crop_height: int | None = None) -> None:
     image = Image.open(source).convert("RGB")
     # The mobile sales-bot capture is a full-page image; use its first viewport in the README gallery.
     if crop_height is not None and image.height > crop_height:
@@ -30,7 +30,7 @@ def save_jpeg(source: Path, destination: Path, max_width: int = 960, crop_height
     if image.width > max_width:
         height = round(image.height * max_width / image.width)
         image = image.resize((max_width, height), Image.Resampling.LANCZOS)
-    image.save(destination, "JPEG", quality=68, optimize=True, progressive=True)
+    image.save(destination, "JPEG", quality=64, optimize=True, progressive=True)
 
 def font(size: int, bold: bool = False):
     paths = [
@@ -103,7 +103,7 @@ def main() -> None:
         source = args.source / source_name
         if not source.is_file():
             raise SystemExit(f"Missing expected visual-preview capture: {source_name}")
-        save_jpeg(source, args.output / target, max_width=900 if "mobile" not in target and "320" not in target else 520, crop_height=844 if target == "sales-bot-mobile.jpg" else None)
+        save_jpeg(source, args.output / target, max_width=850 if "mobile" not in target and "320" not in target else 520, crop_height=844 if target == "sales-bot-mobile.jpg" else None)
 
     save_jpeg(dashboard, args.output / "dashboard-desktop.jpg", max_width=900)
     make_showcase(args.source, args.output / "void-showcase.gif")
