@@ -115,13 +115,38 @@ jobs:
               started = time.monotonic()
               name = Path(destination).name
               print("SCREENSHOT_START=" + name + " full_page_requested=" + str(full_page), flush=True)
-              # Capture every requested viewport. Do not silently skip images: these are
-              # the visual artifacts needed to inspect the real rendered UI.
+              scroll_state = None
+              if full_page:
+                  try:
+                      scroll_state = target.evaluate("""() => {
+                        const sc=document.querySelector('#sidebar>.sidebar-scroll-content');
+                        return {windowY:window.scrollY,sidebarY:sc?.scrollTop||0};
+                      }""")
+                      # Fixed rails are viewport-bound; start full-page artifacts at the top.
+                      target.evaluate("""() => {
+                        window.scrollTo(0,0);
+                        const sc=document.querySelector('#sidebar>.sidebar-scroll-content');
+                        if(sc)sc.scrollTop=0;
+                      }""")
+                      target.wait_for_timeout(60)
+                  except Exception as exc:
+                      print("SCREENSHOT_SCROLL_RESET_WARNING=" + name + " detail=" + str(exc).splitlines()[0], flush=True)
+                      scroll_state = None
               try:
                   target.screenshot(path=str(destination), full_page=full_page, animations="disabled", timeout=10000)
               except Exception as exc:
                   print("SCREENSHOT_SKIPPED=" + name + " detail=" + str(exc).splitlines()[0], flush=True)
                   return False
+              finally:
+                  if scroll_state is not None:
+                      try:
+                          target.evaluate("""s => {
+                            window.scrollTo(0,s.windowY);
+                            const sc=document.querySelector('#sidebar>.sidebar-scroll-content');
+                            if(sc)sc.scrollTop=s.sidebarY;
+                          }""", scroll_state)
+                      except Exception as exc:
+                          print("SCREENSHOT_SCROLL_RESTORE_WARNING=" + name + " detail=" + str(exc).splitlines()[0], flush=True)
               print("SCREENSHOT_DONE=" + name + " duration_s=" + str(round(time.monotonic() - started, 2)), flush=True)
               return True
           with sync_playwright() as p:
@@ -1224,7 +1249,7 @@ jobs:
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1};
                 const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
                 const sr=scrollContent.getBoundingClientRect();
-                const clippedNavItems=navItems.filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1)}).map(e=>e.textContent.trim());
+                const clippedNavItems=navItems.filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
                 const lastNav=nav.querySelector('.nav-item:last-child'),
                   headerStyle=getComputedStyle(header),hr=header.getBoundingClientRect(),
                   sidebarRect=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
@@ -1242,7 +1267,7 @@ jobs:
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if (not drawer_bottom["reachedEnd"] or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
-                  or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
+                  or drawer_bottom["clippedNavItems"] or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
                   # A row may cross the top edge while the footer is at the terminal scroll position.
                   # Each navigation item is independently verified as fully reachable above.
                   or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
@@ -1286,18 +1311,19 @@ jobs:
                 scrollContent.scrollTop=scrollContent.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect(),
-                  hr=header.getBoundingClientRect(),links=scrollContent.querySelector('.abyss-utility-links');
+                  hr=header.getBoundingClientRect(),links=scrollContent.querySelector('.abyss-utility-links'),
+                  clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
                 return {reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
                   lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
                   account:inside(scrollContent.querySelector('.sidebar-account-badge')),
                   actions:inside(scrollContent.querySelector('.sidebar-quick-actions')),maker:inside(scrollContent.querySelector('.sidebar-maker')),
-                  headerPinned:Math.abs(hr.top-headerTopBefore)<1,headerSeparated:hr.bottom<=sr.top+1,
+                  clippedNavItems,headerPinned:Math.abs(hr.top-headerTopBefore)<1,headerSeparated:hr.bottom<=sr.top+1,
                   headerPosition:getComputedStyle(header).position,frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
               }""")
               if (not compact_bottom["reachedEnd"] or not compact_bottom["lastNavVisible"] or compact_bottom["projectLinks"]!=5
                   or not compact_bottom["account"] or not compact_bottom["actions"] or not compact_bottom["maker"]
-                  or not compact_bottom["headerPinned"] or not compact_bottom["headerSeparated"] or not compact_bottom["frameFixed"]):
+                  or compact_bottom["clippedNavItems"] or not compact_bottom["headerPinned"] or not compact_bottom["headerSeparated"] or not compact_bottom["frameFixed"]):
                   raise SystemExit("Short-height menu cannot reach all entries and footer inside its fixed frame: " + repr(compact_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height-bottom.png", full_page=False)
 
@@ -1322,7 +1348,16 @@ jobs:
                   or narrow_drawer["contentScrollWidth"]>narrow_drawer["contentWidth"]+1 or narrow_drawer["navCount"]<8):
                   raise SystemExit("320px phone drawer is clipped or missing menu entries: " + repr(narrow_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-320.png", full_page=False)
-              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=document.querySelector('#sidebar>.sidebar-scroll-content').scrollHeight")
+              narrow_bottom=mobile.evaluate("""() => {
+                const sc=document.querySelector('#sidebar>.sidebar-scroll-content'),nav=sc.querySelector('.side-nav');
+                sc.scrollTop=sc.scrollHeight;
+                const sr=sc.getBoundingClientRect(),last=nav.querySelector('.nav-item:last-child');
+                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
+                const lr=last.getBoundingClientRect();
+                return {clippedNavItems,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1};
+              }""")
+              if (narrow_bottom["clippedNavItems"] or not narrow_bottom["lastNavVisible"]):
+                  raise SystemExit("320px drawer bottom clips a navigation item: "+repr(narrow_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-320-bottom.png", full_page=False)
 
               mobile.set_viewport_size({"width":844,"height":390})
@@ -1344,7 +1379,21 @@ jobs:
                   or landscape_drawer["navCount"]<8):
                   raise SystemExit("Landscape phone drawer is clipped or missing menu entries: " + repr(landscape_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390.png", full_page=False)
-              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=document.querySelector('#sidebar>.sidebar-scroll-content').scrollHeight")
+              landscape_bottom=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),sc=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=sc.querySelector('.side-nav'),links=sc.querySelector('.abyss-utility-links');
+                sc.scrollTop=sc.scrollHeight;
+                const sr=sc.getBoundingClientRect(),inside=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=sr.bottom+1};
+                const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect();
+                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
+                return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
+                  clippedNavItems,projectLinks:[...links.querySelectorAll('a')].filter(inside).length,
+                  account:inside(sc.querySelector('.sidebar-account-badge')),actions:inside(sc.querySelector('.sidebar-quick-actions')),
+                  maker:inside(sc.querySelector('.sidebar-maker'))};
+              }""")
+              if (not landscape_bottom["reachedEnd"] or not landscape_bottom["lastNavVisible"] or landscape_bottom["clippedNavItems"]
+                  or landscape_bottom["projectLinks"]!=5 or not landscape_bottom["account"] or not landscape_bottom["actions"] or not landscape_bottom["maker"]):
+                  raise SystemExit("Landscape drawer bottom clips its final navigation row or footer: "+repr(landscape_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390-bottom.png", full_page=False)
 
               mobile.set_viewport_size({"width":768,"height":1024})
