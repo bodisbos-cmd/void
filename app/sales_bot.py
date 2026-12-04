@@ -69,6 +69,12 @@ def _admin_can(panel, admin_id: str, permission: str) -> bool:
     return role == "owner" or (role == "payments" and permission == "payments") or (role == "support" and permission == "support")
 
 
+def _admins_for_permission(panel, permission: str) -> list[str]:
+    if permission not in {"payments", "support"}:
+        return []
+    return [admin_id for admin_id in _admin_ids(panel) if _admin_can(panel, admin_id, permission)]
+
+
 def _parse_admin_roles(value: str, admin_ids: list[str]) -> dict[str, str]:
     roles = {}
     for line in str(value or "").splitlines():
@@ -524,7 +530,7 @@ def _payment_create(panel, telegram_id: str, amount: int) -> str:
 
 
 async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
-    admin_ids = _admin_ids(panel)
+    admin_ids = _admins_for_permission(panel, "payments")
     if not admin_ids:
         return False
     caption = (
@@ -783,11 +789,12 @@ async def _handle_message(panel, token: str, message: dict) -> None:
 
     if is_admin:
         await _send_menu(token, chat_id, "برای پاسخ به کاربر، از دکمه پاسخ روی پیام او استفاده کن.")
-    elif admin_ids:
+    elif _admins_for_permission(panel, "support"):
         username = str(user.get("username") or "بدون نام کاربری")[:64]
         first_name = str(user.get("first_name") or "")[:80]
         body = text[:2500] if text else "[پیام غیرمتنی]"
-        for admin_id in admin_ids:
+        support_admin_ids = _admins_for_permission(panel, "support")
+        for admin_id in support_admin_ids:
             try:
                 await _send(token, "sendMessage", {
                     "chat_id": admin_id,
