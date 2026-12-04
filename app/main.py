@@ -4589,7 +4589,9 @@ html body main.app-shell>aside.sidebar{z-index:10030!important}
  html body main.app-shell>aside.sidebar,html.void-touch-compact body main.app-shell>aside.sidebar{
   position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
   width:min(320px,88vw)!important;max-width:88vw!important;height:100vh!important;height:100dvh!important;
-  max-height:100dvh!important;min-height:0!important;transform:translateX(105%)!important;
+  max-height:100dvh!important;min-height:0!important;
+  overflow-x:hidden!important;overflow-y:hidden!important;
+  transform:translateX(105%)!important;
   visibility:hidden!important;pointer-events:none!important;transition:transform .2s ease,visibility .2s ease!important;
   box-shadow:-18px 0 55px rgba(0,0,0,.26)!important
  }
