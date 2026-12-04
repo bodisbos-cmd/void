@@ -88,6 +88,12 @@ def test_telegram_admin_roles_are_validated_and_enforced(runtime):
     assert not sales_bot._admin_can(panel, "000001111", "payments")
     assert not sales_bot._admin_can(panel, "000001111", "support")
 
+    # An omitted role in a multi-admin configuration must be least-privilege.
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "123456789,987654321")
+    sales_bot._set_setting(panel, "sales_bot_admin_roles", '{"123456789":"owner"}')
+    assert sales_bot._admin_role(panel, "987654321") == "viewer"
+    assert not sales_bot._admin_can(panel, "987654321", "payments")
+
 
 def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_deduplicates():
     assert sales_bot._parse_admin_ids("123456789, 987654321\n234567890;123456789") == [
@@ -813,6 +819,18 @@ def test_sales_bot_requires_owner_when_admin_roles_are_configured(runtime):
         headers={"X-CSRF-Token": csrf},
     )
     assert response.status_code == 422
+
+    partial_roles = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "123456789,987654321",
+            "admin_roles": "123456789=owner",
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert partial_roles.status_code == 422
 
 
 def test_sales_bot_menu_labels_and_faq_are_configurable(runtime):
