@@ -20,7 +20,7 @@
 
 **پنل فارسی مدیریت سرویس‌های Xray با اشتراک اختصاصی، پایش، PWA و فروشگاه تلگرام یکپارچه**
 
-[شروع سریع](#شروع-سریع) · [راهنمای اتصال](docs/CONNECT_FA.md) · [نصب](docs/DEPLOY_FA.md) · [راهنمای بات فروش](docs/SALES_BOT_FA.md) · [نقشهٔ راه](docs/ROADMAP_FA.md) · [امکانات](#امکانات) · [معماری](#نقشهٔ-معماری) · [سرعت](docs/PERFORMANCE_FA.md) · [ماتریس](docs/FEATURE_MATRIX_FA.md)
+[شروع سریع](#شروع-سریع) · [راهنمای اتصال](docs/CONNECT_FA.md) · [نصب](docs/DEPLOY_FA.md) · [راهنمای بات فروش](docs/SALES_BOT_FA.md) · [نقشهٔ راه](docs/ROADMAP_FA.md) · [امکانات](#امکانات) · [معماری](docs/ARCHITECTURE_FA.md) · [سرعت](docs/PERFORMANCE_FA.md) · [ماتریس](docs/FEATURE_MATRIX_FA.md) · [توسعه و مشارکت](CONTRIBUTING.md)
 
 </div>
 
