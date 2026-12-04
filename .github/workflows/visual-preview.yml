@@ -676,7 +676,7 @@ jobs:
                         const card=document.getElementById('salesBotCard'),token=document.getElementById('salesBotToken');
                         const r=card.getBoundingClientRect();
                         const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
-                        const copyIds=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage'];
+                        const copyIds=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
                         const fields=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')];
                         const fieldOverflow=fields.filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
                         const direction=Object.fromEntries(ids.map(id=>[id,{exists:!!document.getElementById(id),direction:getComputedStyle(document.getElementById(id)||card).direction}]));
@@ -1126,7 +1126,7 @@ jobs:
               mobile_sales_bot=mobile.evaluate("""() => {
                 const card=document.getElementById('salesBotCard');
                 const roles=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
-                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage'];
+                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
                 const clipped=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')].filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
                 return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
                   visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
@@ -1214,7 +1214,7 @@ jobs:
               tablet_sales_bot=tablet.evaluate("""() => {
                 const card=document.getElementById('salesBotCard');
                 const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
-                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage'];
+                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
                 const controls=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')];
                 const clipped=controls.filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
                 const owner=document.querySelector('.sales-bot-owner-group'),other=document.querySelector('.sales-bot-role-group:not(.sales-bot-owner-group)');
