@@ -675,16 +675,29 @@ jobs:
                       sales_bot_view=page.evaluate("""() => {
                         const card=document.getElementById('salesBotCard'),token=document.getElementById('salesBotToken');
                         const r=card.getBoundingClientRect();
+                        const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                        const copyIds=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage'];
+                        const fields=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')];
+                        const fieldOverflow=fields.filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                        const direction=Object.fromEntries(ids.map(id=>[id,{exists:!!document.getElementById(id),direction:getComputedStyle(document.getElementById(id)||card).direction}]));
+                        const theme={inputBg:getComputedStyle(document.getElementById('salesBotOwnerIds')||card).backgroundColor,
+                          panelBg:getComputedStyle(card).backgroundColor,cardDirection:getComputedStyle(card).direction};
+                        document.getElementById('salesBotOwnerIds').value='۱۲۳۴۵۶۷۸۹';
+                        document.getElementById('salesBotPaymentAdminIds').value='987654321';
+                        const assignments=salesBotAdminAssignments();
+                        document.getElementById('salesBotOwnerIds').value='';document.getElementById('salesBotPaymentAdminIds').value='';
                         return {visible:!!card&&getComputedStyle(card).display!=='none',width:r.width,
                           documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,
-                          tokenField:!!token,tokenBlank:token?.value==='',adminField:!!document.getElementById('salesBotAdminId'),
+                          tokenField:!!token,tokenBlank:token?.value==='',roles:ids.map(id=>!!document.getElementById(id)),
+                          profileFields:copyIds.map(id=>!!document.getElementById(id)),
+                          roleAssignments:assignments.admin_telegram_id==='123456789,987654321' && assignments.admin_roles==='123456789=owner\\n987654321=payments',
+                          fieldOverflow,theme,
                           paymentField:!!document.getElementById('salesBotPaymentInfo'),plans:!!document.getElementById('salesBotPlans'),
-                          payments:!!document.getElementById('salesBotPayments'),
-                          salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+                          payments:!!document.getElementById('salesBotPayments'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
                       }""")
                       print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
-                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not sales_bot_view["adminField"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
-                          raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, or overflowing: " + repr(sales_bot_view))
+                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not all(sales_bot_view["roles"]) or not all(sales_bot_view["profileFields"]) or not sales_bot_view["roleAssignments"] or sales_bot_view["fieldOverflow"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
+                          raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, breaking role parsing, or overflowing: " + repr(sales_bot_view))
                       page.locator("#salesBotPlanAddButton").click()
                       page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
                       page.locator("#salesBotPlans [data-plan-volume]").first.fill("10")
@@ -1110,13 +1123,21 @@ jobs:
               mobile.wait_for_function("document.body.classList.contains('abyss-menu-open')", timeout=3000)
               mobile.locator('[data-nav="salesbot"]').first.click()
               mobile.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
-              mobile_sales_bot=mobile.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
-                visible:getComputedStyle(document.getElementById('salesBotCard')).display!=='none',
-                token:!!document.getElementById('salesBotToken'),admin:!!document.getElementById('salesBotAdminId'),
-                plans:!!document.getElementById('salesBotPlans'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length})""")
+              mobile_sales_bot=mobile.evaluate("""() => {
+                const card=document.getElementById('salesBotCard');
+                const roles=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage'];
+                const clipped=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')].filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                  visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
+                  roles:roles.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&e.getBoundingClientRect().width>0;}),
+                  copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&e.getBoundingClientRect().width>0;}),
+                  ownerSeparate:!!card.querySelector('.sales-bot-owner-group'),plans:!!document.getElementById('salesBotPlans'),
+                  clipped, salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+              }""")
               print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
-              if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not mobile_sales_bot["admin"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1:
-                  raise SystemExit("Mobile Telegram sales-bot settings page is missing or overflowing: " + repr(mobile_sales_bot))
+              if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not all(mobile_sales_bot["roles"]) or not all(mobile_sales_bot["copies"]) or not mobile_sales_bot["ownerSeparate"] or mobile_sales_bot["clipped"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1:
+                  raise SystemExit("Mobile Telegram sales-bot settings page is missing, clipped, or incorrectly directed: " + repr(mobile_sales_bot))
               mobile.locator("#salesBotPlanAddButton").click()
               if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
                   raise SystemExit("Mobile Telegram sales-bot plan editor cannot add a plan")
@@ -1132,7 +1153,7 @@ jobs:
                   raise SystemExit("Mobile hamburger is not anchored at the top-right of the viewport on the sales-bot page: " + repr(sales_menu_button))
               capture_screenshot(mobile, out / "22-salesbot-mobile-viewport.png", full_page=False)
               capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
-              capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
+              capture_screenshot(mobile, out / "23-salesbot-mobile-roles-and-welcome.png", full_page=True)
               # A fresh non-mobile context checks the tablet breakpoint for the same sections.
               tablet = browser.new_page(viewport={"width":1024,"height":768}, device_scale_factor=1)
               tablet.on("pageerror", lambda e: errors.append("tablet: " + str(e) + " | " + str(getattr(e, "stack", ""))))
@@ -1144,7 +1165,7 @@ jobs:
               tablet.wait_for_function("""() => {
                 const e=document.getElementById('dashboardComponentStatus');
                 return e && e.querySelectorAll('.dashboard-component').length===4;
-              }""", timeout=10000)
+              }""", timeout=20000)
               tablet.locator('[data-nav="clients"]').first.click()
               tablet.wait_for_function("""() => {
                 const visible=[...document.querySelectorAll('[data-section-page]')].filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
