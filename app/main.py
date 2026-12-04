@@ -4532,23 +4532,23 @@ html body main.app-shell>aside.sidebar>.side-nav{
  overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;
  overscroll-behavior:contain!important;scrollbar-width:thin!important;
  scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
- gap:3px!important;padding:2px 0 8px!important;
+ gap:2px!important;padding:2px 0 8px!important;
 }
 html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
- flex:0 0 auto!important;min-height:35px!important;margin:0!important;
- padding:7px 8px!important;gap:8px!important;font-size:11.5px!important;line-height:1.35!important;
+ flex:0 0 auto!important;min-height:28px!important;margin:0!important;
+ padding:4px 7px!important;gap:7px!important;font-size:11px!important;line-height:1.2!important;
 }
 html body main.app-shell>aside.sidebar>.side-nav>.abyss-utility-links{
- display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
  flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
- gap:5px!important;margin:7px 4px 8px!important;padding:0!important;position:relative!important;inset:auto!important
+ gap:4px!important;margin:6px 2px 4px!important;padding:0 2px 2px!important;position:relative!important;inset:auto!important
 }
 html body main.app-shell>aside.sidebar>.side-nav>.abyss-utility-links a{
  display:flex!important;min-width:0!important;max-width:100%!important;
- min-height:34px!important;height:auto!important;padding:6px 4px!important;
+ min-height:29px!important;height:auto!important;padding:4px 2px!important;
  align-items:center!important;justify-content:center!important;text-align:center!important;
  white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
- font-size:10px!important;line-height:1.25!important
+ font-size:10px!important;line-height:1.15!important
 }
 html body main.app-shell>aside.sidebar>.side-caption,
 html body main.app-shell>aside.sidebar>.sidebar-account-badge,
@@ -4590,7 +4590,8 @@ html body main.app-shell>aside.sidebar{z-index:10030!important}
   position:relative!important;top:auto!important;z-index:auto!important;min-height:48px!important;
   padding-top:calc(8px + env(safe-area-inset-top))!important
  }
- html body main.app-shell>aside.sidebar>.side-nav{min-height:76px!important;flex:1 1 0%!important}
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:76px!important;flex:1 1 0%!important;gap:3px!important}
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:35px!important;padding:7px 8px!important;gap:8px!important;font-size:11.5px!important;line-height:1.35!important}
  html body main.app-shell>#abyssMenuShade,html.void-touch-compact body main.app-shell>#abyssMenuShade{display:block!important;z-index:10020!important}
  html body main.app-shell>#menuToggle,html.void-touch-compact body main.app-shell>#menuToggle{
   position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;
@@ -4604,7 +4605,8 @@ html body main.app-shell>aside.sidebar{z-index:10030!important}
 }
 @media(max-width:850px) and (max-height:680px){
  html body main.app-shell>aside.sidebar>.side-brand{min-height:42px!important;margin-bottom:4px!important}
- html body main.app-shell>aside.sidebar>.side-nav{min-height:56px!important;padding-bottom:5px!important}
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:56px!important;padding-bottom:5px!important;gap:2px!important}
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:30px!important;padding:4px 6px!important;font-size:10.5px!important}
  html body main.app-shell>aside.sidebar>.side-nav>.abyss-utility-links{gap:4px!important;margin:4px 3px 5px!important}
  html body main.app-shell>aside.sidebar>.side-nav>.abyss-utility-links a{min-height:29px!important;padding:4px 3px!important;font-size:9px!important}
  html body main.app-shell>aside.sidebar>.side-caption{margin:3px 0 2px!important;font-size:10px!important}
