@@ -1166,10 +1166,11 @@ jobs:
               drawer_bottom = mobile.evaluate(r"""() => {
                 const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav'),
                   links=sidebar.querySelector('.abyss-utility-links'),account=sidebar.querySelector('.sidebar-account-badge'),
-                  actions=sidebar.querySelector('.sidebar-quick-actions'),maker=sidebar.querySelector('.sidebar-maker');
+                  actions=sidebar.querySelector('.sidebar-quick-actions'),maker=sidebar.querySelector('.sidebar-maker'),
+                  header=sidebar.querySelector('.side-brand'),headerTopBefore=header?.getBoundingClientRect().top??0;
                 sidebar.scrollTop=sidebar.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
-                const header=sidebar.querySelector('.side-brand'),lastNav=nav.querySelector('.nav-item:last-child'),
+                const lastNav=nav.querySelector('.nav-item:last-child'),
                   headerStyle=header?getComputedStyle(header):null,hr=header?.getBoundingClientRect(),
                   sr=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
                 return {scrollTop:sidebar.scrollTop,scrollHeight:sidebar.scrollHeight,clientHeight:sidebar.clientHeight,
@@ -1177,7 +1178,7 @@ jobs:
                   footerVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
                   lastNavVisible:!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
-                  headerPosition:headerStyle?.position||'missing',headerPinned:!!hr&&headerStyle?.position==='sticky'&&Math.abs(hr.top-sr.top)<2,
+                  headerPosition:headerStyle?.position||'missing',headerPinned:!!hr&&headerStyle?.position==='sticky'&&Math.abs(hr.top-headerTopBefore)<2,
                   sidebarTop:sr.top,sidebarBottom:sr.bottom,sidebarHeight:sr.height,viewportHeight:innerHeight,
                   sidebarOverflowY:getComputedStyle(sidebar).overflowY,navOverflowY:getComputedStyle(nav).overflowY};
               }""")
@@ -1213,16 +1214,18 @@ jobs:
                   raise SystemExit("Short-height phone drawer is not a single internally scrollable panel: " + repr(compact_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height.png", full_page=False)
               compact_bottom=mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');sidebar.scrollTop=sidebar.scrollHeight;
+                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav'),
+                  header=sidebar.querySelector('.side-brand'),headerTopBefore=header.getBoundingClientRect().top;
+                sidebar.scrollTop=sidebar.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=sidebar.getBoundingClientRect();
-                const header=sidebar.querySelector('.side-brand'),hr=header.getBoundingClientRect(),links=sidebar.querySelector('.abyss-utility-links');
+                const hr=header.getBoundingClientRect(),links=sidebar.querySelector('.abyss-utility-links');
                 return {reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
                   lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
                   account:inside(sidebar.querySelector('.sidebar-account-badge')),
                   actions:inside(sidebar.querySelector('.sidebar-quick-actions')),maker:inside(sidebar.querySelector('.sidebar-maker')),
-                  headerPinned:getComputedStyle(header).position==='sticky'&&Math.abs(hr.top-sr.top)<2,frameFixed:Math.abs(sr.top)<1};
+                  headerPinned:getComputedStyle(header).position==='sticky'&&Math.abs(hr.top-headerTopBefore)<2,frameFixed:Math.abs(sr.top)<1};
               }""")
               if (not compact_bottom["reachedEnd"] or not compact_bottom["lastNavVisible"] or compact_bottom["projectLinks"]!=5
                   or not compact_bottom["account"] or not compact_bottom["actions"] or not compact_bottom["maker"]
@@ -1284,15 +1287,18 @@ jobs:
                   raise SystemExit("Tablet drawer is clipped, overflowing, or missing menu entries: " + repr(tablet_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-tablet-768.png", full_page=False)
               tablet_bottom=mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');sidebar.scrollTop=sidebar.scrollHeight;
+                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav'),
+                  links=sidebar.querySelector('.abyss-utility-links'),header=sidebar.querySelector('.side-brand'),
+                  headerTopBefore=header.getBoundingClientRect().top;
+                sidebar.scrollTop=sidebar.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=sidebar.getBoundingClientRect(),
-                  links=sidebar.querySelector('.abyss-utility-links'),header=sidebar.querySelector('.side-brand'),hr=header.getBoundingClientRect();
+                  hr=header.getBoundingClientRect();
                 return {reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
                   lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
                   account:inside(sidebar.querySelector('.sidebar-account-badge')),actions:inside(sidebar.querySelector('.sidebar-quick-actions')),
-                  maker:inside(sidebar.querySelector('.sidebar-maker')),headerPinned:getComputedStyle(header).position==='sticky'&&Math.abs(hr.top-sr.top)<2,
+                  maker:inside(sidebar.querySelector('.sidebar-maker')),headerPinned:getComputedStyle(header).position==='sticky'&&Math.abs(hr.top-headerTopBefore)<2,
                   frameFixed:Math.abs(sr.top)<1};
               }""")
               print("MOBILE_DRAWER_TABLET_BOTTOM=" + repr(tablet_bottom))
