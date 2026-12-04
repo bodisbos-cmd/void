@@ -1,43 +1,164 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="420" viewBox="0 0 1440 420" role="img" aria-label="کهکشان تیره با سیاره حلقه‌دار نقره‌ای">
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="420" viewBox="0 0 1440 420" role="img" aria-label="سیارهٔ دیجیتالی تیره با حلقهٔ نقره‌ای">
 <defs>
- <linearGradient id="space" x2="1" y2="1"><stop stop-color="#020203"/><stop offset=".5" stop-color="#09090c"/><stop offset="1" stop-color="#17171b"/></linearGradient>
- <radialGradient id="nebula"><stop stop-color="#a6a6b3" stop-opacity=".23"/><stop offset=".5" stop-color="#656571" stop-opacity=".09"/><stop offset="1" stop-color="#08080a" stop-opacity="0"/></radialGradient>
- <radialGradient id="planet"><stop stop-color="#53535d"/><stop offset=".45" stop-color="#25252c"/><stop offset=".82" stop-color="#08080b"/><stop offset="1" stop-color="#020203"/></radialGradient>
- <linearGradient id="ring"><stop stop-color="#9999a4" stop-opacity="0"/><stop offset=".28" stop-color="#d4d4df" stop-opacity=".2"/><stop offset=".5" stop-color="#f4f4fa" stop-opacity=".85"/><stop offset=".72" stop-color="#aaaab7" stop-opacity=".22"/><stop offset="1" stop-color="#9999a4" stop-opacity="0"/></linearGradient>
- <linearGradient id="beam"><stop stop-color="#f2f2fa" stop-opacity="0"/><stop offset=".5" stop-color="#f2f2fa" stop-opacity=".6"/><stop offset="1" stop-color="#f2f2fa" stop-opacity="0"/></linearGradient>
- <filter id="blur"><feGaussianBlur stdDeviation="22"/></filter>
- <clipPath id="planetClip"><circle cx="1010" cy="218" r="130"/></clipPath>
+  <linearGradient id="space" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="#020203"/>
+    <stop offset=".52" stop-color="#09090c"/>
+    <stop offset="1" stop-color="#151519"/>
+  </linearGradient>
+  <radialGradient id="nebula" cx="68%" cy="50%" r="54%">
+    <stop stop-color="#aaaab6" stop-opacity=".17"/>
+    <stop offset=".48" stop-color="#696975" stop-opacity=".065"/>
+    <stop offset="1" stop-color="#08080a" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="planet" cx="34%" cy="27%" r="78%">
+    <stop offset="0" stop-color="#666671"/>
+    <stop offset=".24" stop-color="#41414b"/>
+    <stop offset=".58" stop-color="#202027"/>
+    <stop offset=".84" stop-color="#09090d"/>
+    <stop offset="1" stop-color="#030304"/>
+  </radialGradient>
+  <linearGradient id="atmosphere" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="#f0f0f7" stop-opacity=".42"/>
+    <stop offset=".38" stop-color="#b9b9c5" stop-opacity=".13"/>
+    <stop offset="1" stop-color="#777783" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="ring" x1="0" y1="0" x2="1" y2=".15">
+    <stop stop-color="#8f8f9c" stop-opacity="0"/>
+    <stop offset=".2" stop-color="#bdbdc9" stop-opacity=".38"/>
+    <stop offset=".48" stop-color="#eeeeF5" stop-opacity=".88"/>
+    <stop offset=".62" stop-color="#c7c7d2" stop-opacity=".58"/>
+    <stop offset=".82" stop-color="#a4a4b0" stop-opacity=".28"/>
+    <stop offset="1" stop-color="#8f8f9c" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="ringEdge" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#fafaff" stop-opacity=".04"/>
+    <stop offset=".5" stop-color="#f4f4fb" stop-opacity=".66"/>
+    <stop offset="1" stop-color="#a9a9b5" stop-opacity=".08"/>
+  </linearGradient>
+  <linearGradient id="beam">
+    <stop stop-color="#e7e7f0" stop-opacity="0"/>
+    <stop offset=".5" stop-color="#e7e7f0" stop-opacity=".42"/>
+    <stop offset="1" stop-color="#e7e7f0" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+    <feGaussianBlur stdDeviation="18"/>
+  </filter>
+  <filter id="fineGlow" x="-30%" y="-30%" width="160%" height="160%">
+    <feGaussianBlur stdDeviation="4"/>
+  </filter>
+  <clipPath id="planetClip"><circle cx="1010" cy="218" r="130"/></clipPath>
 </defs>
+
+<!-- Deep, restrained background -->
 <rect width="1440" height="420" rx="26" fill="url(#space)"/>
 <ellipse cx="990" cy="220" rx="430" ry="300" fill="url(#nebula)"/>
-<ellipse cx="970" cy="218" rx="330" ry="110" fill="#a8a8b7" opacity=".06" filter="url(#blur)"><animate attributeName="opacity" values=".025;.1;.025" dur="9s" repeatCount="indefinite"/></ellipse>
+<ellipse cx="1000" cy="218" rx="255" ry="180" fill="#a7a7b5" opacity=".055" filter="url(#softGlow)">
+  <animate attributeName="opacity" values=".035;.075;.035" dur="11s" repeatCount="indefinite"/>
+</ellipse>
+
+<!-- Quiet system-like light traces -->
 <g fill="none" stroke="url(#beam)">
- <path d="M-40 355 L700 -25" stroke-width="2"><animate attributeName="opacity" values=".15;.75;.15" dur="8s" repeatCount="indefinite"/></path>
- <path d="M100 450 L850 -10" stroke-width="1.2"/>
- <path d="M470 440 L1120 -10" stroke-width="1.5"><animateTransform attributeName="transform" type="translate" values="0 0;18 0;0 0" dur="15s" repeatCount="indefinite"/></path>
- <path d="M790 450 L1470 30" stroke-width="1.4"/>
- <path d="M0 90 Q700 160 1440 80" stroke-width=".7" opacity=".25"><animate attributeName="opacity" values=".04;.3;.04" dur="10s" repeatCount="indefinite"/></path>
+  <path d="M-40 355 L700 -25" stroke-width="1.7" opacity=".42">
+    <animate attributeName="opacity" values=".12;.5;.12" dur="10s" repeatCount="indefinite"/>
+  </path>
+  <path d="M100 450 L850 -10" stroke-width="1" opacity=".26"/>
+  <path d="M470 440 L1120 -10" stroke-width="1.2" opacity=".3">
+    <animateTransform attributeName="transform" type="translate" values="0 0;12 0;0 0" dur="20s" repeatCount="indefinite"/>
+  </path>
+  <path d="M790 450 L1470 30" stroke-width="1.1" opacity=".3"/>
+  <path d="M0 90 Q700 160 1440 80" stroke-width=".65" opacity=".17">
+    <animate attributeName="opacity" values=".06;.2;.06" dur="12s" repeatCount="indefinite"/>
+  </path>
 </g>
+
+<!-- Sparse stars and data points -->
 <g fill="#dedee8">
- <circle cx="92" cy="62" r="1.4"><animate attributeName="opacity" values=".15;1;.15" dur="3.2s" repeatCount="indefinite"/></circle>
- <circle cx="214" cy="320" r="1.2"/><circle cx="370" cy="115" r="1.6"><animate attributeName="opacity" values="1;.2;1" dur="4s" repeatCount="indefinite"/></circle>
- <circle cx="550" cy="62" r="1.2"/><circle cx="680" cy="350" r="1.7"><animate attributeName="opacity" values=".2;1;.2" dur="5s" repeatCount="indefinite"/></circle>
- <circle cx="780" cy="100" r="1.3"/><circle cx="1270" cy="58" r="1.4"><animate attributeName="opacity" values=".15;.9;.15" dur="4.8s" repeatCount="indefinite"/></circle>
- <circle cx="1370" cy="320" r="1.1"/><circle cx="1180" cy="380" r="1.5"><animate attributeName="opacity" values=".9;.15;.9" dur="3.8s" repeatCount="indefinite"/></circle>
- <circle cx="880" cy="44" r="1.3"/><circle cx="300" cy="235" r="1.1"><animate attributeName="cy" values="235;180;235" dur="8s" repeatCount="indefinite"/></circle>
+  <circle cx="92" cy="62" r="1.25" opacity=".68"><animate attributeName="opacity" values=".2;.85;.2" dur="4.2s" repeatCount="indefinite"/></circle>
+  <circle cx="214" cy="320" r="1.05" opacity=".58"/>
+  <circle cx="370" cy="115" r="1.35" opacity=".65"><animate attributeName="opacity" values=".8;.18;.8" dur="5s" repeatCount="indefinite"/></circle>
+  <circle cx="550" cy="62" r="1.05" opacity=".5"/>
+  <circle cx="680" cy="350" r="1.4" opacity=".6"><animate attributeName="opacity" values=".2;.8;.2" dur="6s" repeatCount="indefinite"/></circle>
+  <circle cx="780" cy="100" r="1.1" opacity=".45"/>
+  <circle cx="1270" cy="58" r="1.2" opacity=".65"><animate attributeName="opacity" values=".2;.8;.2" dur="5.5s" repeatCount="indefinite"/></circle>
+  <circle cx="1370" cy="320" r="1" opacity=".48"/>
+  <circle cx="1180" cy="380" r="1.3" opacity=".65"><animate attributeName="opacity" values=".8;.2;.8" dur="4.4s" repeatCount="indefinite"/></circle>
+  <circle cx="880" cy="44" r="1.1" opacity=".45"/>
+  <circle cx="300" cy="235" r="1" opacity=".55"><animate attributeName="cy" values="235;210;235" dur="10s" repeatCount="indefinite"/></circle>
 </g>
-<ellipse cx="1010" cy="218" rx="255" ry="77" transform="rotate(-17 1010 218)" fill="none" stroke="url(#ring)" stroke-width="24" opacity=".85"><animateTransform attributeName="transform" type="rotate" values="-17 1010 218;-14 1010 218;-17 1010 218" dur="18s" repeatCount="indefinite"/></ellipse>
+
+<!-- Back half of the ring -->
+<g transform="rotate(-17 1010 218)" fill="none">
+  <ellipse cx="1010" cy="218" rx="260" ry="78" stroke="#777783" stroke-width="17" opacity=".18"/>
+  <ellipse cx="1010" cy="218" rx="260" ry="78" stroke="url(#ring)" stroke-width="10" opacity=".67"/>
+  <ellipse cx="1010" cy="218" rx="260" ry="78" stroke="#f1f1f8" stroke-width="1" opacity=".36"/>
+</g>
+
+<!-- Planet body -->
 <circle cx="1010" cy="218" r="130" fill="url(#planet)"/>
-<g clip-path="url(#planetClip)" opacity=".55" stroke="#9a9aa7" fill="none">
- <path d="M870 145 Q1000 110 1150 155" stroke-width="2"/>
- <path d="M875 180 Q1010 142 1145 190" stroke-width="1.4"/>
- <path d="M880 225 Q1010 194 1140 230" stroke-width="2"/>
- <path d="M900 275 Q1010 250 1120 280" stroke-width="1.2"/>
- <path d="M920 125 Q965 205 925 310" stroke-width="1.1" opacity=".6"/>
- <path d="M1040 90 Q1080 210 1045 345" stroke-width="1.1" opacity=".4"/>
+<circle cx="1010" cy="218" r="129.3" fill="none" stroke="url(#atmosphere)" stroke-width="1.8"/>
+<circle cx="1010" cy="218" r="133.5" fill="none" stroke="#d6d6e0" stroke-opacity=".075" stroke-width="1"/>
+
+<!-- Fine, deliberate surface geometry -->
+<g clip-path="url(#planetClip)" fill="none" stroke="#c3c3cf" stroke-linecap="round">
+  <g opacity=".22">
+    <path d="M876 152 Q1010 111 1144 152" stroke-width="1.25"/>
+    <path d="M872 181 Q1010 143 1148 181" stroke-width="1.05"/>
+    <path d="M872 218 Q1010 188 1148 218" stroke-width="1.25"/>
+    <path d="M878 255 Q1010 230 1142 255" stroke-width="1.05"/>
+    <path d="M895 286 Q1010 268 1125 286" stroke-width=".9"/>
+  </g>
+  <g opacity=".14">
+    <path d="M925 92 Q968 218 925 344" stroke-width="1.05"/>
+    <path d="M970 88 Q995 218 970 348" stroke-width=".8"/>
+    <path d="M1050 88 Q1025 218 1050 348" stroke-width=".8"/>
+    <path d="M1095 92 Q1052 218 1095 344" stroke-width="1.05"/>
+  </g>
+  <g stroke="#e2e2eb" opacity=".22" stroke-width="1">
+    <path d="M895 166 L914 158 L929 161 L944 151"/>
+    <path d="M1074 263 L1090 255 L1107 258 L1123 249"/>
+    <path d="M962 302 L980 296 L994 299"/>
+  </g>
+  <g fill="#d8d8e2" stroke="none" opacity=".48">
+    <circle cx="914" cy="158" r="1.8"/>
+    <circle cx="944" cy="151" r="1.45"/>
+    <circle cx="1090" cy="255" r="1.7"/>
+    <circle cx="1123" cy="249" r="1.35"/>
+    <circle cx="980" cy="296" r="1.25"/>
+  </g>
+  <ellipse cx="1068" cy="220" rx="104" ry="139" fill="#000006" opacity=".16" filter="url(#fineGlow)"/>
 </g>
-<ellipse cx="1010" cy="218" rx="260" ry="78" transform="rotate(-17 1010 218)" fill="none" stroke="url(#ring)" stroke-width="8" opacity=".85"><animateTransform attributeName="transform" type="rotate" values="-17 1010 218;-14 1010 218;-17 1010 218" dur="18s" repeatCount="indefinite"/></ellipse>
-<circle cx="1010" cy="218" r="135" fill="none" stroke="#e7e7ef" stroke-opacity=".12" stroke-width="1.5"/>
-<circle cx="1010" cy="218" r="4" fill="#f0f0f8" opacity=".7"><animate attributeName="opacity" values=".2;.9;.2" dur="5s" repeatCount="indefinite"/></circle>
-<path d="M0 390 Q700 350 1440 392" stroke="url(#beam)" fill="none" stroke-width="1"/>
+
+<!-- Restrained digital markers around the orbital path -->
+<g transform="rotate(-17 1010 218)" fill="none" stroke="#d5d5df" stroke-linecap="round">
+  <path d="M755 218 A255 76 0 0 1 1265 218" stroke-width="1" stroke-dasharray="2 9" opacity=".28"/>
+  <path d="M760 218 l-9 -4 M1260 218 l9 -4" stroke-width="1.2" opacity=".38"/>
+  <path d="M805 171 l-5 -8 M1215 171 l5 -8" stroke-width="1" opacity=".3"/>
+  <circle cx="780" cy="196" r="2.2" fill="#d9d9e3" stroke="none" opacity=".5">
+    <animate attributeName="opacity" values=".24;.7;.24" dur="6s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="1240" cy="240" r="1.8" fill="#d9d9e3" stroke="none" opacity=".42"/>
+</g>
+
+<!-- Front edge of the ring, cleanly separated from the planet -->
+<g transform="rotate(-17 1010 218)" fill="none">
+  <path d="M750 218 A260 78 0 0 0 1270 218" stroke="#bcbcc8" stroke-width="15" opacity=".2"/>
+  <path d="M750 218 A260 78 0 0 0 1270 218" stroke="url(#ring)" stroke-width="9" opacity=".82">
+    <animate attributeName="opacity" values=".72;.9;.72" dur="9s" repeatCount="indefinite"/>
+  </path>
+  <path d="M750 218 A260 78 0 0 0 1270 218" stroke="url(#ringEdge)" stroke-width="1.25" opacity=".85"/>
+</g>
+
+<!-- Tiny central system marker -->
+<g transform="translate(1010 218)" fill="none" stroke="#ececf4" stroke-linecap="round">
+  <circle r="5" stroke-width=".7" opacity=".25"/>
+  <path d="M-9 0 H-5 M5 0 H9 M0 -9 V-5 M0 5 V9" stroke-width=".75" opacity=".35"/>
+  <circle r="1.7" fill="#f0f0f8" stroke="none" opacity=".72">
+    <animate attributeName="opacity" values=".35;.8;.35" dur="5.6s" repeatCount="indefinite"/>
+  </circle>
+</g>
+
+<!-- Gentle orbital motion -->
+<g fill="none" stroke="#e0e0e9" opacity=".22">
+  <path d="M0 390 Q700 350 1440 392" stroke="url(#beam)" stroke-width=".9"/>
+</g>
 </svg>
