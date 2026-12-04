@@ -581,9 +581,9 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
     if not admin_ids:
         return False
     caption = (
-        "رسید جدید شارژ کیف پول\\n"
-        f"کاربر تلگرام: {payment['telegram_id']}\\n"
-        f"مبلغ درخواستی: {_format_toman(payment['amount_toman'])}\\n"
+        "رسید جدید شارژ کیف پول\n"
+        f"کاربر تلگرام: {payment['telegram_id']}\n"
+        f"مبلغ درخواستی: {_format_toman(payment['amount_toman'])}\n"
         f"شناسه: {payment['id'][:12]}"
     )
     markup = {"inline_keyboard": [[
