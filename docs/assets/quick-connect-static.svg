@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="210" viewBox="0 0 1200 210" role="img" aria-label="سه مرحلهٔ اتصال: دریافت اشتراک، وارد کردن در برنامه، اتصال">
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#030304"/><stop offset="1" stop-color="#17171b"/></linearGradient>
+ <linearGradient id="silver" x2="1" y2="0"><stop stop-color="#888894"/><stop offset=".5" stop-color="#e4e4ec"/><stop offset="1" stop-color="#888894"/></linearGradient>
+</defs>
+<rect width="1200" height="210" rx="22" fill="url(#bg)"/>
+<g fill="none" stroke="#bdbdc8" stroke-opacity=".38" stroke-width="1.2">
+ <rect x="70" y="34" width="290" height="142" rx="17" fill="#111114" fill-opacity=".8"/>
+ <rect x="455" y="34" width="290" height="142" rx="17" fill="#111114" fill-opacity=".8"/>
+ <rect x="840" y="34" width="290" height="142" rx="17" fill="#111114" fill-opacity=".8"/>
+ <path d="M365 105H443M750 105H828" stroke="url(#silver)" stroke-width="2"/>
+</g>
+<g fill="#cfcfd9" opacity=".88" font-family="sans-serif" font-size="13" text-anchor="middle">
+ <text x="215" y="151">دریافت لینک اشتراک</text>
+ <text x="600" y="151">وارد کردن در برنامه</text>
+ <text x="985" y="151">اتصال</text>
+</g>
+<g fill="none" stroke="#e8e8f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M190 67h50l16 16v35h-66zM240 67v17h16M202 99h40M202 110h30"/>
+ <rect x="577" y="63" width="46" height="62" rx="8"/><path d="M587 76h26M587 87h26M587 98h17M587 111l8 7 17-19"/>
+ <circle cx="985" cy="94" r="27"/><path d="M971 95l10 10 19-23"/>
+</g>
+<g fill="#f0f0f6" font-family="monospace" font-size="10" opacity=".55">
+ <text x="91" y="56">01</text><text x="476" y="56">02</text><text x="861" y="56">03</text>
+</g>
+<g fill="#dddde6"><path d="M435 99l10 6-10 6zM820 99l10 6-10 6z"/></g>
+<path d="M35 191H1165" stroke="url(#silver)" stroke-width=".8" opacity=".28"/>
+</svg>
