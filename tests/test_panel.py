@@ -1615,6 +1615,18 @@ def test_profiles_have_no_per_profile_account_capacity(client):
     )
     assert moved.status_code == 200, moved.text
 
+    # Retired limits are removed from persistent settings, not merely hidden.
+    with panel.db() as conn:
+        conn.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?)",
+            ("profile_max_clients:ws", "1"),
+        )
+    panel.init_db()
+    with panel.db() as conn:
+        assert conn.execute(
+            "SELECT 1 FROM settings WHERE key LIKE 'profile_max_clients:%'"
+        ).fetchone() is None
+
 
 def test_bootstrap_file_never_resets_a_changed_admin_password(client, tmp_path):
     # A bootstrap file may remain on the persistent volume after the owner changes
