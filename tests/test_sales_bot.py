@@ -93,6 +93,16 @@ def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_dedupli
     assert sales_bot._parse_admin_ids("123456789, 987654321\n234567890;123456789") == [
         "123456789", "987654321", "234567890"
     ]
+    assert sales_bot._parse_admin_ids("۱۲۳۴۵۶۷۸۹، ٩٨٧٦٥٤٣٢١") == [
+        "123456789", "987654321"
+    ]
+    assert sales_bot._parse_admin_roles(
+        "۱۲۳۴۵۶۷۸۹=owner\n٩٨٧٦٥٤٣٢١=payments", ["123456789", "987654321"]
+    ) == {"123456789": "owner", "987654321": "payments"}
+    with pytest.raises(ValueError):
+        sales_bot._parse_admin_roles(
+            "۱۲۳۴۵۶۷۸۹=owner\n123456789=support", ["123456789"]
+        )
     for invalid in ("", "1234", "123456789,not-an-id", ",".join(str(100000+i) for i in range(21))):
         with pytest.raises(ValueError):
             sales_bot._parse_admin_ids(invalid)
