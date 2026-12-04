@@ -95,13 +95,15 @@ def test_telegram_admin_roles_are_validated_and_enforced(runtime):
     assert not sales_bot._admin_can(panel, "987654321", "payments")
 
 
-def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_deduplicates():
-    assert sales_bot._parse_admin_ids("123456789, 987654321\n234567890;123456789") == [
+def test_parse_multiple_telegram_admin_ids_normalizes_digits_and_rejects_duplicates():
+    assert sales_bot._parse_admin_ids("123456789, 987654321\n234567890") == [
         "123456789", "987654321", "234567890"
     ]
     assert sales_bot._parse_admin_ids("۱۲۳۴۵۶۷۸۹، ٩٨٧٦٥٤٣٢١") == [
         "123456789", "987654321"
     ]
+    with pytest.raises(ValueError):
+        sales_bot._parse_admin_ids("123456789,۱۲۳۴۵۶۷۸۹")
     assert sales_bot._parse_admin_roles(
         "۱۲۳۴۵۶۷۸۹=owner\n٩٨٧٦٥٤٣٢١=payments", ["123456789", "987654321"]
     ) == {"123456789": "owner", "987654321": "payments"}
