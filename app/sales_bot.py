@@ -1182,6 +1182,7 @@ def install_sales_bot(app, panel):
             "admin_telegram_id": _setting(panel, "sales_bot_admin_id"),
             "admin_telegram_ids": _admin_ids(panel),
             "admin_roles": _setting(panel, "sales_bot_admin_roles", "{}"),
+            "bot_display_name": _bot_display_name(panel),
             "bot_description": _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION),
             "bot_short_description": _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION),
             "welcome_message": _setting(panel, "sales_bot_welcome_message", DEFAULT_WELCOME_MESSAGE),
@@ -1201,7 +1202,7 @@ def install_sales_bot(app, panel):
     async def save_sales_bot_settings(request: Request):
         owner(request)
         body = await request.json()
-        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "bot_description", "bot_short_description", "welcome_message", "menu_labels", "faq_text", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
+        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "bot_display_name", "bot_description", "bot_short_description", "welcome_message", "menu_labels", "faq_text", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
             raise HTTPException(422, "Unsupported sales bot settings")
         token = str(body.get("token") or "").strip()
         current = _setting(panel, "sales_bot_token")
@@ -1228,6 +1229,9 @@ def install_sales_bot(app, panel):
             raise HTTPException(422, "Assign exactly one role to every Telegram admin")
         if admin_ids and "owner" not in admin_roles.values():
             raise HTTPException(422, "At least one Telegram admin must have the owner role")
+        bot_display_name = str(body.get("bot_display_name", _bot_display_name(panel)) or DEFAULT_BOT_DISPLAY_NAME).strip() or DEFAULT_BOT_DISPLAY_NAME
+        if not 2 <= len(bot_display_name) <= 64 or any(ord(ch) < 32 for ch in bot_display_name):
+            raise HTTPException(422, "Telegram bot display name must be 2 to 64 printable characters")
         bot_description = str(body.get("bot_description") or DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
         bot_short_description = str(body.get("bot_short_description") or DEFAULT_BOT_SHORT_DESCRIPTION).strip() or DEFAULT_BOT_SHORT_DESCRIPTION
         welcome_message = str(body.get("welcome_message") or DEFAULT_WELCOME_MESSAGE).strip() or DEFAULT_WELCOME_MESSAGE
@@ -1295,6 +1299,7 @@ def install_sales_bot(app, panel):
             _set_setting(panel, "sales_bot_username", "")
         _set_setting(panel, "sales_bot_admin_id", admin_id)
         _set_setting(panel, "sales_bot_admin_roles", json.dumps(admin_roles, separators=(",", ":")))
+        _set_setting(panel, "sales_bot_display_name", bot_display_name)
         _set_setting(panel, "sales_bot_bot_description", bot_description)
         _set_setting(panel, "sales_bot_bot_short_description", bot_short_description)
         _set_setting(panel, "sales_bot_welcome_message", welcome_message)
