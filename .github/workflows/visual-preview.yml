@@ -1131,7 +1131,7 @@ jobs:
               expected_project_links=("GitHub","ستاره دادن","حمایت","تلگرام","نمایش دوبارهٔ پیام حمایت")
               if (not drawer_layers["links"] or len(drawer_layers["projectLinks"])!=5
                   or not all(link["visible"] and link["height"]>0 for link in drawer_layers["projectLinks"])
-                  or not all(any(label in link["label"] for label in drawer_layers["projectLinks"]) for label in expected_project_links)):
+                  or not all(any(label in link["label"] for link in drawer_layers["projectLinks"]) for label in expected_project_links)):
                   raise SystemExit("Project links are missing or hidden inside the scrollable drawer: " + repr(drawer_layers))
               nav_accessibility = mobile.evaluate("""() => {
                 const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');
