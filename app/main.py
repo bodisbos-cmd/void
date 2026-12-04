@@ -4752,53 +4752,115 @@ html[data-abyss-theme="paper"]{
 
 
 ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
-/* Mobile drawer: it fills the visible viewport and owns one continuous scroll surface. */
+/* One consistent scroll model:
+   - the document/workspace owns page scrolling;
+   - the sidebar frame stays fixed to the viewport;
+   - only the navigation list scrolls inside the sidebar.
+*/
+html body main.app-shell>aside.sidebar{
+ display:flex!important;flex-direction:column!important;align-self:stretch!important;
+ box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
+ min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
+ overscroll-behavior:contain!important;scrollbar-width:none!important
+}
+html body main.app-shell>aside.sidebar>.side-brand,
+html body main.app-shell>aside.sidebar>.side-caption,
+html body main.app-shell>aside.sidebar>.abyss-utility-links,
+html body main.app-shell>aside.sidebar>.sidebar-account-badge,
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
+html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important;min-width:0!important}
+html body main.app-shell>aside.sidebar>.side-nav{
+ display:flex!important;flex:1 1 0%!important;flex-direction:column!important;
+ min-height:0!important;height:auto!important;max-height:none!important;
+ overflow-x:hidden!important;overflow-y:auto!important;
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important;
+ touch-action:pan-y!important;scrollbar-width:thin!important;
+ scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
+ gap:3px!important;padding:3px 0 10px!important
+}
+html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
+ flex:0 0 auto!important;min-height:35px!important;padding:7px 8px!important;
+ line-height:1.35!important;white-space:normal!important
+}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar{width:5px}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-track{background:transparent}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-thumb{
+ background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
+}
+html body main.app-shell>#abyssMenuShade{
+ position:fixed!important;inset:0!important;background:rgba(5,6,8,.46)!important;
+ z-index:10020!important;backdrop-filter:blur(1.5px)!important;
+ -webkit-backdrop-filter:blur(1.5px)!important
+}
+html body main.app-shell>aside.sidebar{z-index:10030!important}
+/* Phone and compact tablet: off-canvas drawer; page scroll resumes as soon as it closes. */
 @media(max-width:850px){
- html body main.app-shell>aside.sidebar,
- html.void-touch-compact body main.app-shell>aside.sidebar{
-  display:flex!important;flex-direction:column!important;align-self:stretch!important;
+ html,html body{min-height:100%!important;height:auto!important;overflow-x:hidden!important;overflow-y:auto!important}
+ html body main.app-shell{min-height:100dvh!important;height:auto!important;overflow:visible!important}
+ html body main.app-shell>aside.sidebar,html.void-touch-compact body main.app-shell>aside.sidebar{
   position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
-  box-sizing:border-box!important;width:min(320px,88vw)!important;max-width:88vw!important;
-  height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
-  overflow-x:hidden!important;overflow-y:auto!important;
-  -webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important;touch-action:pan-y!important;
-  scrollbar-width:thin!important;
-  scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
-  background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important;
+  width:min(320px,88vw)!important;max-width:88vw!important;height:100vh!important;height:100dvh!important;
+  min-height:0!important;max-height:100dvh!important;overflow:hidden!important;transform:translateX(105%)!important;
+  visibility:hidden!important;pointer-events:none!important;transition:transform .2s ease,visibility .2s ease!important;
+  box-shadow:-18px 0 55px rgba(0,0,0,.26)!important;background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important
+ }
+ html body.abyss-menu-open main.app-shell>aside.sidebar,html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important;transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar,html.void-touch-compact body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+  transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
  }
  html body main.app-shell>aside.sidebar>.side-brand{
-  position:relative!important;top:auto!important;z-index:auto!important;
-  flex:0 0 auto!important;min-height:52px!important;
-  padding-top:calc(8px + env(safe-area-inset-top))!important;
+  position:relative!important;top:auto!important;z-index:auto!important;min-height:48px!important;margin:0 0 5px!important;
+  padding-top:calc(8px + env(safe-area-inset-top))!important
  }
  html body main.app-shell>aside.sidebar>.side-nav{
-  display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
-  min-height:max-content!important;height:auto!important;max-height:none!important;
-  overflow:visible!important;overflow-x:visible!important;overflow-y:visible!important;
-  overscroll-behavior:visible!important;-webkit-overflow-scrolling:auto!important;
-  gap:3px!important;padding:3px 0 12px!important;
+  flex:1 1 0%!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;
+  gap:3px!important;padding:3px 0 8px!important
  }
- html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
-  display:flex!important;flex:0 0 auto!important;
-  min-height:38px!important;padding:8px 9px!important;
-  line-height:1.35!important;white-space:normal!important;
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:35px!important;padding:7px 8px!important;font-size:11.5px!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;flex:0 0 auto!important;
+  gap:4px!important;margin:5px 3px 6px!important;padding:0!important
  }
- html body main.app-shell>aside.sidebar>.side-caption,
- html body main.app-shell>aside.sidebar>.abyss-utility-links,
- html body main.app-shell>aside.sidebar>.sidebar-account-badge,
- html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
- html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important;min-width:0!important}
- html body main.app-shell>aside.sidebar>.abyss-utility-links{margin:8px 3px 10px!important}
- html body main.app-shell>aside.sidebar>.sidebar-maker{margin-bottom:calc(8px + env(safe-area-inset-bottom))!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links a{
+  display:flex!important;min-width:0!important;max-width:100%!important;min-height:30px!important;height:auto!important;
+  padding:4px 5px!important;align-items:center!important;justify-content:center!important;text-align:center!important;
+  white-space:normal!important;overflow-wrap:anywhere!important;font-size:10px!important;line-height:1.2!important
+ }
+ html body main.app-shell>aside.sidebar>.abyss-utility-links a:last-child{grid-column:1/-1!important}
+ html body main.app-shell>aside.sidebar>.side-caption{margin:4px 0 2px!important;padding-top:0!important}
+ html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin:3px 3px 0!important;min-height:38px!important;padding:5px 7px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin:4px 3px 0!important;padding-top:5px!important;gap:4px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{
+  min-width:0!important;min-height:32px!important;padding:5px!important;font-size:10px!important;
+  white-space:normal!important;overflow-wrap:anywhere!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-maker{
+  margin-top:4px!important;padding:5px 7px calc(5px + env(safe-area-inset-bottom))!important;font-size:9.5px!important;line-height:1.3!important
+ }
  html body.abyss-menu-open{overflow:hidden!important;overscroll-behavior:none!important}
- html body main.app-shell>#abyssMenuShade{position:fixed!important;inset:0!important}
- html body main.app-shell>aside.sidebar::-webkit-scrollbar{width:5px}
- html body main.app-shell>aside.sidebar::-webkit-scrollbar-track{background:transparent}
- html body main.app-shell>aside.sidebar::-webkit-scrollbar-thumb{
-  background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
+ html body main.app-shell>#abyssMenuShade{display:block!important}
+ html body main.app-shell>#menuToggle{
+  position:fixed!important;top:max(8px,env(safe-area-inset-top))!important;right:max(6px,env(safe-area-inset-right))!important;
+  left:auto!important;bottom:auto!important;z-index:10021!important;display:inline-flex!important;
+  align-items:center!important;justify-content:center!important;width:42px!important;min-width:42px!important;
+  height:42px!important;min-height:42px!important;margin:0!important;padding:0!important
  }
+ html body.abyss-menu-open main.app-shell>#menuToggle{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
 }
-/* On a touch device in desktop-site mode, keep the real desktop grid and rail. */
+@media(max-width:850px) and (max-height:680px){
+ html body main.app-shell>aside.sidebar>.side-brand{min-height:40px!important;margin-bottom:3px!important;padding-top:calc(5px + env(safe-area-inset-top))!important}
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:0!important;gap:2px!important;padding:2px 0 5px!important}
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:29px!important;padding:4px 6px!important;font-size:10.5px!important;line-height:1.2!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links{gap:3px!important;margin:3px 3px 4px!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links a{min-height:25px!important;padding:3px!important;font-size:9px!important}
+ html body main.app-shell>aside.sidebar>.side-caption{margin:2px 0 1px!important;font-size:9px!important;line-height:1.15!important}
+ html body main.app-shell>aside.sidebar>.sidebar-account-badge{min-height:33px!important;margin-top:2px!important;padding:4px 6px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin-top:2px!important;padding-top:3px!important;gap:3px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{min-height:26px!important;padding:3px!important;font-size:9px!important;line-height:1.15!important}
+ html body main.app-shell>aside.sidebar>.sidebar-maker{margin-top:2px!important;padding:3px 5px calc(3px + env(safe-area-inset-bottom))!important;font-size:8.5px!important}
+}
 @media(min-width:851px){
  html body main.app-shell{display:grid!important;min-height:100dvh!important}
  html body main.app-shell>aside.sidebar{
@@ -4807,16 +4869,19 @@ ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
   overflow:hidden!important;transform:none!important;visibility:visible!important;pointer-events:auto!important
  }
  html body main.app-shell>aside.sidebar>.side-nav{
-  display:flex!important;flex:1 1 0%!important;min-height:0!important;
-  overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important
+  display:flex!important;flex:1 1 0%!important;min-height:0!important;overflow-x:hidden!important;
+  overflow-y:auto!important;overscroll-behavior:contain!important
  }
- html body main.app-shell>#menuToggle{display:none!important}
- html body main.app-shell>#abyssMenuShade{display:none!important}
+ html body main.app-shell>#menuToggle,html body main.app-shell>#abyssMenuShade{display:none!important}
 }
 @media(min-width:851px) and (max-width:1150px){
  html body main.app-shell{grid-template-columns:190px minmax(0,1fr)!important}
  html body main.app-shell>aside.sidebar{width:190px!important}
  html body main.app-shell>.workspace{min-width:0!important;width:100%!important;max-width:none!important}
+}
+@media(min-width:1151px){
+ html body main.app-shell{grid-template-columns:258px minmax(0,1fr)!important}
+ html body main.app-shell>aside.sidebar{width:258px!important}
 }
 </style>"""
 

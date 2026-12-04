@@ -1123,8 +1123,10 @@ jobs:
                   raise SystemExit("The close button must appear once inside the drawer header: " + repr(drawer_layers))
               if drawer_layers["sidebarLogoCount"] != 0:
                   raise SystemExit("The sidebar repeats the login logo: " + repr(drawer_layers))
-              if drawer_layers["sidebarOverflowY"] not in ("auto","scroll") or drawer_layers["navOverflowY"] in ("auto","scroll"):
-                  raise SystemExit("Mobile drawer must use one outer scroll surface, not a nested navigation scroller: " + repr(drawer_layers))
+              if (drawer_layers["sidebarOverflowY"] not in ("hidden","clip")
+                  or drawer_layers["navOverflowY"] not in ("auto","scroll")
+                  or drawer_layers["navScrollHeight"] <= drawer_layers["navClientHeight"]+2):
+                  raise SystemExit("Mobile drawer frame must stay fixed while only its navigation list scrolls: " + repr(drawer_layers))
               expected_project_links=("GitHub","ستاره دادن","حمایت","تلگرام","نمایش دوبارهٔ پیام حمایت")
               if (not drawer_layers["links"] or len(drawer_layers["projectLinks"])!=5
                   or not all(link["visible"] for link in drawer_layers["projectLinks"])
@@ -1132,101 +1134,102 @@ jobs:
                   or drawer_layers["links"]["top"]<0 or drawer_layers["links"]["bottom"]>drawer_layers["accountCaption"]["top"]+1):
                   raise SystemExit("Project links are missing, hidden, or outside the fixed drawer footer: " + repr(drawer_layers))
               nav_accessibility = mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'), nav=sidebar.querySelector('.side-nav');
-                const style=e=>getComputedStyle(e);
-                const all=[...nav.querySelectorAll('.nav-item')];
+                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');
+                const style=e=>getComputedStyle(e),all=[...nav.querySelectorAll('.nav-item')];
                 const items=all.filter(e=>style(e).display!=='none'&&style(e).visibility!=='hidden'
                   &&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
-                const checks=[];
-                for(const item of items){
-                  item.scrollIntoView({block:'nearest',inline:'nearest'});
-                  const r=item.getBoundingClientRect(),s=sidebar.getBoundingClientRect();
-                  checks.push({label:item.textContent.trim(),inside:r.top>=s.top-1&&r.bottom<=s.bottom+1,
-                    width:r.width,height:r.height});
-                }
-                const middle=items[Math.floor(items.length/2)];
-                if(middle) middle.scrollIntoView({block:'center',inline:'nearest'});
-                return {count:items.length,labels:items.map(e=>e.textContent.trim()),
-                  allReachable:checks.length>0&&checks.every(x=>x.inside&&x.width>0&&x.height>0),
+                nav.scrollTop=0;const firstTop=sidebar.getBoundingClientRect().top;nav.scrollTop=nav.scrollHeight;
+                const last=items[items.length-1],lr=last?.getBoundingClientRect(),nr=nav.getBoundingClientRect();
+                const scrollWorked=nav.scrollHeight>nav.clientHeight+2&&nav.scrollTop>0;
+                const lastReachable=!!lr&&lr.top>=nr.top-1&&lr.bottom<=nr.bottom+1;
+                const frame=sidebar.getBoundingClientRect();
+                return {count:items.length,labels:items.map(e=>e.textContent.trim()),navScrollHeight:nav.scrollHeight,
+                  navClientHeight:nav.clientHeight,navScrollTop:nav.scrollTop,scrollWorked,lastReachable,
                   sidebarOverflowY:style(sidebar).overflowY,navOverflowY:style(nav).overflowY,
-                  sidebarScrollHeight:sidebar.scrollHeight,sidebarClientHeight:sidebar.clientHeight};
+                  frameTop:frame.top,frameBottom:frame.bottom,frameStayedFixed:Math.abs(frame.top-firstTop)<1};
               }""")
               print("MOBILE_DRAWER_NAV_ACCESSIBILITY=" + repr(nav_accessibility), flush=True)
-              if nav_accessibility["count"] < 8 or not nav_accessibility["allReachable"]:
-                  raise SystemExit("One or more mobile drawer navigation items are missing or cannot be reached by scrolling: " + repr(nav_accessibility))
+              if (nav_accessibility["count"] < 8 || !nav_accessibility["scrollWorked"]
+                  || !nav_accessibility["lastReachable"] || !nav_accessibility["frameStayedFixed"]):
+                  raise SystemExit("Mobile navigation does not scroll independently inside a fixed drawer: " + repr(nav_accessibility))
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=Math.round(document.querySelector('#sidebar .side-nav').scrollHeight/2)")
               capture_screenshot(mobile, out / "10-mobile-menu-middle.png", full_page=False)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               drawer_bottom = mobile.evaluate(r"""() => {
-                const sidebar=document.getElementById('sidebar'), nav=sidebar.querySelector('.side-nav'),
-                  links=sidebar.querySelector('.abyss-utility-links'), account=sidebar.querySelector('.sidebar-account-badge'),
-                  actions=sidebar.querySelector('.sidebar-quick-actions'), maker=sidebar.querySelector('.sidebar-maker');
-                sidebar.scrollTop=sidebar.scrollHeight;
+                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav'),
+                  links=sidebar.querySelector('.abyss-utility-links'),account=sidebar.querySelector('.sidebar-account-badge'),
+                  actions=sidebar.querySelector('.sidebar-quick-actions'),maker=sidebar.querySelector('.sidebar-maker');
+                nav.scrollTop=nav.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
-                const header=sidebar.querySelector('.side-brand'), firstNav=sidebar.querySelector('.side-nav .nav-item');
-                const lastNav=sidebar.querySelector('.side-nav .nav-item:last-child');
-                const headerStyle=header?getComputedStyle(header):null;
-                const hr=header?.getBoundingClientRect(),nr=firstNav?.getBoundingClientRect();
-                return {scrollTop:sidebar.scrollTop,scrollHeight:sidebar.scrollHeight,clientHeight:sidebar.clientHeight,
-                  reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
-                  hasSingleScroll:sidebar.scrollHeight>sidebar.clientHeight+1,
+                const insideNav=e=>{if(!e)return false;const r=e.getBoundingClientRect(),n=nav.getBoundingClientRect();return r.top>=n.top-1&&r.bottom<=n.bottom+1};
+                const header=sidebar.querySelector('.side-brand'),firstNav=nav.querySelector('.nav-item'),
+                  headerStyle=header?getComputedStyle(header):null,hr=header?.getBoundingClientRect(),nr=firstNav?.getBoundingClientRect(),
+                  sr=sidebar.getBoundingClientRect();
+                return {scrollTop:nav.scrollTop,scrollHeight:nav.scrollHeight,clientHeight:nav.clientHeight,
+                  reachedEnd:nav.scrollTop+nav.clientHeight>=nav.scrollHeight-2,hasNavScroll:nav.scrollHeight>nav.clientHeight+2,
                   footerVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
-                  lastNavVisible:inside(lastNav),
+                  lastNavVisible:insideNav(nav.querySelector('.nav-item:last-child')),
                   visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
-                  headerPosition:headerStyle?.position||'missing',
-                  headerUnpinned:!!headerStyle&&headerStyle.position!=='sticky'&&headerStyle.position!=='fixed',
-                  brandNavNoOverlap:!hr||!nr||hr.bottom<=nr.top+1||nr.bottom<=hr.top+1};
+                  headerPosition:headerStyle?.position||'missing',headerUnpinned:!!headerStyle&&headerStyle.position!=='sticky'&&headerStyle.position!=='fixed',
+                  brandNavNoOverlap:!hr||!nr||hr.bottom<=nr.top+1||nr.bottom<=hr.top+1,
+                  sidebarTop:sr.top,sidebarBottom:sr.bottom,sidebarHeight:sr.height,viewportHeight:innerHeight,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,navOverflowY:getComputedStyle(nav).overflowY};
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
-              if (not drawer_bottom["hasSingleScroll"] or not drawer_bottom["reachedEnd"]
+              if (not drawer_bottom["hasNavScroll"] or not drawer_bottom["reachedEnd"]
                   or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
                   or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerUnpinned"]
-                  or not drawer_bottom["brandNavNoOverlap"]):
-                  raise SystemExit("Full mobile drawer scroll does not reveal the complete navigation and footer: " + repr(drawer_bottom))
+                  or not drawer_bottom["brandNavNoOverlap"] or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
+                  or drawer_bottom["navOverflowY"] not in ("auto","scroll")
+                  or drawer_bottom["sidebarTop"]>1 or drawer_bottom["sidebarBottom"]<drawer_bottom["viewportHeight"]-1):
+                  raise SystemExit("Inner navigation scroll must reveal its last item without moving the fixed drawer or hiding its footer: " + repr(drawer_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
 
               # Short phone height: scroll the whole drawer rather than squeezing navigation
               # between permanently visible footer controls.
               mobile.set_viewport_size({"width":390,"height":568})
               mobile.wait_for_timeout(180)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               compact_drawer = mobile.evaluate("""() => {
                 const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');
                 const ids=['.side-brand','.abyss-utility-links','.sidebar-account-caption','.sidebar-account-badge',
                   '.sidebar-quick-caption','.sidebar-quick-actions','.sidebar-maker'];
                 const blocks=ids.map(sel=>{const e=sidebar.querySelector(sel);return {sel,exists:!!e,height:e?.getBoundingClientRect().height||0}});
-                const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
+                const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none'),nr=nav.getBoundingClientRect();
                 return {viewportHeight:innerHeight,sidebarHeight:sidebar.getBoundingClientRect().height,
                   sidebarScrollHeight:sidebar.scrollHeight,sidebarClientHeight:sidebar.clientHeight,
                   sidebarOverflowY:getComputedStyle(sidebar).overflowY,navOverflowY:getComputedStyle(nav).overflowY,
-                  blocks,navCount:navItems.length,visibleNavItems:navItems.filter(e=>{const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1}).length};
+                  navScrollHeight:nav.scrollHeight,navClientHeight:nav.clientHeight,navCount:navItems.length,
+                  visibleNavItems:navItems.filter(e=>{const r=e.getBoundingClientRect();return r.top>=nr.top-1&&r.bottom<=nr.bottom+1}).length,
+                  footerWithinViewport:blocks.filter(b=>!b.sel.includes('side-brand')).every(b=>b.exists&&b.height>0)};
               }""")
               print("MOBILE_DRAWER_COMPACT_HEIGHT=" + repr(compact_drawer))
-              if (compact_drawer["sidebarHeight"]>568 or compact_drawer["sidebarScrollHeight"]<=compact_drawer["sidebarClientHeight"]+1
-                  or compact_drawer["sidebarOverflowY"] not in ("auto","scroll")
-                  or compact_drawer["navOverflowY"] in ("auto","scroll")
-                  or compact_drawer["navCount"]<8 or not all(b["exists"] and b["height"]>0 for b in compact_drawer["blocks"])
-                  or compact_drawer["visibleNavItems"]<2):
-                  raise SystemExit("Short-height phone drawer is clipped or has an unusably compressed navigation area: " + repr(compact_drawer))
+              if (compact_drawer["sidebarHeight"]>568 || compact_drawer["sidebarScrollHeight"]>compact_drawer["sidebarClientHeight"]+2
+                  || compact_drawer["sidebarOverflowY"] not in ("hidden","clip") || compact_drawer["navOverflowY"] not in ("auto","scroll")
+                  || compact_drawer["navScrollHeight"]<=compact_drawer["navClientHeight"]+2 || compact_drawer["navCount"]<8
+                  || compact_drawer["visibleNavItems"]<1 || not compact_drawer["footerWithinViewport"]):
+                  raise SystemExit("Short-height phone must keep the drawer fixed and make only its navigation internally scrollable: " + repr(compact_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height.png", full_page=False)
               compact_bottom=mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar');
-                sidebar.scrollTop=sidebar.scrollHeight;
+                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');nav.scrollTop=nav.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
-                return {reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
-                  links:inside(sidebar.querySelector('.abyss-utility-links')),
-                  account:inside(sidebar.querySelector('.sidebar-account-badge')),
-                  actions:inside(sidebar.querySelector('.sidebar-quick-actions')),
-                  maker:inside(sidebar.querySelector('.sidebar-maker'))};
+                const insideNav=e=>{if(!e)return false;const r=e.getBoundingClientRect(),n=nav.getBoundingClientRect();return r.top>=n.top-1&&r.bottom<=n.bottom+1};
+                return {navReachedEnd:nav.scrollTop+nav.clientHeight>=nav.scrollHeight-2,
+                  lastNavVisible:insideNav(nav.querySelector('.nav-item:last-child')),
+                  links:inside(sidebar.querySelector('.abyss-utility-links')),account:inside(sidebar.querySelector('.sidebar-account-badge')),
+                  actions:inside(sidebar.querySelector('.sidebar-quick-actions')),maker:inside(sidebar.querySelector('.sidebar-maker')),
+                  frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
               }""")
-              if not compact_bottom["reachedEnd"] or not all(compact_bottom[k] for k in ("links","account","actions","maker")):
-                  raise SystemExit("Short-height phone cannot scroll to the complete drawer footer: " + repr(compact_bottom))
+              if not compact_bottom["navReachedEnd"] or not compact_bottom["lastNavVisible"]
+                  or not all(compact_bottom[k] for k in ("links","account","actions","maker","frameFixed")):
+                  raise SystemExit("Short-height phone cannot independently scroll its menu while keeping the drawer frame and footer visible: " + repr(compact_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height-bottom.png", full_page=False)
 
               # Narrowest supported phone width and touch landscape are both rendered with
               # the same single-scroll drawer contract.
               mobile.set_viewport_size({"width":320,"height":568})
               mobile.wait_for_timeout(150)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               narrow_drawer=mobile.evaluate("""() => {
                 const s=document.getElementById('sidebar'),n=s.querySelector('.side-nav');
                 return {width:innerWidth,drawerWidth:s.getBoundingClientRect().width,
@@ -1235,34 +1238,34 @@ jobs:
                   navCount:[...n.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
               if (narrow_drawer["drawerWidth"]>320 or narrow_drawer["documentWidth"]>321
-                  or narrow_drawer["scrollHeight"]<=narrow_drawer["clientHeight"]
-                  or narrow_drawer["overflowY"] not in ("auto","scroll") or narrow_drawer["navOverflowY"] in ("auto","scroll")
+                  or narrow_drawer["scrollHeight"]>narrow_drawer["clientHeight"]+2
+                  or narrow_drawer["overflowY"] not in ("hidden","clip") or narrow_drawer["navOverflowY"] not in ("auto","scroll")
                   or narrow_drawer["navCount"]<8):
                   raise SystemExit("320px phone drawer is clipped or missing menu entries: " + repr(narrow_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-320.png", full_page=False)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=document.getElementById('sidebar').scrollHeight")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=document.querySelector('#sidebar .side-nav').scrollHeight")
               capture_screenshot(mobile, out / "10-mobile-menu-compact-320-bottom.png", full_page=False)
 
               mobile.set_viewport_size({"width":844,"height":390})
               mobile.wait_for_timeout(150)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               landscape_drawer=mobile.evaluate("""() => {
                 const s=document.getElementById('sidebar'),n=s.querySelector('.side-nav');
                 return {width:innerWidth,height:innerHeight,drawerWidth:s.getBoundingClientRect().width,
                   scrollHeight:s.scrollHeight,clientHeight:s.clientHeight,overflowY:getComputedStyle(s).overflowY,
                   navOverflowY:getComputedStyle(n).overflowY,navCount:[...n.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
-              if (landscape_drawer["drawerWidth"]>844 or landscape_drawer["scrollHeight"]<=landscape_drawer["clientHeight"]
-                  or landscape_drawer["overflowY"] not in ("auto","scroll") or landscape_drawer["navOverflowY"] in ("auto","scroll")
+              if (landscape_drawer["drawerWidth"]>844 or landscape_drawer["scrollHeight"]>landscape_drawer["clientHeight"]+2
+                  or landscape_drawer["overflowY"] not in ("hidden","clip") or landscape_drawer["navOverflowY"] not in ("auto","scroll")
                   or landscape_drawer["navCount"]<8):
                   raise SystemExit("Landscape phone drawer is clipped or missing menu entries: " + repr(landscape_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390.png", full_page=False)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=document.getElementById('sidebar').scrollHeight")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=document.querySelector('#sidebar .side-nav').scrollHeight")
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390-bottom.png", full_page=False)
 
               mobile.set_viewport_size({"width":768,"height":1024})
               mobile.wait_for_timeout(150)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               tablet_drawer=mobile.evaluate("""() => {
                 const s=document.getElementById('sidebar'),n=s.querySelector('.side-nav');
                 const r=s.getBoundingClientRect();
@@ -1272,31 +1275,30 @@ jobs:
                   navCount:[...n.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
               if (tablet_drawer["drawerWidth"]>768 or tablet_drawer["documentWidth"]>769
-                  or tablet_drawer["overflowY"] not in ("auto","scroll") or tablet_drawer["navOverflowY"] in ("auto","scroll")
+                  or tablet_drawer["scrollHeight"]>tablet_drawer["clientHeight"]+2
+                  or tablet_drawer["overflowY"] not in ("hidden","clip") or tablet_drawer["navOverflowY"] not in ("auto","scroll")
                   or tablet_drawer["navCount"]<8):
                   raise SystemExit("Tablet drawer is clipped, overflowing, or missing menu entries: " + repr(tablet_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-tablet-768.png", full_page=False)
               tablet_bottom=mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar');
-                sidebar.scrollTop=sidebar.scrollHeight;
+                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');nav.scrollTop=nav.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
+                const insideNav=e=>{if(!e)return false;const r=e.getBoundingClientRect(),n=nav.getBoundingClientRect();return r.top>=n.top-1&&r.bottom<=n.bottom+1};
                 const links=sidebar.querySelector('.abyss-utility-links');
-                return {reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
-                  lastNavVisible:inside(sidebar.querySelector('.side-nav .nav-item:last-child')),
+                return {navReachedEnd:nav.scrollTop+nav.clientHeight>=nav.scrollHeight-2,
+                  lastNavVisible:insideNav(nav.querySelector('.nav-item:last-child')),
                   projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
-                  account:inside(sidebar.querySelector('.sidebar-account-badge')),
-                  actions:inside(sidebar.querySelector('.sidebar-quick-actions')),
-                  maker:inside(sidebar.querySelector('.sidebar-maker'))};
+                  account:inside(sidebar.querySelector('.sidebar-account-badge')),actions:inside(sidebar.querySelector('.sidebar-quick-actions')),
+                  maker:inside(sidebar.querySelector('.sidebar-maker')),frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
               }""")
               print("MOBILE_DRAWER_TABLET_BOTTOM=" + repr(tablet_bottom))
-              if (not tablet_bottom["reachedEnd"] or not tablet_bottom["lastNavVisible"]
-                  or tablet_bottom["projectLinks"]!=5 or not tablet_bottom["account"]
-                  or not tablet_bottom["actions"] or not tablet_bottom["maker"]):
-                  raise SystemExit("Tablet drawer bottom is clipped or does not expose its complete footer: " + repr(tablet_bottom))
+              if (not tablet_bottom["navReachedEnd"] or not tablet_bottom["lastNavVisible"] or tablet_bottom["projectLinks"]!=5
+                  or not tablet_bottom["account"] or not tablet_bottom["actions"] or not tablet_bottom["maker"] or not tablet_bottom["frameFixed"]):
+                  raise SystemExit("Tablet drawer must scroll only its navigation while keeping its frame and footer in place: " + repr(tablet_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-tablet-768-bottom.png", full_page=False)
               mobile.set_viewport_size({"width":390,"height":844})
               mobile.wait_for_timeout(120)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               mobile.set_viewport_size({"width":390,"height":844})
               mobile.wait_for_timeout(120)
               mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
@@ -1628,7 +1630,9 @@ jobs:
                       documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
                       rail:rect(rail),railPosition:rail?getComputedStyle(rail).position:'missing',
                       railVisibility:rail?getComputedStyle(rail).visibility:'missing',
-                      navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',navCount:nav?.querySelectorAll('.nav-item').length||0,
+                      navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',navScrollHeight:nav?.scrollHeight||0,
+                      navClientHeight:nav?.clientHeight||0,railOverflowY:rail?getComputedStyle(rail).overflowY:'missing',
+                      navCount:nav?.querySelectorAll('.nav-item').length||0,
                       workspace:rect(workspace),menuDisplay:menu?getComputedStyle(menu).display:'missing'};
                   }""")
                   print(profile_name.upper().replace("-","_")+"_LAYOUT="+repr(layout),flush=True)
@@ -1639,6 +1643,7 @@ jobs:
                       or layout["rail"]["bottom"]<layout["viewport"]["height"]-1
                       or layout["rail"]["height"]<layout["viewport"]["height"]-2 or layout["rail"]["width"]<150
                       or layout["navCount"]<8 or layout["navOverflowY"] not in ("auto","scroll")
+                      or layout["navScrollHeight"]<=layout["navClientHeight"]+2 or layout["railOverflowY"] not in ("hidden","clip")
                       or layout["menuDisplay"]!="none"
                       or max(layout["documentWidth"],layout["bodyWidth"])>layout["viewport"]["width"]+1
                       or not layout["workspace"] or layout["workspace"]["width"]<layout["viewport"]["width"]*.55):
@@ -1683,11 +1688,15 @@ jobs:
                   scroll=target.evaluate("""() => {
                     const before=scrollY,root=document.documentElement;
                     window.scrollTo(0,root.scrollHeight);const after=scrollY;window.scrollTo(0,before);
+                    const rail=document.getElementById('sidebar');
                     return {height:root.scrollHeight,viewport:innerHeight,scrollYAfterAttempt:after,
-                      bodyOverflow:getComputedStyle(document.body).overflowY,drawerOpen:document.body.classList.contains('abyss-menu-open')};
+                      bodyOverflow:getComputedStyle(document.body).overflowY,drawerOpen:document.body.classList.contains('abyss-menu-open'),
+                      railTop:rail?.getBoundingClientRect().top??null,railBottom:rail?.getBoundingClientRect().bottom??null};
                   }""")
                   print(profile_name.upper().replace("-","_")+"_PAGE_SCROLL="+repr(scroll),flush=True)
-                  if scroll["bodyOverflow"]=="hidden" or scroll["drawerOpen"] or (scroll["height"]>scroll["viewport"]+2 and scroll["scrollYAfterAttempt"]<=0):
+                  if (scroll["bodyOverflow"]=="hidden" or scroll["drawerOpen"]
+                      or (scroll["height"]>scroll["viewport"]+2 and scroll["scrollYAfterAttempt"]<=0)
+                      or scroll["railTop"]>1 or scroll["railBottom"]<scroll["viewport"]-1):
                       raise SystemExit(profile_name+" page content cannot scroll: "+repr(scroll))
                   context.close()
 
