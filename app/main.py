@@ -1308,12 +1308,12 @@ async function loadSalesBotSettings(){
   const adminIds=Array.isArray(d.admin_telegram_ids)?d.admin_telegram_ids:(d.admin_telegram_id||'').split(/[;,\s]+/).filter(Boolean);
   const roleGroups={owner:[],payments:[],support:[],viewer:[]};
   adminIds.forEach(id=>{const role=adminRoles[id]||'owner';(roleGroups[role]||roleGroups.viewer).push(id)});
-  document.getElementById('salesBotOwnerIds').value=roleGroups.owner.join('\\n');
-  document.getElementById('salesBotPaymentAdminIds').value=roleGroups.payments.join('\\n');
-  document.getElementById('salesBotSupportAdminIds').value=roleGroups.support.join('\\n');
-  document.getElementById('salesBotViewerAdminIds').value=roleGroups.viewer.join('\\n');
+  document.getElementById('salesBotOwnerIds').value=roleGroups.owner.join('\n');
+  document.getElementById('salesBotPaymentAdminIds').value=roleGroups.payments.join('\n');
+  document.getElementById('salesBotSupportAdminIds').value=roleGroups.support.join('\n');
+  document.getElementById('salesBotViewerAdminIds').value=roleGroups.viewer.join('\n');
   document.getElementById('salesBotAdminId').value=adminIds.join(',');
-  document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||'owner')).join('\\n');
+  document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||'owner')).join('\n');
   document.getElementById('salesBotDescription').value=d.bot_description||'';
   document.getElementById('salesBotShortDescription').value=d.bot_short_description||'';
   document.getElementById('salesBotWelcomeMessage').value=d.welcome_message||'';
@@ -1336,17 +1336,17 @@ function salesBotAdminAssignments(){
  const groups=[['owner','salesBotOwnerIds'],['payments','salesBotPaymentAdminIds'],['support','salesBotSupportAdminIds'],['viewer','salesBotViewerAdminIds']];
  const all=[],roles=[],seen=new Set();
  for(const [role,id] of groups){for(const value of parse(id)){
-  if(!/^\\d{5,20}$/.test(value))throw new Error('شناسه مدیر باید فقط شامل ۵ تا ۲۰ رقم انگلیسی باشد.');
+  if(!/^\d{5,20}$/.test(value))throw new Error('شناسه مدیر باید فقط شامل ۵ تا ۲۰ رقم باشد.');
   if(seen.has(value))throw new Error('یک شناسه در بیش از یک نقش وارد شده است: '+value);
   seen.add(value);all.push(value);roles.push(value+'='+role);
  }}
  if(all.length>20)throw new Error('حداکثر ۲۰ مدیر می‌توانی ثبت کنی.');
- return {admin_telegram_id:all.join(','),admin_roles:roles.join('\\n')};
+ return {admin_telegram_id:all.join(','),admin_roles:roles.join('\n')};
 }
 async function saveSalesBotSettings(){
  const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
  let admins;try{admins=salesBotAdminAssignments()}catch(e){if(status)status.textContent=e.message;return}
- const payload={token,...admins,bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
+ const payload={token,...admins,bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
  if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
  if(status)status.textContent='در حال ذخیره تنظیمات…';
  try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
