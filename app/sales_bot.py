@@ -91,11 +91,21 @@ def _faq_text(panel) -> str:
     return value or DEFAULT_FAQ_TEXT
 
 
+_TELEGRAM_DIGIT_TRANSLATION = str.maketrans(
+    "۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩",
+    "01234567890123456789",
+)
+
+
+def _normalize_telegram_digits(value: str) -> str:
+    return str(value or "").translate(_TELEGRAM_DIGIT_TRANSLATION)
+
+
 def _parse_admin_ids(value: str) -> list[str]:
     """Validate and normalize the comma/semicolon/newline-separated Telegram admin list."""
-    raw=str(value or "").replace(";",",").replace(chr(10),",").replace(chr(13),",")
+    raw=_normalize_telegram_digits(value).replace(";",",").replace(chr(10),",").replace(chr(13),",")
     parts=[item.strip() for item in raw.split(",") if item.strip()]
-    if not parts or len(parts)>20 or any(not item.isdigit() or not 5<=len(item)<=20 for item in parts):
+    if not parts or len(parts)>20 or any(not item.isascii() or not item.isdigit() or not 5<=len(item)<=20 for item in parts):
         raise ValueError("Telegram admin IDs must be 5 to 20 digits each (maximum 20 admins)")
     return list(dict.fromkeys(parts))
 
@@ -144,6 +154,7 @@ def _parse_admin_roles(value: str, admin_ids: list[str]) -> dict[str, str]:
         if "=" not in line:
             raise ValueError("Admin roles must use one Telegram ID=role per line")
         admin_id, role = (part.strip() for part in line.split("=", 1))
+        admin_id = _normalize_telegram_digits(admin_id)
         if admin_id not in admin_ids or role not in {"owner", "payments", "support", "viewer"}:
             raise ValueError("Each admin role must reference a configured Telegram ID and a supported role")
         if admin_id in roles:
