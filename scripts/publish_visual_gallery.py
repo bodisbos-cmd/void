@@ -8,18 +8,11 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 CAPTURES = {
-    "login-desktop.jpg": "01-login-desktop.png",
     "dashboard-desktop.jpg": "02-dashboard-desktop.png",
+    "dashboard-mobile.jpg": "09-dashboard-mobile.png",
     "users-desktop.jpg": "03-users-desktop.png",
     "create-service-desktop.jpg": "04-create-desktop.png",
-    "profiles-desktop.jpg": "06-protocols-desktop.png",
-    "settings-desktop.jpg": "08-settings-desktop.png",
-    "dashboard-mobile.jpg": "09-dashboard-mobile.png",
-    "menu-compact-320.jpg": "10-mobile-menu-compact-320.png",
-    "dashboard-tablet.jpg": "13-dashboard-tablet.png",
-    "android-desktop-site-salesbot.jpg": "20-android-desktop-site-980x844-salesbot.png",
     "sales-bot-desktop.jpg": "21-salesbot-desktop.png",
-    "sales-bot-mobile.jpg": "22-salesbot-mobile.png",
 }
 
 def save_jpeg(source: Path, destination: Path, max_width: int = 850, crop_height: int | None = None) -> None:
@@ -105,10 +98,9 @@ def main() -> None:
             raise SystemExit(f"Missing expected visual-preview capture: {source_name}")
         save_jpeg(source, args.output / target, max_width=850 if "mobile" not in target and "320" not in target else 520, crop_height=844 if target == "sales-bot-mobile.jpg" else None)
 
-    save_jpeg(dashboard, args.output / "dashboard-desktop.jpg", max_width=900)
     make_showcase(args.source, args.output / "void-showcase.gif")
     make_social_preview(dashboard, args.output / "social-preview.jpg")
-    print(f"Published {len(CAPTURES)} screenshot images, GIF and social preview into {args.output}")
+    print(f"Published {len(CAPTURES)} selected screenshot images, GIF and social preview into {args.output}")
 
 if __name__ == "__main__":
     main()
