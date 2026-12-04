@@ -1,4 +1,5 @@
 name: Visual preview
+# Regression coverage: page scrolling is independent from the fixed sidebar and its inner navigation scroller.
 on:
   workflow_dispatch:
   push:
