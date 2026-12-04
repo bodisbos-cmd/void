@@ -1279,7 +1279,7 @@ jobs:
               # Narrow phone width and touch landscape retain the same independent drawer scroller.
               mobile.set_viewport_size({"width":320,"height":568})
               mobile.wait_for_timeout(150)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               narrow_drawer=mobile.evaluate("""() => {
                 const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
                   nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand');
@@ -1290,7 +1290,7 @@ jobs:
                   headerSeparated:hr.bottom<=cr.top+1,contentWidth:cr.width,contentScrollWidth:scrollContent.scrollWidth,
                   navCount:[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
-                            if (narrow_drawer["drawerWidth"]>320 or narrow_drawer["documentWidth"]>321
+              if (narrow_drawer["drawerWidth"]>320 or narrow_drawer["documentWidth"]>321
                   or narrow_drawer["scrollHeight"]<=narrow_drawer["clientHeight"]+2
                   or narrow_drawer["overflowY"] not in ("auto","scroll") or narrow_drawer["sidebarOverflowY"] not in ("hidden","clip")
                   or narrow_drawer["navOverflowY"] in ("auto","scroll") or not narrow_drawer["headerSeparated"]
@@ -1302,7 +1302,7 @@ jobs:
 
               mobile.set_viewport_size({"width":844,"height":390})
               mobile.wait_for_timeout(150)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               landscape_drawer=mobile.evaluate("""() => {
                 const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
                   nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand'),
@@ -1313,18 +1313,18 @@ jobs:
                   headerSeparated:hr.bottom<=cr.top+1,
                   navCount:[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
-                            if (landscape_drawer["drawerWidth"]>844 or landscape_drawer["scrollHeight"]<=landscape_drawer["clientHeight"]+2
+              if (landscape_drawer["drawerWidth"]>844 or landscape_drawer["scrollHeight"]<=landscape_drawer["clientHeight"]+2
                   or landscape_drawer["overflowY"] not in ("auto","scroll") or landscape_drawer["sidebarOverflowY"] not in ("hidden","clip")
                   or landscape_drawer["navOverflowY"] in ("auto","scroll") or not landscape_drawer["headerSeparated"]
                   or landscape_drawer["navCount"]<8):
                   raise SystemExit("Landscape phone drawer is clipped or missing menu entries: " + repr(landscape_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390.png", full_page=False)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=document.getElementById('sidebar').scrollHeight")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=document.querySelector('#sidebar>.sidebar-scroll-content').scrollHeight")
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390-bottom.png", full_page=False)
 
               mobile.set_viewport_size({"width":768,"height":1024})
               mobile.wait_for_timeout(150)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               tablet_drawer=mobile.evaluate("""() => {
                 const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
                   nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand');
@@ -1335,7 +1335,7 @@ jobs:
                   navOverflowY:getComputedStyle(nav).overflowY,headerSeparated:hr.bottom<=cr.top+1,
                   navCount:[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
-                            if (tablet_drawer["drawerWidth"]>768 or tablet_drawer["documentWidth"]>769
+              if (tablet_drawer["drawerWidth"]>768 or tablet_drawer["documentWidth"]>769
                   or tablet_drawer["overflowY"] not in ("auto","scroll") or tablet_drawer["sidebarOverflowY"] not in ("hidden","clip")
                   or tablet_drawer["navOverflowY"] in ("auto","scroll") or not tablet_drawer["headerSeparated"]
                   or tablet_drawer["navCount"]<8):
@@ -1364,10 +1364,10 @@ jobs:
               capture_screenshot(mobile, out / "10-mobile-menu-tablet-768-bottom.png", full_page=False)
               mobile.set_viewport_size({"width":390,"height":844})
               mobile.wait_for_timeout(120)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               mobile.set_viewport_size({"width":390,"height":844})
               mobile.wait_for_timeout(120)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               capture_screenshot(mobile, out / "10-mobile-menu.png", full_page=False)
               mobile.locator('#sidebar .side-brand .sidebar-close').evaluate("(e) => e.click()")
               mobile.wait_for_function("!document.body.classList.contains('abyss-menu-open') && !document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
@@ -1398,7 +1398,7 @@ jobs:
                   raise SystemExit("Main page must remain scrollable after the fixed-height drawer closes: " + repr(page_scroll_state))
               mobile.locator("#menuToggle").evaluate("(e) => e.click()")
               mobile.wait_for_function("document.body.classList.contains('abyss-menu-open') && document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               mobile.locator('[data-nav="clients"]').first.evaluate("(e) => e.click()")
               mobile.wait_for_function("""() => {
                 const visible=[...document.querySelectorAll('[data-section-page]')].filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
