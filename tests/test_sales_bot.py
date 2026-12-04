@@ -756,6 +756,8 @@ def test_sales_bot_can_be_saved_before_owner_id_and_returns_myid(runtime, monkey
     message = next(payload for method, payload in sent if method == "sendMessage")
     assert "123456789" in message["text"]
     assert "Owner" in message["text"]
+    assert message["text"].splitlines()[0] == "شناسه عددی تلگرام شما:"
+    assert message["text"].splitlines()[1] == "123456789"
 
     sent.clear()
     asyncio.run(sales_bot._handle_message(
