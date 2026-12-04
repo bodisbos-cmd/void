@@ -4516,22 +4516,22 @@ html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
 </style>"""
 
 ABYSS_FINAL_REVIEW_CSS = r"""<style id="abyss-final-review-polish">
-/* One viewport-bounded sidebar: the navigation scrolls, account/actions stay visible. */
+/* One viewport-bounded sidebar: the entire drawer is the only scroll container. */
 html body main.app-shell>aside.sidebar{
  display:flex!important;flex-direction:column!important;align-self:stretch!important;
  box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
- min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
+ min-height:0!important;max-height:100dvh!important;
+ overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;
 }
 html body main.app-shell>aside.sidebar>.side-brand{
  flex:0 0 auto!important;min-height:52px!important;margin:0 0 7px!important;
  padding:9px 34px 10px 9px!important;position:relative!important;top:auto!important;
 }
 html body main.app-shell>aside.sidebar>.side-nav{
- display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
- min-height:0!important;height:auto!important;max-height:none!important;
- overflow-x:hidden!important;overflow-y:auto!important;
- -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
- scrollbar-width:thin!important;scrollbar-color:color-mix(in srgb,var(--ab-muted) 45%,transparent) transparent!important;
+ display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+ min-height:auto!important;height:auto!important;max-height:none!important;
+ overflow:visible!important;-webkit-overflow-scrolling:auto!important;
+ overscroll-behavior:auto!important;scrollbar-width:none!important;
  gap:3px!important;padding:2px 0 10px!important;
 }
 html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
