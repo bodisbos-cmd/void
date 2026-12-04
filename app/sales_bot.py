@@ -639,8 +639,9 @@ def _payment_create(panel, telegram_id: str, amount: int) -> str:
 
 
 async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
-    admin_ids = _admins_for_permission(panel, "payments")
-    if not admin_ids:
+    payment_admin_ids = _admins_for_permission(panel, "payments")
+    viewer_admin_ids = _admins_with_role(panel, "viewer")
+    if not payment_admin_ids and not viewer_admin_ids:
         return False
     caption = (
         "رسید جدید شارژ کیف پول\n"
@@ -653,7 +654,7 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
         {"text": "❌ رد رسید", "callback_data": "pay:no:" + payment["id"]},
     ]]}
     delivered = 0
-    for admin_id in admin_ids:
+    for admin_id in payment_admin_ids:
         payload = {"chat_id": admin_id, "caption": caption, "reply_markup": markup}
         if payment.get("receipt_kind") == "photo":
             payload["photo"] = payment["receipt_file_id"]
@@ -669,7 +670,7 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
         if isinstance(result,dict) and result.get("ok") is True:
             delivered += 1
     # Viewers receive read-only receipt notifications, without approve/reject controls.
-    for admin_id in _admins_with_role(panel, "viewer"):
+    for admin_id in viewer_admin_ids:
         payload = {"chat_id": admin_id, "caption": caption + "\n\nفقط مشاهده · بدون امکان تأیید یا رد."}
         if payment.get("receipt_kind") == "photo":
             payload["photo"] = payment["receipt_file_id"]
