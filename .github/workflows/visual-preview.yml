@@ -689,6 +689,9 @@ jobs:
                         return {visible:!!card&&getComputedStyle(card).display!=='none',width:r.width,
                           documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,
                           tokenField:!!token,tokenBlank:token?.value==='',roles:ids.map(id=>!!document.getElementById(id)),
+                           roleDirection:ids.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
+                           copyDirection:copyIds.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).unicodeBidi==='plaintext';}),
+                           numericFields:['salesBotToken','salesBotCardNumber'].map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
                           profileFields:copyIds.map(id=>!!document.getElementById(id)),
                           roleAssignments:assignments.admin_telegram_id==='123456789,987654321' && assignments.admin_roles==='123456789=owner\\n987654321=payments',
                           fieldOverflow,theme,
@@ -696,7 +699,7 @@ jobs:
                           payments:!!document.getElementById('salesBotPayments'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
                       }""")
                       print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
-                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not all(sales_bot_view["roles"]) or not all(sales_bot_view["profileFields"]) or not sales_bot_view["roleAssignments"] or sales_bot_view["fieldOverflow"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
+                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not all(sales_bot_view["roles"]) or not all(sales_bot_view["roleDirection"]) or not all(sales_bot_view["copyDirection"]) or not all(sales_bot_view["numericFields"]) or not all(sales_bot_view["profileFields"]) or not sales_bot_view["roleAssignments"] or sales_bot_view["fieldOverflow"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
                           raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, breaking role parsing, or overflowing: " + repr(sales_bot_view))
                       page.locator("#salesBotPlanAddButton").click()
                       page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
