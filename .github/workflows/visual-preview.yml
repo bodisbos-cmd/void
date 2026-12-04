@@ -1271,7 +1271,24 @@ jobs:
                   or tablet_drawer["navCount"]<8):
                   raise SystemExit("Tablet drawer is clipped, overflowing, or missing menu entries: " + repr(tablet_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-tablet-768.png", full_page=False)
-
+              tablet_bottom=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar');
+                sidebar.scrollTop=sidebar.scrollHeight;
+                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
+                const links=sidebar.querySelector('.abyss-utility-links');
+                return {reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
+                  lastNavVisible:inside(sidebar.querySelector('.side-nav .nav-item:last-child')),
+                  projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
+                  account:inside(sidebar.querySelector('.sidebar-account-badge')),
+                  actions:inside(sidebar.querySelector('.sidebar-quick-actions')),
+                  maker:inside(sidebar.querySelector('.sidebar-maker'))};
+              }""")
+              print("MOBILE_DRAWER_TABLET_BOTTOM=" + repr(tablet_bottom))
+              if (not tablet_bottom["reachedEnd"] or not tablet_bottom["lastNavVisible"]
+                  or tablet_bottom["projectLinks"]!=5 or not tablet_bottom["account"]
+                  or not tablet_bottom["actions"] or not tablet_bottom["maker"]):
+                  raise SystemExit("Tablet drawer bottom is clipped or does not expose its complete footer: " + repr(tablet_bottom))
+              capture_screenshot(mobile, out / "10-mobile-menu-tablet-768-bottom.png", full_page=False)
               mobile.set_viewport_size({"width":390,"height":844})
               mobile.wait_for_timeout(120)
               mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
