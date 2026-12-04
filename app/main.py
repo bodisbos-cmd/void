@@ -935,7 +935,27 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
     <article class="sales-bot-stat"><span class="small">رسیدهای در انتظار بررسی</span><strong id="salesBotPendingCount">—</strong></article>
     <article class="sales-bot-stat"><span class="small">مجموع رسیدهای در انتظار</span><strong id="salesBotPendingAmount">—</strong></article>
   </div>
-  <div class="sales-bot-guide"><div class="section-title">راهنمای سریع راه‌اندازی</div><p><b>۱. اتصال:</b> توکن را از <code dir="ltr">BotFather</code> بگیر و وارد کن. می‌توانی فعلاً شناسه مدیر را خالی بگذاری، اتصال را بررسی و تنظیمات را ذخیره کنی. سپس در تلگرام به بات <code dir="ltr">/myid</code> بفرست و عددی را که برمی‌گرداند در کادر Owner قرار بده و دوباره ذخیره کن. تا ثبت Owner، خرید و پرداخت فعال نمی‌شود.</p><p><b>۲. مدیرها:</b> Owner مدیر اصلی با دسترسی کامل است و حداقل یک Owner لازم است. مدیر پرداخت فقط رسیدها را بررسی می‌کند، مدیر پشتیبانی به پیام‌های مشتری پاسخ می‌دهد و Viewer فقط مشاهده می‌کند. هر خط یک شناسه؛ مجموع مدیرها حداکثر ۲۰ نفر. شناسه مدیر را با <code dir="ltr">/myid</code> در همان بات پیدا کن.</p><p><b>۳. پرداخت:</b> شماره کارت معتبر، نام صاحب کارت و راهنمای واریز را وارد کن. مشتری مبلغ را انتخاب می‌کند و رسید عکس یا PDF می‌فرستد؛ موجودی فقط بعد از تأیید مدیر پرداخت یا Owner افزایش پیدا می‌کند. حداقل شارژ ۵۰٬۰۰۰ تومان است و کیف پول امکان برداشت نقدی ندارد.</p><p><b>۴. طرح‌ها:</b> برای هر طرح نام، حجم GB، مدت روز، قیمت و توضیح روشن ثبت کن. در صورت نیاز کلید پروفایل‌ها را از بخش «پروتکل‌ها» انتخاب کن؛ خالی گذاشتن این قسمت یعنی تمام پروفایل‌های فعال پنل.</p><p><b>منوی تلگرام:</b> فرمان‌های <code dir="ltr">/start</code>، <code dir="ltr">/buy</code>، <code dir="ltr">/services</code>، <code dir="ltr">/wallet</code>، <code dir="ltr">/referral</code>، <code dir="ltr">/support</code> و <code dir="ltr">/help</code> به‌همراه توضیح فارسی‌شان خودکار در منوی فرمان تلگرام ثبت می‌شوند. <code dir="ltr">/reply TELEGRAM_ID text</code> برای پاسخ مدیر به کاربر است؛ <code dir="ltr">/cancel</code> مرحله جاری را لغو می‌کند.</p></div>
+  <div class="sales-bot-guide">
+    <div class="section-title">شروع سریع · چهار مرحله</div>
+    <ol class="sales-bot-steps">
+      <li><b>اتصال بات</b><p>توکن را از <code dir="ltr">BotFather</code> بگیر، در کادر توکن وارد کن و «بررسی اتصال تلگرام» را بزن. حتی بدون شناسه مدیر هم می‌توانی توکن و تنظیمات اولیه را ذخیره کنی.</p></li>
+      <li><b>ثبت Owner</b><p>بعد از ذخیره توکن، در تلگرام به بات <code dir="ltr">/myid</code> بفرست. شناسه‌ای که دریافت می‌کنی را در کادر Owner قرار بده و دوباره ذخیره کن. تا ثبت Owner، خرید و پرداخت غیرفعال می‌ماند.</p></li>
+      <li><b>افزودن مدیرهای دیگر</b><p>برای هر مدیر، شناسه را در گروه نقش خودش وارد کن: پرداخت برای رسیدها، پشتیبانی برای پیام مشتری و فقط مشاهده برای دسترسی خواندن. حداقل یک Owner و حداکثر ۲۰ مدیر لازم است.</p></li>
+      <li><b>راه‌اندازی فروش</b><p>شماره کارت معتبر و نام صاحب کارت را وارد کن، راهنمای پرداخت را بنویس و طرح‌ها را با حجم، مدت و قیمت صحیح بساز. برای هر طرح می‌توانی پروفایل‌های مجاز را جدا کنی.</p></li>
+    </ol>
+    <details class="sales-bot-details">
+      <summary>راهنمای دکمه‌ها و فرمان‌های تلگرام</summary>
+      <div class="sales-bot-details-content">
+        <p><b>🛒 خرید سرویس</b> یا <code dir="ltr">/buy</code>: طرح‌ها و قیمت‌های فعال را می‌بیند و با کیف پول خرید می‌کند.</p>
+        <p><b>📦 سرویس‌های من</b> یا <code dir="ltr">/services</code>: لینک اشتراک، QR، تمدید و افزایش حجم را نشان می‌دهد.</p>
+        <p><b>💳 کیف پول</b> یا <code dir="ltr">/wallet</code>: موجودی و روش شارژ را نشان می‌دهد. حداقل شارژ ۵۰٬۰۰۰ تومان است؛ برداشت نقدی نداریم.</p>
+        <p><b>👥 دعوت دوستان</b> یا <code dir="ltr">/referral</code>: لینک دعوت و تعداد ثبت‌نام‌ها را نشان می‌دهد.</p>
+        <p><b>🆘 پشتیبانی</b> یا <code dir="ltr">/support</code>: پیام مشتری را به Owner و مدیر پشتیبانی می‌فرستد.</p>
+        <p><code dir="ltr">/start</code> شروع و پیام خوش‌آمد، <code dir="ltr">/help</code> راهنما و <code dir="ltr">/myid</code> شناسه عددی تلگرام را نشان می‌دهند. توضیح فرمان‌ها در منوی فرمان‌های خود تلگرام ثبت می‌شود.</p>
+        <p>مدیر پشتیبانی با <code dir="ltr">/reply TELEGRAM_ID text</code> پاسخ می‌دهد؛ <code dir="ltr">/cancel</code> مرحله رد رسید یا پاسخ را لغو می‌کند. رسید عکس یا PDF پس از بررسی مدیر پرداخت یا Owner تأیید می‌شود.</p>
+      </div>
+    </details>
+  </div>
   <div class="section-title">اتصال و تنظیمات فروشگاه</div>
   <div class="fields sales-bot-fields">
     <label class="field" for="salesBotToken"><span>توکن ربات از BotFather</span><input id="salesBotToken" type="password" autocomplete="new-password" placeholder="توکن را فقط هنگام اتصال یا تغییر وارد کن"></label>
@@ -1341,6 +1361,7 @@ function salesBotAdminAssignments(){
   seen.add(value);all.push(value);roles.push(value+'='+role);
  }}
  if(all.length>20)throw new Error('حداکثر ۲۰ مدیر می‌توانی ثبت کنی.');
+ if(all.length&&!parse('salesBotOwnerIds').length)throw new Error('برای فعال شدن بات، حداقل یک شناسه در بخش Owner ثبت کن.');
  return {admin_telegram_id:all.join(','),admin_roles:roles.join('\n')};
 }
 async function saveSalesBotSettings(){
@@ -3065,13 +3086,25 @@ html body:has(.login-layout) .login-visual h2{
 .sales-bot-stat{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
 .sales-bot-stat strong{font-size:16px;overflow-wrap:anywhere}
 .sales-bot-fields .sales-bot-payment-field,.sales-bot-copy-fields .sales-bot-payment-field{grid-column:1/-1}
-#salesBotCard .sales-bot-fields input,#salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields input,#salesBotCard .sales-bot-copy-fields textarea{width:100%;max-width:100%;min-width:0;min-height:44px;padding:11px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-input);color:var(--ab-text);font:inherit;line-height:1.8;resize:vertical;text-align:right;direction:rtl;unicode-bidi:plaintext}
+#salesBotCard .sales-bot-fields input,#salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields input,#salesBotCard .sales-bot-copy-fields textarea{width:100%;max-width:100%;min-width:0;min-height:46px;padding:11px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-input);color:var(--ab-text);font:inherit;font-size:13px;line-height:1.9;resize:vertical;text-align:right;direction:rtl;unicode-bidi:plaintext}
 #salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields textarea{min-height:88px}
 #salesBotCard input::placeholder,#salesBotCard textarea::placeholder{color:var(--ab-muted);opacity:.85}
 #salesBotCard .sales-bot-admin-list{direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em}
 #salesBotCard code[dir=ltr]{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .sales-bot-guide,.sales-bot-panel-section{display:grid;gap:10px;margin:12px 0 18px;padding:14px 15px;border:1px solid var(--ab-line);border-radius:14px;background:var(--ab-glass);line-height:1.9;min-width:0}
-.sales-bot-guide p,.sales-bot-panel-section p{margin:0;font-size:12px;color:var(--ab-text);text-align:right;overflow-wrap:anywhere}
+.sales-bot-guide p,.sales-bot-panel-section p{margin:0;font-size:13px;line-height:1.95;color:var(--ab-text);text-align:right;overflow-wrap:anywhere}
+.sales-bot-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none;counter-reset:bot-step}
+.sales-bot-steps li{counter-increment:bot-step;display:grid;gap:4px;min-width:0;padding:10px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-glass)}
+.sales-bot-steps li b{font-size:13px;color:var(--ab-text)}
+.sales-bot-steps li b::before{content:counter(bot-step) " · ";color:var(--ab-accent);font-variant-numeric:tabular-nums}
+.sales-bot-details{min-width:0;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-glass);overflow:hidden}
+.sales-bot-details summary{padding:11px 12px;font-size:13px;font-weight:650;color:var(--ab-text);cursor:pointer;list-style:none}
+.sales-bot-details summary::-webkit-details-marker{display:none}
+.sales-bot-details summary::after{content:"＋";float:left;color:var(--ab-muted)}
+.sales-bot-details[open] summary::after{content:"−"}
+.sales-bot-details-content{display:grid;gap:8px;padding:0 12px 12px}
+.sales-bot-details-content p{padding-top:7px;border-top:1px solid var(--ab-line)}
+.sales-bot-guide code{font-size:12px;line-height:1.7}
 .sales-bot-role-groups{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .sales-bot-role-group{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
 .sales-bot-owner-group{border-color:var(--ab-accent);background:var(--ab-panel)}
