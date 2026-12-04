@@ -1417,7 +1417,7 @@ jobs:
                 return {loaded:s?.dataset.loaded||'missing',text:s?.textContent?.trim()||'',visible:!!s&&getComputedStyle(s).display!=='none'};
               }""")
               print("TABLET_SALESBOT_LOAD=" + repr(tablet_salesbot_load), flush=True)
-              if tablet_salesbot_load["loaded"]!=="true":
+              if tablet_salesbot_load["loaded"] != "true":
                   raise SystemExit("Tablet sales-bot settings did not load: " + repr(tablet_salesbot_load))
               tablet_sales_bot=tablet.evaluate("""() => {
                 const card=document.getElementById('salesBotCard');
