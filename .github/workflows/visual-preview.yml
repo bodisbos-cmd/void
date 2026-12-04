@@ -1356,7 +1356,7 @@ jobs:
                   maker:inside(scrollContent.querySelector('.sidebar-maker')),headerPinned:Math.abs(hr.top-headerTopBefore)<1,
                   headerSeparated:hr.bottom<=sr.top+1,frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
               }""")
-                            print("MOBILE_DRAWER_TABLET_BOTTOM=" + repr(tablet_bottom))
+              print("MOBILE_DRAWER_TABLET_BOTTOM=" + repr(tablet_bottom))
               if (not tablet_bottom["reachedEnd"] or not tablet_bottom["lastNavVisible"] or tablet_bottom["projectLinks"]!=5
                   or not tablet_bottom["account"] or not tablet_bottom["actions"] or not tablet_bottom["maker"]
                   or not tablet_bottom["headerPinned"] or not tablet_bottom["headerSeparated"] or not tablet_bottom["frameFixed"]):
