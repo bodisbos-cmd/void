@@ -587,3 +587,35 @@ def test_customer_services_menu_includes_qr_url_for_each_owned_config(runtime, m
     buttons = [button for row in message["reply_markup"]["inline_keyboard"] for button in row]
     qr = next(button for button in buttons if button["text"].startswith("نمایش QR"))
     assert qr["url"] == "/sub/qr-test-token/qr"
+
+
+def test_topup_payment_instructions_use_real_line_breaks(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_payment_info", "راهنمای واریز")
+    sales_bot._set_setting(panel, "sales_bot_payment_card_number", "4111111111111111")
+    sales_bot._set_setting(panel, "sales_bot_payment_card_holder", "Void Test")
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_callback(
+        panel,
+        "synthetic-test-token",
+        {
+            "id": "callback-topup",
+            "from": {"id": 123456789},
+            "message": {
+                "message_id": 10,
+                "chat": {"id": 123456789, "type": "private"},
+            },
+            "data": "dep:50000",
+        },
+    ))
+    message = next(payload["text"] for method, payload in sent if method == "sendMessage" and "شماره کارت:" in payload.get("text", ""))
+    assert "راهنمای واریز\\n\\nشماره کارت:" not in message
+    assert "راهنمای واریز\n\nشماره کارت: 4111111111111111" in message
+    assert "\\nبه نام:" not in message
+    assert "\nبه نام: Void Test" in message
