@@ -3100,7 +3100,7 @@ html body:has(.login-layout) .login-visual h2{
 .sales-bot-owner-group{border-color:var(--ab-accent);background:var(--ab-panel)}
 .sales-bot-role-head{display:grid;gap:3px;min-width:0}
 .sales-bot-role-head b{font-size:13px;color:var(--ab-text)}
-.sales-bot-role-head span,.sales-bot-inline-help{font-size:11px;line-height:1.8;color:var(--ab-muted);overflow-wrap:anywhere}
+.sales-bot-role-head span,.sales-bot-inline-help{font-size:12px;line-height:1.8;color:var(--ab-muted);overflow-wrap:anywhere}
 .sales-bot-tools{align-items:center;flex-wrap:wrap;margin-top:12px}
 .sales-bot-tools button{max-width:100%;white-space:normal}
 .sales-bot-plans{display:grid;gap:9px;margin-top:12px;min-width:0}
