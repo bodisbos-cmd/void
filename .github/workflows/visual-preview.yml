@@ -1249,7 +1249,12 @@ jobs:
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1};
                 const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
                 const sr=scrollContent.getBoundingClientRect();
-                const clippedNavItems=navItems.filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
+                const clippedNavItems=navItems.filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                }).map(e=>e.textContent.trim());
                 const lastNav=nav.querySelector('.nav-item:last-child'),
                   headerStyle=getComputedStyle(header),hr=header.getBoundingClientRect(),
                   sidebarRect=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
@@ -1312,7 +1317,12 @@ jobs:
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect(),
                   hr=header.getBoundingClientRect(),links=scrollContent.querySelector('.abyss-utility-links'),
-                  clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
+                  clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                }).map(e=>e.textContent.trim());
                 return {reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
                   lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
@@ -1352,7 +1362,12 @@ jobs:
                 const sc=document.querySelector('#sidebar>.sidebar-scroll-content'),nav=sc.querySelector('.side-nav');
                 sc.scrollTop=sc.scrollHeight;
                 const sr=sc.getBoundingClientRect(),last=nav.querySelector('.nav-item:last-child');
-                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
+                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                }).map(e=>e.textContent.trim());
                 const lr=last.getBoundingClientRect();
                 return {clippedNavItems,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1};
               }""")
@@ -1385,7 +1400,12 @@ jobs:
                 sc.scrollTop=sc.scrollHeight;
                 const sr=sc.getBoundingClientRect(),inside=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=sr.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect();
-                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-4&&r.bottom>sr.top+4)||(r.top<sr.bottom-4&&r.bottom>sr.bottom+4)}).map(e=>e.textContent.trim());
+                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>r.top<sr.top-1||r.bottom>sr.bottom+1);
+                }).map(e=>e.textContent.trim());
                 return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   clippedNavItems,projectLinks:[...links.querySelectorAll('a')].filter(inside).length,
                   account:inside(sc.querySelector('.sidebar-account-badge')),actions:inside(sc.querySelector('.sidebar-quick-actions')),
