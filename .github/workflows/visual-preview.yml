@@ -451,7 +451,7 @@ jobs:
                 && document.getElementById('langBtn')?.textContent?.trim()==='English'""", timeout=5000)
               sidebar_logo = page.evaluate("""() => {
                 const brand=document.querySelector('#sidebar>.side-brand');
-                const caption=document.querySelector('#sidebar>.side-caption.side-caption-top');
+                const caption=document.querySelector('#sidebar>.sidebar-scroll-content>.side-caption.side-caption-top');
                 const brandStyle=brand?getComputedStyle(brand):null;
                 const wordmark=brand?.querySelector('.brand-name');
                 const wordmarkStyle=wordmark?getComputedStyle(wordmark):null;
