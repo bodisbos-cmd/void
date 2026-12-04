@@ -3090,6 +3090,7 @@ html body:has(.login-layout) .login-visual h2{
 #salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields textarea{min-height:88px}
 #salesBotCard input::placeholder,#salesBotCard textarea::placeholder{color:var(--ab-muted);opacity:.85}
 #salesBotCard .sales-bot-admin-list{direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em}
+#salesBotCard .sales-bot-fields .sales-bot-admin-list{direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:ui-monospace,Consolas,monospace;}
 #salesBotCard code[dir=ltr]{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .sales-bot-guide,.sales-bot-panel-section{display:grid;gap:10px;margin:12px 0 18px;padding:14px 15px;border:1px solid var(--ab-line);border-radius:14px;background:var(--ab-glass);line-height:1.9;min-width:0}
 .sales-bot-guide p,.sales-bot-panel-section p{margin:0;font-size:13px;line-height:1.95;color:var(--ab-text);text-align:right;overflow-wrap:anywhere}
