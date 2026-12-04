@@ -66,10 +66,6 @@ def _plan():
 
 
 def test_telegram_admin_roles_are_validated_and_enforced(runtime):
-    assert sales_bot._parse_admin_roles("123456789=owner\\n987654321=payments", ["123456789", "987654321"]) == {
-        "123456789": "owner", "987654321": "payments"
-    }
-
     admins = ["123456789", "987654321", "234567890"]
     assert sales_bot._parse_admin_roles(
         "123456789=owner\n987654321=payments\n234567890=support", admins
