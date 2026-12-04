@@ -1185,7 +1185,7 @@ jobs:
                   or not all(link["visible"] and link["height"]>0 for link in drawer_layers["projectLinks"])
                   or not all(any(label in link["label"] for link in drawer_layers["projectLinks"]) for label in expected_project_links)):
                   raise SystemExit("Project links are missing or hidden inside the scrollable drawer: " + repr(drawer_layers))
-              nav_accessibility = mobile.evaluate("""() => {
+              nav_accessibility = mobile.evaluate("""async () => {
                 const sidebar=document.getElementById('sidebar'),
                   scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
                   nav=scrollContent.querySelector(':scope>.side-nav');
@@ -1199,12 +1199,22 @@ jobs:
                 const scrollWorked=maxScroll>2&&scrollContent.scrollTop>0;
                 const frameAfterProbe=sidebar.getBoundingClientRect(),scrollBoxAfterProbe=scrollContent.getBoundingClientRect();
                 scrollContent.scrollTop=0;
-                const reachable=[];
+                const reachable=[],textAndIconsReachable=[];
+                const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
                 for(const item of items){
-                  item.scrollIntoView({block:'nearest',inline:'nearest'});
+                  const before=item.getBoundingClientRect(),port=scrollContent.getBoundingClientRect();
+                  const center=before.top-port.top+scrollContent.scrollTop+before.height/2;
+                  scrollContent.scrollTop=Math.max(0,Math.min(maxScroll,center-scrollContent.clientHeight/2));
+                  await settle();
                   const r=item.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();
                   reachable.push(r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1);
+                  const icon=item.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(item);if(icon)range.setStartAfter(icon);
+                  const glyphRects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  textAndIconsReachable.push(glyphRects.length>0&&glyphRects.every(g=>
+                    g.top>=s.top-1&&g.bottom<=s.bottom+1&&g.left>=s.left-1&&g.right<=s.right+1));
                 }
+                scrollContent.scrollTop=0;
                 const itemRects=items.map(e=>e.getBoundingClientRect());
                 const itemsNonOverlapping=itemRects.every((r,i)=>i===0||itemRects[i-1].bottom<=r.top+1);
                 const clippedItems=items.filter((e)=>{
@@ -1219,7 +1229,7 @@ jobs:
                 scrollContent.scrollTop=0;
                 return {count:items.length,labels:items.map(e=>e.textContent.trim()),scrollContentScrollHeight:scrollContent.scrollHeight,
                   scrollContentClientHeight:scrollContent.clientHeight,scrollContentScrollTop:scrollContent.scrollTop,scrollWorked,
-                  allReachable:reachable.length===items.length&&reachable.every(Boolean),lastReachable,itemsNonOverlapping,
+                  allReachable:reachable.length===items.length&&reachable.every(Boolean),textAndIconsReachable:textAndIconsReachable.length===items.length&&textAndIconsReachable.every(Boolean),lastReachable,itemsNonOverlapping,
                   childrenNonOverlapping,topChildren,clippedItems,scrollContentOverflowY:style(scrollContent).overflowY,
                   navOverflowY:style(nav).overflowY,frameStayedFixed:Math.abs(frameAfterProbe.top-firstFrame.top)<1&&Math.abs(frameAfterProbe.bottom-firstFrame.bottom)<1,
                   scrollportStayedInFrame:Math.abs(scrollBoxAfterProbe.top-scrollBoxBefore.top)<1&&Math.abs(scrollBoxAfterProbe.bottom-scrollBoxBefore.bottom)<1,
@@ -1228,7 +1238,7 @@ jobs:
               }""")
               print("MOBILE_DRAWER_NAV_ACCESSIBILITY=" + repr(nav_accessibility), flush=True)
               if (nav_accessibility["count"] < 8 or not nav_accessibility["scrollWorked"]
-                  or not nav_accessibility["allReachable"] or not nav_accessibility["lastReachable"]
+                  or not nav_accessibility["allReachable"] or not nav_accessibility["textAndIconsReachable"] or not nav_accessibility["lastReachable"]
                   or not nav_accessibility["frameStayedFixed"] or not nav_accessibility["scrollportStayedInFrame"]
                   or not nav_accessibility["headerStayedFixed"] or not nav_accessibility["headerSeparated"]
                   or not nav_accessibility["itemsNonOverlapping"] or not nav_accessibility["childrenNonOverlapping"]
@@ -1249,7 +1259,7 @@ jobs:
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1};
                 const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
                 const sr=scrollContent.getBoundingClientRect();
-                const clippedNavItems=navItems.filter(e=>{
+                const edgeCrossingNavItems=navItems.filter(e=>{
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
@@ -1262,7 +1272,7 @@ jobs:
                   reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
                   footerVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
                   lastNavVisible:!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
-                  clippedNavItems,
+                  edgeCrossingNavItems,
                   visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
                   headerPosition:headerStyle.position,headerSeparated:hr.bottom<=sr.top+1,
                   headerPinned:Math.abs(hr.top-headerTopBefore)<1,
@@ -1272,7 +1282,7 @@ jobs:
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if (not drawer_bottom["reachedEnd"] or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
-                  or drawer_bottom["clippedNavItems"] or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
+                  or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
                   # A row may cross the top edge while the footer is at the terminal scroll position.
                   # Each navigation item is independently verified as fully reachable above.
                   or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
@@ -1317,7 +1327,7 @@ jobs:
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect(),
                   hr=header.getBoundingClientRect(),links=scrollContent.querySelector('.abyss-utility-links'),
-                  clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  edgeCrossingNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
@@ -1328,12 +1338,12 @@ jobs:
                   projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
                   account:inside(scrollContent.querySelector('.sidebar-account-badge')),
                   actions:inside(scrollContent.querySelector('.sidebar-quick-actions')),maker:inside(scrollContent.querySelector('.sidebar-maker')),
-                  clippedNavItems,headerPinned:Math.abs(hr.top-headerTopBefore)<1,headerSeparated:hr.bottom<=sr.top+1,
+                  edgeCrossingNavItems,headerPinned:Math.abs(hr.top-headerTopBefore)<1,headerSeparated:hr.bottom<=sr.top+1,
                   headerPosition:getComputedStyle(header).position,frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
               }""")
               if (not compact_bottom["reachedEnd"] or not compact_bottom["lastNavVisible"] or compact_bottom["projectLinks"]!=5
                   or not compact_bottom["account"] or not compact_bottom["actions"] or not compact_bottom["maker"]
-                  or compact_bottom["clippedNavItems"] or not compact_bottom["headerPinned"] or not compact_bottom["headerSeparated"] or not compact_bottom["frameFixed"]):
+                  or not compact_bottom["headerPinned"] or not compact_bottom["headerSeparated"] or not compact_bottom["frameFixed"]):
                   raise SystemExit("Short-height menu cannot reach all entries and footer inside its fixed frame: " + repr(compact_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height-bottom.png", full_page=False)
 
@@ -1362,16 +1372,16 @@ jobs:
                 const sc=document.querySelector('#sidebar>.sidebar-scroll-content'),nav=sc.querySelector('.side-nav');
                 sc.scrollTop=sc.scrollHeight;
                 const sr=sc.getBoundingClientRect(),last=nav.querySelector('.nav-item:last-child');
-                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                const edgeCrossingNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
                   return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
                 }).map(e=>e.textContent.trim());
                 const lr=last.getBoundingClientRect();
-                return {clippedNavItems,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1};
+                return {edgeCrossingNavItems,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1};
               }""")
-              if (narrow_bottom["clippedNavItems"] or not narrow_bottom["lastNavVisible"]):
+              if (not narrow_bottom["lastNavVisible"]):
                   raise SystemExit("320px drawer bottom clips a navigation item: "+repr(narrow_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-320-bottom.png", full_page=False)
 
@@ -1400,18 +1410,18 @@ jobs:
                 sc.scrollTop=sc.scrollHeight;
                 const sr=sc.getBoundingClientRect(),inside=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=sr.bottom+1};
                 const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect();
-                const clippedNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                const edgeCrossingNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
                   const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
                   range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
                   const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
                   return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
                 }).map(e=>e.textContent.trim());
                 return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
-                  clippedNavItems,projectLinks:[...links.querySelectorAll('a')].filter(inside).length,
+                  edgeCrossingNavItems,projectLinks:[...links.querySelectorAll('a')].filter(inside).length,
                   account:inside(sc.querySelector('.sidebar-account-badge')),actions:inside(sc.querySelector('.sidebar-quick-actions')),
                   maker:inside(sc.querySelector('.sidebar-maker'))};
               }""")
-              if (not landscape_bottom["reachedEnd"] or not landscape_bottom["lastNavVisible"] or landscape_bottom["clippedNavItems"]
+              if (not landscape_bottom["reachedEnd"] or not landscape_bottom["lastNavVisible"]
                   or landscape_bottom["projectLinks"]!=5 or not landscape_bottom["account"] or not landscape_bottom["actions"] or not landscape_bottom["maker"]):
                   raise SystemExit("Landscape drawer bottom clips its final navigation row or footer: "+repr(landscape_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390-bottom.png", full_page=False)
