@@ -4723,7 +4723,7 @@ html[data-abyss-theme] #abyssParticleCanvas{opacity:.18!important}
 }
 #salesBotCard button{
  box-sizing:border-box!important;min-width:0!important;max-width:100%!important;
- min-height:42px!important;padding:9px 12px!important;border-radius:11px!important;
+ min-height:44px!important;padding:9px 12px!important;border-radius:11px!important;
  font-size:12px!important;font-weight:700!important;line-height:1.4!important;
  white-space:normal!important;overflow-wrap:anywhere!important
 }
