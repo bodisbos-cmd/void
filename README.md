@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="docs/assets/void-header.svg?v=static-orbit-20261205" alt="Void" width="100%">
+<img src="docs/assets/void-header-static.svg" alt="Void" width="100%">
 
 # Void
 
 **پنل فارسی مدیریت و فروش سرویس‌های مبتنی بر Xray-core**
 
-<img src="docs/assets/quick-connect.svg?v=static-20261205" alt="سه مرحله اتصال" width="100%">
+<img src="docs/assets/quick-connect-static.svg" alt="سه مرحله اتصال" width="100%">
 
 **دریافت لینک اشتراک　→　واردکردن در برنامه　→　اتصال**
 
