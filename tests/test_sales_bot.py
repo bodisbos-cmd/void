@@ -631,7 +631,6 @@ def test_topup_payment_instructions_use_real_line_breaks(runtime, monkeypatch):
     assert "\nبه نام: Void Test" in message
 
 
-def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
 def test_sales_bot_start_uses_custom_welcome_message_and_name(runtime, monkeypatch):
     _new_user()
     sales_bot._set_setting(panel, "sales_bot_welcome_message", "سلام {name}؛ به فروشگاه خوش آمدی.")
@@ -667,9 +666,11 @@ def test_telegram_command_menu_and_profile_are_synced(runtime, monkeypatch):
     assert methods["setMyDescription"]["description"] == "توضیح آزمایشی فروشگاه"
     assert methods["setMyShortDescription"]["short_description"] == "فروشگاه آزمایشی"
     commands = {item["command"]: item["description"] for item in methods["setMyCommands"]["commands"]}
-    assert {"/" + name for name in commands} >= {"/start", "/buy", "/services", "/wallet", "/referral", "/support", "/help"}
+    assert set(commands) >= {"start", "buy", "services", "wallet", "referral", "support", "help"}
     assert all(commands[name] for name in commands)
 
+
+def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
     _new_user()
     sales_bot._set_setting(panel, "sales_bot_admin_id", "123456789,987654321,234567890,345678901")
     sales_bot._set_setting(
