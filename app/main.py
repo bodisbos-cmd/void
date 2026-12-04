@@ -4588,7 +4588,7 @@ html body main.app-shell>aside.sidebar{z-index:10011!important}
 }
 @media(min-width:851px){
  html body main.app-shell>aside.sidebar{
-  position:sticky!important;top:0!important;right:auto!important;left:auto!important;
+  position:fixed!important;top:0!important;right:auto!important;left:0!important;bottom:0!important;
   transform:none!important;visibility:visible!important;pointer-events:auto!important
  }
  html body main.app-shell>#abyssMenuShade{display:none!important}
