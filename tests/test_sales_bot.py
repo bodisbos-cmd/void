@@ -114,6 +114,58 @@ def test_parse_multiple_telegram_admin_ids_accepts_common_separators_and_dedupli
             sales_bot._parse_admin_ids(invalid)
 
 
+def test_start_referral_payload_tracks_inviter_once_and_referral_menu_counts(runtime, monkeypatch):
+    inviter = _new_user("123456789")
+    second_inviter = _new_user("333333333")
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
+    sales_bot._set_setting(panel, "sales_bot_username", "void_test_bot")
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    friend = {
+        "chat": {"id": 222222222, "type": "private"},
+        "from": {"id": 222222222, "first_name": "Friend"},
+        "text": "/start@void_test_bot ref_" + inviter["referral_code"],
+    }
+    asyncio.run(sales_bot._handle_message(panel, "synthetic-test-token", friend))
+    with panel.db() as conn:
+        row = conn.execute(
+            "SELECT referred_by FROM sales_bot_users WHERE telegram_id=?",
+            ("222222222",),
+        ).fetchone()
+    assert row["referred_by"] == "123456789"
+
+    # A later /start cannot replace the original inviter.
+    friend["text"] = "/start ref_" + second_inviter["referral_code"]
+    asyncio.run(sales_bot._handle_message(panel, "synthetic-test-token", friend))
+    with panel.db() as conn:
+        row = conn.execute(
+            "SELECT referred_by FROM sales_bot_users WHERE telegram_id=?",
+            ("222222222",),
+        ).fetchone()
+    assert row["referred_by"] == "123456789"
+
+    sent.clear()
+    asyncio.run(sales_bot._handle_message(
+        panel, "synthetic-test-token",
+        {
+            "chat": {"id": 123456789, "type": "private"},
+            "from": {"id": 123456789, "first_name": "Inviter"},
+            "text": "/referral@void_test_bot",
+        },
+    ))
+    referral_message = next(
+        payload["text"] for method, payload in sent
+        if method == "sendMessage" and "تعداد ثبت‌نام‌های معرفی‌شده:" in payload.get("text", "")
+    )
+    assert "https://t.me/void_test_bot?start=ref_" + inviter["referral_code"] in referral_message
+    assert "تعداد ثبت‌نام‌های معرفی‌شده: 1" in referral_message
+
+
 def test_support_messages_and_receipts_are_sent_to_every_configured_telegram_admin(runtime, monkeypatch):
     _new_user()
     sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321,123456789")
