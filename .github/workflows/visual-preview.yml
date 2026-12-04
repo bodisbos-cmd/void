@@ -683,8 +683,14 @@ jobs:
                         const theme={inputBg:getComputedStyle(document.getElementById('salesBotOwnerIds')||card).backgroundColor,
                           panelBg:getComputedStyle(card).backgroundColor,cardDirection:getComputedStyle(card).direction};
                         document.getElementById('salesBotOwnerIds').value='۱۲۳۴۵۶۷۸۹';
-                        document.getElementById('salesBotPaymentAdminIds').value='987654321';
+                        document.getElementById('salesBotPaymentAdminIds').value='٩٨٧٦٥٤٣٢١';
                         const assignments=salesBotAdminAssignments();
+                         document.getElementById('salesBotSupportAdminIds').value='۱۲۳۴۵۶۷۸۹';
+                         let duplicateRejected=false;try{salesBotAdminAssignments()}catch(e){duplicateRejected=e.message.includes('بیش از یک نقش');}
+                         document.getElementById('salesBotSupportAdminIds').value='';
+                         document.getElementById('salesBotViewerAdminIds').value=Array.from({length:21},(_,i)=>String(100000000+i)).join(String.fromCharCode(10));
+                         let maxRejected=false;try{salesBotAdminAssignments()}catch(e){maxRejected=e.message.includes('حداکثر ۲۰');}
+                         document.getElementById('salesBotViewerAdminIds').value='';
                         document.getElementById('salesBotOwnerIds').value='';document.getElementById('salesBotPaymentAdminIds').value='';
                         return {visible:!!card&&getComputedStyle(card).display!=='none',width:r.width,
                           documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,
@@ -695,12 +701,13 @@ jobs:
                   textareaHeights:['salesBotPaymentInfo','salesBotDescription','salesBotWelcomeMessage','salesBotFaqText'].map(id=>{const e=document.getElementById(id);const min=id==='salesBotFaqText'?200:id==='salesBotWelcomeMessage'?130:id==='salesBotDescription'?110:90;return !!e&&e.getBoundingClientRect().height>=min;}),
                           profileFields:copyIds.map(id=>!!document.getElementById(id)),
                           roleAssignments:assignments.admin_telegram_id==='123456789,987654321' && assignments.admin_roles==='123456789=owner\\n987654321=payments',
+                           duplicateRejected,maxRejected,
                           fieldOverflow,theme,
                           paymentField:!!document.getElementById('salesBotPaymentInfo'),plans:!!document.getElementById('salesBotPlans'),
                           payments:!!document.getElementById('salesBotPayments'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
                       }""")
                       print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
-                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not all(sales_bot_view["roles"]) or not all(sales_bot_view["roleDirection"]) or not all(sales_bot_view["copyDirection"]) or not all(sales_bot_view["numericFields"]) or not all(sales_bot_view["textareaHeights"]) or not all(sales_bot_view["profileFields"]) or not sales_bot_view["roleAssignments"] or sales_bot_view["fieldOverflow"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
+                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not all(sales_bot_view["roles"]) or not all(sales_bot_view["roleDirection"]) or not all(sales_bot_view["copyDirection"]) or not all(sales_bot_view["numericFields"]) or not all(sales_bot_view["textareaHeights"]) or not all(sales_bot_view["profileFields"]) or not sales_bot_view["roleAssignments"] or not sales_bot_view["duplicateRejected"] or not sales_bot_view["maxRejected"] or sales_bot_view["fieldOverflow"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
                           raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, breaking role parsing, or overflowing: " + repr(sales_bot_view))
                       page.locator("#salesBotPlanAddButton").click()
                       page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
