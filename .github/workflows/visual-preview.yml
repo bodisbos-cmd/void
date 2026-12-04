@@ -1138,6 +1138,10 @@ jobs:
                 const style=e=>getComputedStyle(e),items=[...nav.querySelectorAll('.nav-item')].filter(e=>
                   style(e).display!=='none'&&style(e).visibility!=='hidden'&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
                 sidebar.scrollTop=0;const firstTop=sidebar.getBoundingClientRect().top;
+                const maxScroll=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
+                sidebar.scrollTop=Math.min(160,maxScroll);
+                const scrollWorked=maxScroll>2&&sidebar.scrollTop>0;
+                sidebar.scrollTop=0;
                 const reachable=[];
                 for(const item of items){
                   item.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -1145,7 +1149,6 @@ jobs:
                   reachable.push(r.top>=s.top-1&&r.bottom<=s.bottom+1);
                 }
                 const last=items[items.length-1],lr=last?.getBoundingClientRect(),sr=sidebar.getBoundingClientRect();
-                const scrollWorked=sidebar.scrollHeight>sidebar.clientHeight+2&&sidebar.scrollTop>0;
                 const lastReachable=!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1;
                 return {count:items.length,labels:items.map(e=>e.textContent.trim()),sidebarScrollHeight:sidebar.scrollHeight,
                   sidebarClientHeight:sidebar.clientHeight,sidebarScrollTop:sidebar.scrollTop,scrollWorked,
