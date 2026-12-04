@@ -708,3 +708,23 @@ def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
     ))
     support_recipients = [payload["chat_id"] for method, payload in sent if method == "sendMessage" and "پیام پشتیبانی جدید" in payload.get("text", "")]
     assert support_recipients == ["123456789", "234567890"]
+
+
+def test_slash_wallet_command_opens_wallet_menu(runtime, monkeypatch):
+    _new_user()
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel, "synthetic-test-token",
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Customer"},
+         "text": "/wallet@void_test_bot"},
+    ))
+    wallet = next(payload for method, payload in sent if method == "sendMessage" and "موجودی فعلی:" in payload.get("text", ""))
+    assert "حداقل شارژ: ۵۰٬۰۰۰ تومان" in wallet["text"]
+    assert wallet["reply_markup"]["inline_keyboard"]
