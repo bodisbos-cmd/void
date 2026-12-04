@@ -1149,8 +1149,8 @@ jobs:
                   frameTop:frame.top,frameBottom:frame.bottom,frameStayedFixed:Math.abs(frame.top-firstTop)<1};
               }""")
               print("MOBILE_DRAWER_NAV_ACCESSIBILITY=" + repr(nav_accessibility), flush=True)
-              if (nav_accessibility["count"] < 8 || !nav_accessibility["scrollWorked"]
-                  || !nav_accessibility["lastReachable"] || !nav_accessibility["frameStayedFixed"]):
+              if (nav_accessibility["count"] < 8 or not nav_accessibility["scrollWorked"]
+                  or not nav_accessibility["lastReachable"] or not nav_accessibility["frameStayedFixed"]):
                   raise SystemExit("Mobile navigation does not scroll independently inside a fixed drawer: " + repr(nav_accessibility))
               mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=Math.round(document.querySelector('#sidebar .side-nav').scrollHeight/2)")
               capture_screenshot(mobile, out / "10-mobile-menu-middle.png", full_page=False)
@@ -1185,8 +1185,7 @@ jobs:
                   raise SystemExit("Inner navigation scroll must reveal its last item without moving the fixed drawer or hiding its footer: " + repr(drawer_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
 
-              # Short phone height: scroll the whole drawer rather than squeezing navigation
-              # between permanently visible footer controls.
+              # Short phone height: keep the drawer frame/footer fixed and scroll only its nav.
               mobile.set_viewport_size({"width":390,"height":568})
               mobile.wait_for_timeout(180)
               mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
@@ -1220,13 +1219,12 @@ jobs:
                   actions:inside(sidebar.querySelector('.sidebar-quick-actions')),maker:inside(sidebar.querySelector('.sidebar-maker')),
                   frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
               }""")
-              if not compact_bottom["navReachedEnd"] or not compact_bottom["lastNavVisible"]
-                  or not all(compact_bottom[k] for k in ("links","account","actions","maker","frameFixed")):
+              if (not compact_bottom["navReachedEnd"] or not compact_bottom["lastNavVisible"]
+                  or not all(compact_bottom[k] for k in ("links","account","actions","maker","frameFixed"))):
                   raise SystemExit("Short-height phone cannot independently scroll its menu while keeping the drawer frame and footer visible: " + repr(compact_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height-bottom.png", full_page=False)
 
-              # Narrowest supported phone width and touch landscape are both rendered with
-              # the same single-scroll drawer contract.
+              # Narrow phone width and touch landscape retain the same independent nav scroller.
               mobile.set_viewport_size({"width":320,"height":568})
               mobile.wait_for_timeout(150)
               mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
