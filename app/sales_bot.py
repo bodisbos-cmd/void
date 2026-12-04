@@ -25,6 +25,25 @@ MENU_SERVICES = "📦 سرویس‌های من"
 MENU_WALLET = "💳 کیف پول"
 MENU_REFERRAL = "👥 دعوت دوستان"
 MENU_SUPPORT = "🆘 پشتیبانی"
+MENU_FAQ = "❓ راهنما و سوالات متداول"
+
+DEFAULT_MENU_LABELS = {
+    "buy": MENU_BUY,
+    "services": MENU_SERVICES,
+    "wallet": MENU_WALLET,
+    "referral": MENU_REFERRAL,
+    "support": MENU_SUPPORT,
+    "faq": MENU_FAQ,
+}
+DEFAULT_FAQ_TEXT = (
+    "راهنمای فروشگاه سرویس\n\n"
+    "🛒 خرید سرویس: طرح موردنظرت را انتخاب کن؛ مبلغ از کیف پول کم می‌شود و کانفیگ در بخش سرویس‌های من قرار می‌گیرد.\n"
+    "📦 سرویس‌های من: لینک اشتراک، QR جداگانه هر کانفیگ، تمدید و افزایش حجم سرویس‌های خریداری‌شده را می‌بینی.\n"
+    "💳 کیف پول: مبلغ شارژ را انتخاب کن، کارت و راهنمای واریز را ببین و رسید عکس یا PDF را بفرست. موجودی فقط پس از تأیید مدیر پرداخت یا Owner افزایش پیدا می‌کند. حداقل شارژ ۵۰٬۰۰۰ تومان است و برداشت نقدی نداریم.\n"
+    "👥 دعوت دوستان: لینک اختصاصی خودت را بفرست؛ تعداد ثبت‌نام‌های انجام‌شده با لینک را همین‌جا می‌بینی.\n"
+    "🆘 پشتیبانی: پیام یا فایل مشکل را بفرست تا به تیم پشتیبانی برسد.\n\n"
+    "برای شروع /start، خرید /buy، سرویس‌ها /services، کیف پول /wallet، دعوت /referral، پشتیبانی /support و راهنما /faq را بفرست."
+)
 
 DEFAULT_BOT_DESCRIPTION = "فروشگاه سرویس Void؛ طرح‌های فعال را ببین، سرویس بخر، کیف پولت را شارژ کن و لینک اشتراک و QR سرویس‌هایت را مدیریت کن. برای راهنمایی از دستور /help استفاده کن."
 DEFAULT_BOT_SHORT_DESCRIPTION = "خرید سرویس، کیف پول، اشتراک و پشتیبانی"
@@ -36,7 +55,8 @@ BOT_COMMANDS = [
     {"command": "wallet", "description": "مشاهده موجودی و شارژ کیف پول"},
     {"command": "referral", "description": "دریافت لینک دعوت و تعداد معرفی‌ها"},
     {"command": "support", "description": "ارسال پیام به پشتیبانی"},
-    {"command": "help", "description": "راهنمای استفاده از فروشگاه"},
+    {"command": "help", "description": "راهنمای کامل فروشگاه"},
+    {"command": "faq", "description": "پاسخ پرسش‌های رایج و راهنمای خرید"},
     {"command": "myid", "description": "نمایش شناسه عددی تلگرام برای ثبت مدیر"},
 ]
 
@@ -49,6 +69,26 @@ def _setting(panel, key: str, default: str = "") -> str:
     with panel.db() as conn:
         row = conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     return str(row["value"]) if row else default
+
+
+def _menu_labels(panel=None) -> dict[str, str]:
+    labels = dict(DEFAULT_MENU_LABELS)
+    if panel is not None:
+        try:
+            configured = json.loads(_setting(panel, "sales_bot_menu_labels", "{}"))
+        except (TypeError, ValueError):
+            configured = {}
+        if isinstance(configured, dict):
+            for key, default in DEFAULT_MENU_LABELS.items():
+                value = str(configured.get(key) or default).strip()
+                if 2 <= len(value) <= 64 and not any(ch in value for ch in "\r\n"):
+                    labels[key] = value
+    return labels
+
+
+def _faq_text(panel) -> str:
+    value = _setting(panel, "sales_bot_faq_text", DEFAULT_FAQ_TEXT).strip()
+    return value or DEFAULT_FAQ_TEXT
 
 
 def _parse_admin_ids(value: str) -> list[str]:
@@ -282,12 +322,16 @@ async def _send(token: str, method: str, payload: dict) -> dict:
     return await asyncio.to_thread(_api, token, method, payload, 15)
 
 
-def _keyboard() -> dict:
+_ACTIVE_PANEL = None
+
+
+def _keyboard(panel=None) -> dict:
+    labels = _menu_labels(panel if panel is not None else _ACTIVE_PANEL)
     return {
         "keyboard": [
-            [{"text": MENU_BUY}, {"text": MENU_SERVICES}],
-            [{"text": MENU_WALLET}, {"text": MENU_REFERRAL}],
-            [{"text": MENU_SUPPORT}],
+            [{"text": labels["buy"]}, {"text": labels["services"]}],
+            [{"text": labels["wallet"]}, {"text": labels["referral"]}],
+            [{"text": labels["support"]}, {"text": labels["faq"]}],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
@@ -712,26 +756,20 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         await _send_menu(token, chat_id, _welcome_text(panel, account.get("first_name") or "دوست عزیز"))
         return
 
-    if command == "/help":
-        await _send_menu(token, chat_id,
-            "راهنمای فروشگاه سرویس\n\n"
-            "🆔 /myid: نمایش شناسه عددی تلگرام برای ثبت مدیر اصلی در پنل.\n"
-            "🛒 خرید سرویس یا /buy: طرح و قیمت را ببین و با موجودی کیف پول خرید کن.\n"
-            "📦 سرویس‌های من یا /services: لینک اشتراک، QR، تمدید و افزایش حجم سرویس‌های خریداری‌شده.\n"
-            "💳 کیف پول یا /wallet: موجودی و روش‌های شارژ؛ حداقل شارژ ۵۰٬۰۰۰ تومان است و برداشت نقدی نداریم.\n"
-            "👥 دعوت دوستان یا /referral: لینک دعوت و تعداد ثبت‌نام‌های معرفی‌شده.\n"
-            "🆘 پشتیبانی یا /support: پیام خودت را همین‌جا بنویس تا برای تیم پشتیبانی ارسال شود.\n\n"
-            "برای شارژ کیف پول، مبلغ را انتخاب کن، واریز را انجام بده و تصویر رسید یا فایل PDF را ارسال کن. اعتبار کیف پول فقط پس از بررسی و تأیید مدیر اضافه می‌شود.")
+    menu_labels = _menu_labels(panel)
+    if command in {"/help", "/faq"} or text == menu_labels["faq"]:
+        await _send_menu(token, chat_id, _faq_text(panel))
         return
     text = {
-        "/buy": MENU_BUY,
-        "/services": MENU_SERVICES,
-        "/wallet": MENU_WALLET,
-        "/referral": MENU_REFERRAL,
-        "/support": MENU_SUPPORT,
+        "/buy": menu_labels["buy"],
+        "/services": menu_labels["services"],
+        "/wallet": menu_labels["wallet"],
+        "/referral": menu_labels["referral"],
+        "/support": menu_labels["support"],
+        "/faq": menu_labels["faq"],
     }.get(command, text)
 
-    if text == MENU_BUY:
+    if text == menu_labels["buy"]:
         plans = _plans(panel)
         if not plans:
             await _send_menu(token, chat_id, "فعلاً هیچ طرح فروشی در پنل تعریف نشده است.")
@@ -750,7 +788,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         })
         return
 
-    if text == MENU_SERVICES:
+    if text == menu_labels["services"]:
         with panel.db() as conn:
             rows = conn.execute(
                 "SELECT c.id,c.name,c.sub_token,c.expires_at,c.quota_bytes,c.used_bytes,c.enabled,MAX(o.created_at) AS created_at "
@@ -789,7 +827,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         await _send_menu(token, chat_id, "برای تمدید یا افزایش حجم، سرویس را از دکمه‌های بالا انتخاب کن.")
         return
 
-    if text == MENU_WALLET:
+    if text == menu_labels["wallet"]:
         with panel.db() as conn:
             row = conn.execute("SELECT wallet_toman FROM sales_bot_users WHERE telegram_id=?", (chat_id,)).fetchone()
         balance = int(row["wallet_toman"] or 0) if row else 0
@@ -803,7 +841,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         })
         return
 
-    if text == MENU_REFERRAL:
+    if text == menu_labels["referral"]:
         with panel.db() as conn:
             count = conn.execute("SELECT COUNT(*) n FROM sales_bot_users WHERE referred_by=?", (chat_id,)).fetchone()["n"]
         username = _setting(panel, "sales_bot_username").lstrip("@")
@@ -811,7 +849,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         await _send_menu(token, chat_id, f"لینک دعوت:\n{link}\nتعداد ثبت‌نام‌های معرفی‌شده: {count}\nپاداش نقدی یا برداشت از این بخش فعال نیست.")
         return
 
-    if text == MENU_SUPPORT:
+    if text == menu_labels["support"]:
         await _send_menu(token, chat_id, "پیام یا مشکل خودت را همین‌جا بنویس؛ به مدیر ارسال می‌شود. کانال رسمی: https://t.me/AbyssTunnel")
         return
 
@@ -1078,6 +1116,8 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
 
 
 def install_sales_bot(app, panel):
+    global _ACTIVE_PANEL
+    _ACTIVE_PANEL = panel
     _init_tables(panel)
 
     def owner(request: Request) -> None:
@@ -1101,6 +1141,8 @@ def install_sales_bot(app, panel):
             "bot_description": _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION),
             "bot_short_description": _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION),
             "welcome_message": _setting(panel, "sales_bot_welcome_message", DEFAULT_WELCOME_MESSAGE),
+            "menu_labels": _menu_labels(panel),
+            "faq_text": _faq_text(panel),
             "payment_info": _setting(panel, "sales_bot_payment_info"),
             "payment_card_number": _setting(panel, "sales_bot_payment_card_number"),
             "payment_card_holder": _setting(panel, "sales_bot_payment_card_holder"),
@@ -1115,7 +1157,7 @@ def install_sales_bot(app, panel):
     async def save_sales_bot_settings(request: Request):
         owner(request)
         body = await request.json()
-        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "bot_description", "bot_short_description", "welcome_message", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
+        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "bot_description", "bot_short_description", "welcome_message", "menu_labels", "faq_text", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
             raise HTTPException(422, "Unsupported sales bot settings")
         token = str(body.get("token") or "").strip()
         current = _setting(panel, "sales_bot_token")
@@ -1146,6 +1188,21 @@ def install_sales_bot(app, panel):
             raise HTTPException(422, "Telegram bot short description must be 120 characters or fewer")
         if len(welcome_message) > 2000:
             raise HTTPException(422, "Telegram bot welcome message must be 2000 characters or fewer")
+        current_menu_labels = _menu_labels(panel)
+        supplied_menu_labels = body.get("menu_labels", current_menu_labels)
+        if not isinstance(supplied_menu_labels, dict) or set(supplied_menu_labels) - set(DEFAULT_MENU_LABELS):
+            raise HTTPException(422, "Customer menu labels have unsupported keys")
+        menu_labels = {}
+        for key, default in DEFAULT_MENU_LABELS.items():
+            label = str(supplied_menu_labels.get(key) or default).strip()
+            if not 2 <= len(label) <= 64 or any(ch in label for ch in "\r\n"):
+                raise HTTPException(422, "Each customer menu label must be 2 to 64 characters on one line")
+            menu_labels[key] = label
+        if len(set(menu_labels.values())) != len(menu_labels):
+            raise HTTPException(422, "Customer menu button labels must be unique")
+        faq_text = str(body.get("faq_text", _faq_text(panel)) or "").strip() or DEFAULT_FAQ_TEXT
+        if len(faq_text) > 4000:
+            raise HTTPException(422, "FAQ text must be 4000 characters or fewer")
         payment_info = str(body.get("payment_info") or "").strip()
         if len(payment_info) > 2000:
             raise HTTPException(422, "Payment instructions are too long")
@@ -1192,6 +1249,8 @@ def install_sales_bot(app, panel):
         _set_setting(panel, "sales_bot_bot_description", bot_description)
         _set_setting(panel, "sales_bot_bot_short_description", bot_short_description)
         _set_setting(panel, "sales_bot_welcome_message", welcome_message)
+        _set_setting(panel, "sales_bot_menu_labels", json.dumps(menu_labels, ensure_ascii=False, separators=(",", ":")))
+        _set_setting(panel, "sales_bot_faq_text", faq_text)
         _set_setting(panel, "sales_bot_payment_info", payment_info)
         _set_setting(panel, "sales_bot_payment_card_number", card_number)
         _set_setting(panel, "sales_bot_payment_card_holder", card_holder)
