@@ -719,6 +719,27 @@ def test_subscription_feedback_validates_operator_and_result(client):
     assert accepted.status_code == 200
 
 
+def test_dashboard_health_uses_a_lightweight_check(client, monkeypatch):
+    admin_client(client)
+
+    def unexpected_full_probe(*args, **kwargs):
+        pytest.fail("Dashboard health must not run full multi-profile diagnostics")
+
+    monkeypatch.setattr(extended, "_probe_profile", unexpected_full_probe)
+    monkeypatch.setattr(extended, "_xray_config_test", unexpected_full_probe)
+    monkeypatch.setattr(extended, "_nginx_config_test", lambda: {"installed": True, "ok": True, "error": None})
+
+    response = client.get("/api/system/health")
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["nginx_installed"] is True
+    assert data["nginx_ok"] is True
+    assert data["database_ok"] is True
+    assert data["panel_ok"] is True
+    assert isinstance(data["xray_installed"], bool)
+    assert isinstance(data["xray_running"], bool)
+
+
 def test_operator_diagnostics_calculates_profile_success_rate(client):
     admin_client(client)
     with panel.db() as conn:
