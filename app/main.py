@@ -4609,10 +4609,10 @@ html body main.app-shell>aside.sidebar{z-index:10030!important}
  html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:35px!important;padding:7px 8px!important;gap:8px!important;font-size:11.5px!important;line-height:1.35!important}
  html body main.app-shell>#abyssMenuShade,html.void-touch-compact body main.app-shell>#abyssMenuShade{display:block!important;z-index:10020!important}
  html body main.app-shell>#menuToggle,html.void-touch-compact body main.app-shell>#menuToggle{
-  position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;
-  right:max(12px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
-  z-index:10021!important;display:inline-flex!important;width:44px!important;min-width:44px!important;
-  height:44px!important;min-height:44px!important;padding:0!important
+  position:fixed!important;top:max(8px,env(safe-area-inset-top))!important;
+  right:max(6px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
+  z-index:10021!important;display:inline-flex!important;width:40px!important;min-width:40px!important;
+  height:40px!important;min-height:40px!important;padding:0!important
  }
  html body.abyss-menu-open main.app-shell>#menuToggle,html.void-touch-compact body.abyss-menu-open main.app-shell>#menuToggle{
   visibility:hidden!important;opacity:0!important;pointer-events:none!important
