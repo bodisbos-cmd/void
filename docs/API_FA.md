@@ -1,95 +1,126 @@
-# راهنمای REST API داشبورد Void
-
-> **تفاوت مهم:** این سند دربارهٔ REST API و کلید Bearer برای اتصال برنامه‌های خارجی است. فروشگاه تلگرام داخلی از بخش «بات فروش تلگرام» پنل با توکن BotFather و Long Polling اجرا می‌شود و برای استفاده از آن نباید API key جداگانه بسازی. راهنمای آن در [SALES_BOT_FA.md](SALES_BOT_FA.md) است.
-
-
-## خلاصهٔ ساده برای بار اول
+# راهنمای REST API در Void
 
 <div dir="rtl" align="right">
 
-این بخش فقط وقتی لازم است که بخواهی **ربات تلگرام یا برنامهٔ دیگری را به پنل وصل کنی**. اگر فقط می‌خواهی پنل را دستی استفاده کنی، می‌توانی از این صفحه بگذری.
+این API برای اتصال **برنامه‌ها و ابزارهای خارجی** به پنل است. برای بات فروش داخلی تلگرام از توکن BotFather در بخش بات فروش استفاده کن؛ بات داخلی به کلید REST API نیاز ندارد.
 
-API یعنی راهی که یک برنامه به‌جای کلیک‌کردن در صفحه، با پنل تبادل اطلاعات می‌کند. برای دسترسی باید از داخل پنل کلید API بسازی و فقط اجازه‌های لازم را بدهی. کلید را مثل رمز عبور نگه دار؛ در کد عمومی یا پیام‌رسان نفرست. اگر افشا شد، لغوش کن و کلید جدید بساز.
+اگر فقط از رابط وب Void استفاده می‌کنی، نیازی به ساخت API Key نداری.
 
 </div>
 
+## ۱ — ساخت کلید API
+1. با حساب Owner وارد پنل شو.
+2. بخش **مدیریت کلیدهای API** را باز کن.
+3. یک کلید تازه بساز.
+4. فقط مجوزهایی را فعال کن که برنامه واقعاً نیاز دارد.
+5. تاریخ انقضا را مشخص کن و کلید را در محل امن ذخیره کن.
 
-این API برای اتصال برنامه‌های خارجی یا یکپارچه‌سازی سفارشی با داشبورد است. آدرس پایه همان دامنه HTTPS داشبورد است. تمام درخواست‌های ربات باید با کلید API ساخته‌شده در داشبورد احراز هویت شوند.
+**کلید کامل فقط یک بار نمایش داده می‌شود.** آن را در کد عمومی، GitHub، پیام‌رسان یا گزارش خطا قرار نده. در صورت افشا، کلید را لغو و کلید تازه‌ای با مجوزهای محدود بساز.
 
-مستندات تعاملی OpenAPI/Swagger در مسیر `/api-docs` و ReDoc در `/api-docs/redoc` در دسترس‌اند و برای بازکردن آن‌ها باید ابتدا با حساب داشبورد وارد شده باشی. فایل schema نیز از `/api-docs/openapi.json` ارائه می‌شود؛ این مسیرها با نشست داشبورد محافظت می‌شوند.
+## ۲ — احراز هویت
+تمام درخواست‌ها باید هدر زیر را داشته باشند. مقدار نمونه را با کلید واقعی خودت جایگزین کن:
 
-## امنیت کلید
-- کلید را از داشبورد در بخش «مدیریت کلیدهای API» بساز.
-- کلید کامل فقط یک بار نشان داده می‌شود؛ آن را در متغیر محیطی امن ربات نگه دار.
-- کلید را در کد منبع، GitHub، پیام عمومی یا گزارش خطا قرار نده.
-- برای ربات، فقط مجوزهای لازم را انتخاب کن. کلید قابل لغو است و می‌توان برای آن انقضای ۳۰، ۹۰ یا ۳۶۵ روزه تعیین کرد. API هم فیلد اختیاری `expires_in_days` از ۱ تا ۳۶۵۰ را می‌پذیرد؛ `null` یعنی بدون انقضا.
-- احراز هویت: Authorization: Bearer YOUR_API_TOKEN
+~~~http
+Authorization: Bearer YOUR_API_TOKEN
+~~~
 
-## مسیرها
-همه پاسخ‌ها JSON هستند. شناسه مشتری UUID است.
+آدرس پایه، دامنهٔ HTTPS پنل خودت است:
 
-| Method | Path | Permission | کار |
+~~~text
+https://YOUR-DASHBOARD-DOMAIN
+~~~
+
+## ۳ — مجوزها
+| مجوز | کاربرد |
+|---|---|
+| <code dir="ltr">clients:read</code> | خواندن فهرست و اطلاعات کاربران |
+| <code dir="ltr">clients:write</code> | ساخت، ویرایش، ریست مصرف یا حذف سرویس |
+| <code dir="ltr">subscriptions:read</code> | دریافت لینک و اطلاعات اشتراک |
+| <code dir="ltr">metrics:read</code> | خواندن شاخص‌های سیستم و گزارش مصرف |
+
+برای ابزار گزارش‌گیری، معمولاً دسترسی خواندن کافی است. فقط مجوزهای نوشتن موردنیاز را به ابزاری بده که واقعاً سرویس می‌سازد یا تغییر می‌دهد.
+
+## ۴ — مسیرهای API
+| Method | Path | Permission | کاربرد |
 |---|---|---|---|
-| GET | /api/v1/health | clients:read | بررسی کلید و API |
-| GET | /api/v1/system/metrics | metrics:read | آمار منابع و مصرف ثبت‌شده داشبورد |
-| GET | /api/v1/clients | clients:read | فهرست مشتریان و مصرف/اعتبار |
-| POST | /api/v1/clients | clients:write | ساخت مشتری |
-| PATCH | /api/v1/clients/{id} | clients:write | تغییر نام، یادداشت، فعال‌بودن، مدت یا حجم |
-| POST | /api/v1/clients/{id}/reset-usage | clients:write | صفرکردن مصرف ثبت‌شده |
-| DELETE | /api/v1/clients/{id} | clients:write | حذف دسترسی و سرویس |
-| GET | /api/v1/clients/{id}/subscription | subscriptions:read | دریافت لینک صفحه، اشتراک و QR |
-| GET | /api/v1/system/metrics | metrics:read | پایش منابع کانتینر و روند مصرف ثبت‌شده |
+| <code dir="ltr">GET</code> | <code dir="ltr">/api/v1/health</code> | <code dir="ltr">clients:read</code> | بررسی دسترسی API |
+| <code dir="ltr">GET</code> | <code dir="ltr">/api/v1/system/metrics</code> | <code dir="ltr">metrics:read</code> | آمار منابع و مصرف ثبت‌شده |
+| <code dir="ltr">GET</code> | <code dir="ltr">/api/v1/clients</code> | <code dir="ltr">clients:read</code> | فهرست کاربران |
+| <code dir="ltr">POST</code> | <code dir="ltr">/api/v1/clients</code> | <code dir="ltr">clients:write</code> | ساخت سرویس |
+| <code dir="ltr">PATCH</code> | <code dir="ltr">/api/v1/clients/{id}</code> | <code dir="ltr">clients:write</code> | ویرایش اطلاعات سرویس |
+| <code dir="ltr">POST</code> | <code dir="ltr">/api/v1/clients/{id}/reset-usage</code> | <code dir="ltr">clients:write</code> | ریست مصرف ثبت‌شده |
+| <code dir="ltr">DELETE</code> | <code dir="ltr">/api/v1/clients/{id}</code> | <code dir="ltr">clients:write</code> | حذف سرویس |
+| <code dir="ltr">GET</code> | <code dir="ltr">/api/v1/clients/{id}/subscription</code> | <code dir="ltr">subscriptions:read</code> | دریافت لینک اشتراک و QR |
 
-## ساخت مشتری
-درخواست POST /api/v1/clients:
+## ۵ — ساخت سرویس نمونه
+درخواست <code dir="ltr">POST</code> به مسیر <code dir="ltr">/api/v1/clients</code>:
+
 ~~~json
 {
   "name": "Customer 123",
   "duration_days": 30,
   "quota_gb": 20,
-  "note": "Telegram order 123"
+  "note": "Order 123"
 }
 ~~~
-- name اجباری و حداکثر ۶۴ نویسه است.
-- duration_days اختیاری و عدد صحیح ۱ تا ۳۶۵۰ است؛ حذف یا null یعنی بدون انقضا.
-- quota_gb اختیاری و از ۱ تا ۱۰۰۰۰۰ گیگابایت است؛ حذف یا null یعنی نامحدود.
-- note اختیاری و حداکثر ۳۰۰ نویسه است.
-- برای تمدید، `PATCH` با `duration_days` تعداد روز از زمان درخواست را ثبت می‌کند؛ `null` یعنی بدون انقضا. `quota_gb` هم قابل تغییر است؛ `null` یعنی نامحدود. برای صفرکردن مصرف، مسیر `reset-usage` را بزن.
-- مجوز `metrics:read` جداست. آمار CPU/RAM/دیسک مربوط به کانتینر Railway است؛ `traffic_bytes_per_second` از تغییر مصرف ثبت‌شده محاسبه می‌شود و سرعت واقعی اینترنت مشتری یا پینگ تونل نیست.
-- پاسخ شامل id، subscription_url و subscription_page_url است. لینک اشتراک را فقط به خریدار همان سرویس بده.
 
-## نمونه cURL
-~~~sh
-curl -H "Authorization: Bearer $ABYSS_API_TOKEN" \
-  https://YOUR-DASHBOARD-DOMAIN/api/v1/clients
+- <code dir="ltr">name</code> اجباری و حداکثر ۶۴ نویسه است.
+- <code dir="ltr">duration_days</code> عدد صحیح ۱ تا ۳۶۵۰ است؛ حذف یا null یعنی بدون انقضا.
+- <code dir="ltr">quota_gb</code> عدد صحیح ۱ تا ۱۰۰۰۰۰ است؛ حذف یا null یعنی نامحدود.
+- <code dir="ltr">note</code> اختیاری و حداکثر ۳۰۰ نویسه است.
+
+## ۶ — نمونهٔ درخواست با cURL
+خواندن فهرست کاربران:
+
+~~~bash
+curl -H "Authorization: Bearer $VOID_API_TOKEN" \
+  "https://YOUR-DASHBOARD-DOMAIN/api/v1/clients"
 ~~~
 
-ساخت مشتری:
-~~~sh
+ساخت سرویس:
+
+~~~bash
 curl -X POST \
-  -H "Authorization: Bearer $ABYSS_API_TOKEN" \
+  -H "Authorization: Bearer $VOID_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"name":"Customer 123","duration_days":30,"quota_gb":20}' \
-  https://YOUR-DASHBOARD-DOMAIN/api/v1/clients
+  "https://YOUR-DASHBOARD-DOMAIN/api/v1/clients"
 ~~~
 
-### تمدید و تغییر حجم
-برای تمدید سرویس یا تغییر سهمیه، به PATCH همان مشتری درخواست بده. مثال:
+کلید را در متغیر محیطی <code dir="ltr">VOID_API_TOKEN</code> نگه دار؛ آن را داخل فایل کد یا مخزن قرار نده.
+
+## ۷ — ویرایش، تمدید و ریست مصرف
+برای تغییر حجم یا تمدید سرویس به مسیر <code dir="ltr">PATCH</code> همان شناسه درخواست بده:
+
 ~~~json
 {
   "duration_days": 30,
   "quota_gb": 50
 }
 ~~~
-مقادیر بر اساس زمان فعلی دوباره محاسبه می‌شوند. ارسال null برای duration_days یا quota_gb به‌ترتیب انقضا یا سقف حجم را نامحدود می‌کند. برای خواندن آمار منابع، مجوز metrics:read را به کلید بده و GET /api/v1/system/metrics را صدا بزن. این آمار مربوط به کانتینر است و پینگ واقعی تونل مشتری نیست. برای صفرکردن مصرف از POST /api/v1/clients/{id}/reset-usage استفاده کن؛ این کار آمار مصرف را ریست می‌کند و مصرف واقعی قبلی را از گزارش داشبورد حذف می‌کند.
 
-## کدهای خطا
-- 401: کلید نامعتبر، لغوشده یا ارسال‌نشده.
-- 403: مجوز کافی برای این مسیر وجود ندارد.
-- 404: مشتری/کلید پیدا نشد.
-- 422: داده ارسالی معتبر نیست.
-- 429: محدودیت درخواست در بازه زمانی اعمال شده.
-- 503: هسته Xray نتوانسته تغییر را اعمال کند.
+ارسال null برای duration_days یعنی بدون انقضا و برای quota_gb یعنی حجم نامحدود. برای صفرکردن مصرف ثبت‌شده از مسیر reset-usage استفاده کن؛ این کار گزارش مصرف قبلی را ریست می‌کند.
 
-## محدودیت مهم
-این API جایگزین API داخلی Xray نیست. یک داشبورد با چند حساب انسانی و نقش‌های مالک/مدیر/مشاهده‌گر پشتیبانی می‌شود؛ کلید API ربات مستقل از حساب‌های انسانی است. برای عملیات حساس، نتیجه هر درخواست را بررسی کن؛ صرفاً دریافت HTTP 200 از ربات را موفقیت فروش تلقی نکن.
+## ۸ — مستندات تعاملی
+پس از ورود به داشبورد، مسیرهای زیر در دسترس‌اند:
+- <code dir="ltr">/api-docs</code> — Swagger UI
+- <code dir="ltr">/api-docs/redoc</code> — ReDoc
+- <code dir="ltr">/api-docs/openapi.json</code> — OpenAPI schema
+
+## ۹ — خطاهای رایج
+| کد | معنی |
+|---|---|
+| <code dir="ltr">401</code> | کلید ارسال نشده، نامعتبر یا لغوشده است |
+| <code dir="ltr">403</code> | کلید مجوز لازم را ندارد |
+| <code dir="ltr">404</code> | شناسه یا مسیر پیدا نشده است |
+| <code dir="ltr">422</code> | ورودی با قواعد اعتبارسنجی سازگار نیست |
+| <code dir="ltr">429</code> | محدودیت تعداد درخواست اعمال شده است |
+| <code dir="ltr">503</code> | Xray نتوانسته عملیات مربوط به سرویس را اعمال کند |
+
+## نکته‌های امنیتی و اندازه‌گیری
+- کلیدهای API را بین سرویس‌ها مشترک نکن؛ برای هر ابزار کلید مستقل بساز.
+- دسترسی خواندن را به ابزاری که فقط گزارش می‌گیرد بده.
+- پاسخ هر عملیات نوشتن را بررسی کن؛ درخواست موفق به‌تنهایی به معنی تکمیل فرایند فروش نیست.
+- نرخ traffic_bytes_per_second از تغییر مصرف ثبت‌شده محاسبه می‌شود و سرعت واقعی اینترنت کاربر نیست.
+- سنجش تأخیر صفحهٔ اشتراک، پاسخ HTTP از سمت سرور است؛ پینگ تونل از دستگاه مشتری نیست.
+- این API جایگزین API داخلی Xray یا راهکار مدیریت چند نود مستقل نیست.
