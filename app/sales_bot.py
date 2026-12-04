@@ -37,6 +37,7 @@ BOT_COMMANDS = [
     {"command": "referral", "description": "دریافت لینک دعوت و تعداد معرفی‌ها"},
     {"command": "support", "description": "ارسال پیام به پشتیبانی"},
     {"command": "help", "description": "راهنمای استفاده از فروشگاه"},
+    {"command": "myid", "description": "نمایش شناسه عددی تلگرام برای ثبت مدیر"},
 ]
 
 
@@ -607,16 +608,35 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         return
     chat_id = str(chat.get("id", ""))
     user = message.get("from") or {}
+    text = str(message.get("text") or "").strip()
+    command = text.partition(" ")[0].split("@", 1)[0].lower()
+    admin_ids = _admin_ids(panel)
+
+    # Let the first administrator discover their numeric ID before the bot is fully configured.
+    if command == "/myid":
+        await _send(token, "sendMessage", {
+            "chat_id": chat_id,
+            "text": "شناسه عددی تلگرام شما:\\n" + chat_id + "\\n\\nاین عدد را کپی کن و در پنل، بخش Owner قرار بده؛ سپس تنظیمات را ذخیره کن.",
+            "reply_markup": {"remove_keyboard": True},
+            "disable_web_page_preview": True,
+        })
+        return
+    if not admin_ids:
+        await _send(token, "sendMessage", {
+            "chat_id": chat_id,
+            "text": "بات هنوز راه‌اندازی نشده است. برای ثبت مدیر اصلی، فرمان /myid را بفرست و شناسه‌ای را که دریافت می‌کنی در فیلد Owner پنل ثبت کن.",
+            "disable_web_page_preview": True,
+        })
+        return
+
     try:
         account = _ensure_user(panel, user)
     except ValueError:
         return
     telegram_id = str(user.get("id") or chat_id)
-    admin_ids = _admin_ids(panel)
     is_admin = chat_id in admin_ids
     can_pay = _admin_can(panel, chat_id, "payments")
     can_support = _admin_can(panel, chat_id, "support")
-    text = str(message.get("text") or "").strip()
 
     # Administrator rejection reasons are consumed only in the configured private admin chat.
     if is_admin:
@@ -673,10 +693,10 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         await _send_menu(token, chat_id, _welcome_text(panel, account.get("first_name") or "دوست عزیز"))
         return
 
-    command = text.partition(" ")[0].split("@", 1)[0].lower()
     if command == "/help":
         await _send_menu(token, chat_id,
             "راهنمای فروشگاه سرویس\n\n"
+            "🆔 /myid: نمایش شناسه عددی تلگرام برای ثبت مدیر اصلی در پنل.\\n"
             "🛒 خرید سرویس یا /buy: طرح و قیمت را ببین و با موجودی کیف پول خرید کن.\n"
             "📦 سرویس‌های من یا /services: لینک اشتراک، QR، تمدید و افزایش حجم سرویس‌های خریداری‌شده.\n"
             "💳 کیف پول یا /wallet: موجودی و روش‌های شارژ؛ حداقل شارژ ۵۰٬۰۰۰ تومان است و برداشت نقدی نداریم.\n"
@@ -881,6 +901,12 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
     can_pay = _admin_can(panel, chat_id, "payments")
     can_support = _admin_can(panel, chat_id, "support")
     await _send(token, "answerCallbackQuery", {"callback_query_id": callback_id})
+    if not admin_ids:
+        await _send(token, "sendMessage", {
+            "chat_id": chat_id,
+            "text": "بات هنوز راه‌اندازی نشده است. ابتدا یک Owner در تنظیمات پنل ثبت کن.",
+        })
+        return
 
     if data.startswith("adjust:") and chat.get("type") == "private":
         parts = data.split(":")
@@ -1075,7 +1101,7 @@ def install_sales_bot(app, panel):
             raise HTTPException(422, "Enter the Telegram Bot Token first")
         admin_value = str(body.get("admin_telegram_id") or "").strip()
         try:
-            admin_ids = _parse_admin_ids(admin_value)
+            admin_ids = _parse_admin_ids(admin_value) if admin_value else []
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         admin_id = ",".join(admin_ids)
@@ -1083,6 +1109,10 @@ def install_sales_bot(app, panel):
             admin_roles = _parse_admin_roles(str(body.get("admin_roles") or ""), admin_ids)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+        if admin_ids and not admin_roles:
+            admin_roles = {configured_id: "owner" for configured_id in admin_ids}
+        if admin_ids and "owner" not in admin_roles.values():
+            raise HTTPException(422, "At least one Telegram admin must have the owner role")
         bot_description = str(body.get("bot_description") or DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
         bot_short_description = str(body.get("bot_short_description") or DEFAULT_BOT_SHORT_DESCRIPTION).strip() or DEFAULT_BOT_SHORT_DESCRIPTION
         welcome_message = str(body.get("welcome_message") or DEFAULT_WELCOME_MESSAGE).strip() or DEFAULT_WELCOME_MESSAGE
@@ -1189,7 +1219,7 @@ def install_sales_bot(app, panel):
             if token and profile_signature != active_profile_signature:
                 if await _sync_bot_profile(token, panel):
                     active_profile_signature = profile_signature
-            if not token or not admin_id:
+            if not token:
                 await asyncio.sleep(5)
                 continue
             try:
