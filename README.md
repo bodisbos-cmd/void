@@ -26,11 +26,19 @@
 
 | داشبورد | نسخه موبایل |
 |---|---|
-| <img src="docs/assets/dashboard-live.png" alt="داشبورد Void" width="100%"> | <img src="docs/assets/dashboard-mobile.jpg" alt="Void در موبایل" width="100%"> |
+| <img src="docs/assets/dashboard-desktop.jpg" alt="داشبورد Void" width="100%"> | <img src="docs/assets/dashboard-mobile.jpg" alt="Void در موبایل" width="100%"> |
 
 | مدیریت کاربران | بات فروش تلگرام |
 |---|---|
 | <img src="docs/assets/users-desktop.jpg" alt="مدیریت کاربران" width="100%"> | <img src="docs/assets/sales-bot-desktop.jpg" alt="تنظیمات بات فروش" width="100%"> |
+
+| ساخت سرویس | پروفایل‌های اتصال |
+|---|---|
+| <img src="docs/assets/create-service-desktop.jpg" alt="ساخت سرویس" width="100%"> | <img src="docs/assets/profiles-desktop.jpg" alt="پروفایل‌های اتصال" width="100%"> |
+
+| منوی موبایل | بات فروش در موبایل |
+|---|---|
+| <img src="docs/assets/menu-compact-320.jpg" alt="منوی موبایل" width="100%"> | <img src="docs/assets/sales-bot-mobile.jpg" alt="بات فروش در موبایل" width="100%"> |
 
 ## امکانات
 
