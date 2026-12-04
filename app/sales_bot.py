@@ -327,7 +327,7 @@ async def _sync_bot_profile(token: str, panel) -> bool:
             result = {"ok": False, "description": str(exc)}
         if not isinstance(result, dict) or result.get("ok") is not True:
             success = False
-            detail = str((result or {}).get("description") or "Telegram API rejected the profile update")[:120]
+            detail = str(result.get("description") if isinstance(result, dict) else "Telegram API returned an invalid response")[:120]
             panel.event("WARNING", f"Telegram bot profile update ({method}) failed: {detail}")
     return success
 
