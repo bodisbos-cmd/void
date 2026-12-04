@@ -89,6 +89,12 @@ def _admins_for_permission(panel, permission: str) -> list[str]:
     return [admin_id for admin_id in _admin_ids(panel) if _admin_can(panel, admin_id, permission)]
 
 
+def _admins_with_role(panel, role: str) -> list[str]:
+    if role not in {"owner", "payments", "support", "viewer"}:
+        return []
+    return [admin_id for admin_id in _admin_ids(panel) if _admin_role(panel, admin_id) == role]
+
+
 def _parse_admin_roles(value: str, admin_ids: list[str]) -> dict[str, str]:
     roles = {}
     for line in str(value or "").splitlines():
@@ -600,6 +606,19 @@ async def _notify_admin_receipt(panel, token: str, payment: dict) -> bool:
             continue
         if isinstance(result,dict) and result.get("ok") is True:
             delivered += 1
+    # Viewers receive read-only receipt notifications, without approve/reject controls.
+    for admin_id in _admins_with_role(panel, "viewer"):
+        payload = {"chat_id": admin_id, "caption": caption + "\n\nفقط مشاهده · بدون امکان تأیید یا رد."}
+        if payment.get("receipt_kind") == "photo":
+            payload["photo"] = payment["receipt_file_id"]
+            method = "sendPhoto"
+        else:
+            payload["document"] = payment["receipt_file_id"]
+            method = "sendDocument"
+        try:
+            await _send(token, method, payload)
+        except Exception as exc:
+            panel.event("WARNING", f"Sales-bot viewer receipt notification failed for admin …{admin_id[-4:]}: {str(exc)[:120]}")
     return delivered > 0
 
 async def _handle_message(panel, token: str, message: dict) -> None:
@@ -868,18 +887,23 @@ async def _handle_message(panel, token: str, message: dict) -> None:
 
     if is_admin:
         await _send_menu(token, chat_id, "برای پاسخ به کاربر، از دکمه پاسخ روی پیام او استفاده کن.")
-    elif _admins_for_permission(panel, "support"):
+    elif _admins_for_permission(panel, "support") or _admins_with_role(panel, "viewer"):
         username = str(user.get("username") or "بدون نام کاربری")[:64]
         first_name = str(user.get("first_name") or "")[:80]
         body = text[:2500] if text else "[پیام غیرمتنی]"
         support_admin_ids = _admins_for_permission(panel, "support")
-        for admin_id in support_admin_ids:
+        viewer_admin_ids = _admins_with_role(panel, "viewer")
+        for admin_id in [*support_admin_ids, *viewer_admin_ids]:
             try:
-                await _send(token, "sendMessage", {
+                payload = {
                     "chat_id": admin_id,
-                    "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\n\n{body}",
-                    "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
-                })
+                    "text": f"پیام پشتیبانی جدید\nکاربر: {first_name} (@{username})\nشناسه: {telegram_id}\n\n{body}",
+                }
+                if admin_id in support_admin_ids:
+                    payload["reply_markup"] = {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]}
+                else:
+                    payload["text"] += "\n\nفقط مشاهده · برای پاسخ، مدیر پشتیبانی اقدام می‌کند."
+                await _send(token, "sendMessage", payload)
             except Exception as exc:
                 panel.event("WARNING", f"Sales-bot support delivery failed for admin …{admin_id[-4:]}: {str(exc)[:120]}")
         await _send_menu(token, chat_id, "پیامت برای مدیران ارسال شد.")
