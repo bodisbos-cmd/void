@@ -2053,6 +2053,11 @@ ABYSS_LAYOUT_REPAIR_JS = r"""<script id="abyss-layout-repair-js">
     const brand=sidebar.querySelector('.side-brand');
     (brand||sidebar).prepend(closeButton);
     const setOpen=(open)=>{
+      if(open){
+        sidebar.scrollTop=0;
+        const nav=sidebar.querySelector('.side-nav');
+        if(nav) nav.scrollTop=0;
+      }
       sidebar.classList.toggle('open',open);
       document.body.classList.toggle('abyss-menu-open',open);
       menu.setAttribute('aria-expanded',String(open));
@@ -4723,9 +4728,62 @@ html[data-abyss-theme="paper"]{
 </style>"""
 
 
+ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
+/* One scroll surface for the entire mobile drawer: navigation must not collapse
+   into a tiny nested scroller while account/project controls occupy the rest. */
+@media(max-width:850px){
+ html body main.app-shell>aside.sidebar,
+ html.void-touch-compact body main.app-shell>aside.sidebar{
+  display:flex!important;flex-direction:column!important;align-self:stretch!important;
+  box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
+  min-height:0!important;max-height:100dvh!important;
+  overflow-x:hidden!important;overflow-y:auto!important;
+  -webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important;
+  scrollbar-width:thin!important;
+  scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
+  background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important;
+ }
+ html body main.app-shell>aside.sidebar>.side-brand{
+  position:relative!important;top:auto!important;z-index:auto!important;
+  flex:0 0 auto!important;min-height:52px!important;
+  padding-top:calc(8px + env(safe-area-inset-top))!important;
+ }
+ html body main.app-shell>aside.sidebar>.side-nav{
+  display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
+  min-height:max-content!important;height:auto!important;max-height:none!important;
+  overflow:visible!important;overflow-x:visible!important;overflow-y:visible!important;
+  overscroll-behavior:visible!important;-webkit-overflow-scrolling:auto!important;
+  gap:3px!important;padding:3px 0 12px!important;
+ }
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
+  display:flex!important;flex:0 0 auto!important;
+  min-height:38px!important;padding:8px 9px!important;
+  line-height:1.35!important;white-space:normal!important;
+ }
+ html body main.app-shell>aside.sidebar>.side-caption,
+ html body main.app-shell>aside.sidebar>.abyss-utility-links,
+ html body main.app-shell>aside.sidebar>.sidebar-account-badge,
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
+ html body main.app-shell>aside.sidebar>.sidebar-maker{
+  flex:0 0 auto!important;min-width:0!important;
+ }
+ html body main.app-shell>aside.sidebar>.abyss-utility-links{margin:8px 3px 10px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-maker{
+  margin-bottom:calc(8px + env(safe-area-inset-bottom))!important;
+ }
+ html body.abyss-menu-open{overflow:hidden!important}
+ html body main.app-shell>aside.sidebar::-webkit-scrollbar{width:5px}
+ html body main.app-shell>aside.sidebar::-webkit-scrollbar-track{background:transparent}
+ html body main.app-shell>aside.sidebar::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
+ }
+}
+</style>"""
+
+
 
 LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + "</body>")
-DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + '</body>')
+DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + ABYSS_DRAWER_SCROLL_CSS + '</body>')
 
 PWA_HEAD = '<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
 PWA_BOOT = '<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
