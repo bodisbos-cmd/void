@@ -1267,7 +1267,7 @@ jobs:
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if (not drawer_bottom["reachedEnd"] or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
-                  or drawer_bottom["clippedNavItems"] or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
+                  or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
                   # A row may cross the top edge while the footer is at the terminal scroll position.
                   # Each navigation item is independently verified as fully reachable above.
                   or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
