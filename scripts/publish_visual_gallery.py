@@ -51,15 +51,15 @@ def make_showcase(source: Path, destination: Path) -> None:
         "09-dashboard-mobile.png",
     ]
     frames = []
-    canvas_size = (640, 420)
+    canvas_size = (560, 368)
     for name in frame_names:
         image = Image.open(source / name).convert("RGB")
-        fitted = ImageOps.contain(image, (610, 385), method=Image.Resampling.LANCZOS)
+        fitted = ImageOps.contain(image, (530, 333), method=Image.Resampling.LANCZOS)
         canvas = Image.new("RGB", canvas_size, (5, 5, 5))
         x = (canvas_size[0] - fitted.width) // 2
         y = (canvas_size[1] - fitted.height) // 2
         canvas.paste(fitted, (x, y))
-        frames.append(canvas.quantize(colors=64, method=Image.Quantize.MEDIANCUT))
+        frames.append(canvas.quantize(colors=48, method=Image.Quantize.MEDIANCUT))
     frames[0].save(
         destination, "GIF", save_all=True, append_images=frames[1:],
         duration=[1300] * len(frames), loop=0, optimize=True, disposal=2,
