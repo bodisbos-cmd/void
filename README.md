@@ -57,14 +57,11 @@
 
 </div>
 
-<img src="docs/assets/users-promo.svg" alt="معرفی بخش مدیریت کاربران Void" width="100%">
-<img src="docs/assets/users-desktop.jpg" alt="اسکرین‌شات واقعی مدیریت کاربران Void" width="100%">
+<img src="docs/assets/users-showcase.svg" alt="نمای تبلیغاتی بخش مدیریت کاربران با تصویر واقعی پنل Void" width="100%">
 
-<img src="docs/assets/create-service-promo.svg" alt="معرفی بخش ساخت سرویس Void" width="100%">
-<img src="docs/assets/create-service-desktop.jpg" alt="اسکرین‌شات واقعی فرم ساخت سرویس Void" width="100%">
+<img src="docs/assets/create-showcase.svg" alt="نمای تبلیغاتی ساخت سرویس با تصویر واقعی پنل Void" width="100%">
 
-<img src="docs/assets/sales-bot-promo.svg" alt="معرفی فروشگاه تلگرام Void" width="100%">
-<img src="docs/assets/sales-bot-desktop.jpg" alt="اسکرین‌شات واقعی تنظیمات بات فروش تلگرام در Void" width="100%">
+<img src="docs/assets/bot-showcase.svg" alt="نمای تبلیغاتی فروشگاه تلگرام با تصویر واقعی پنل Void" width="100%">
 
 <div dir="rtl" align="right">
 
