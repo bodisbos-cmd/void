@@ -1203,10 +1203,10 @@ jobs:
                   footerWithinViewport:blocks.filter(b=>!b.sel.includes('side-brand')).every(b=>b.exists&&b.height>0)};
               }""")
               print("MOBILE_DRAWER_COMPACT_HEIGHT=" + repr(compact_drawer))
-              if (compact_drawer["sidebarHeight"]>568 || compact_drawer["sidebarScrollHeight"]>compact_drawer["sidebarClientHeight"]+2
-                  || compact_drawer["sidebarOverflowY"] not in ("hidden","clip") || compact_drawer["navOverflowY"] not in ("auto","scroll")
-                  || compact_drawer["navScrollHeight"]<=compact_drawer["navClientHeight"]+2 || compact_drawer["navCount"]<8
-                  || compact_drawer["visibleNavItems"]<1 || not compact_drawer["footerWithinViewport"]):
+              if (compact_drawer["sidebarHeight"]>568 or compact_drawer["sidebarScrollHeight"]>compact_drawer["sidebarClientHeight"]+2
+                  or compact_drawer["sidebarOverflowY"] not in ("hidden","clip") or compact_drawer["navOverflowY"] not in ("auto","scroll")
+                  or compact_drawer["navScrollHeight"]<=compact_drawer["navClientHeight"]+2 or compact_drawer["navCount"]<8
+                  or compact_drawer["visibleNavItems"]<1 or not compact_drawer["footerWithinViewport"]):
                   raise SystemExit("Short-height phone must keep the drawer fixed and make only its navigation internally scrollable: " + repr(compact_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-height.png", full_page=False)
               compact_bottom=mobile.evaluate("""() => {
