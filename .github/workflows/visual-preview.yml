@@ -1231,7 +1231,7 @@ jobs:
               }""")
               if (narrow_drawer["drawerWidth"]>320 or narrow_drawer["documentWidth"]>321
                   or narrow_drawer["scrollHeight"]<=narrow_drawer["clientHeight"]
-                  or narrow_drawer["overflowY"] not in ("auto","scroll") || narrow_drawer["navOverflowY"] in ("auto","scroll")
+                  or narrow_drawer["overflowY"] not in ("auto","scroll") or narrow_drawer["navOverflowY"] in ("auto","scroll")
                   or narrow_drawer["navCount"]<8):
                   raise SystemExit("320px phone drawer is clipped or missing menu entries: " + repr(narrow_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-compact-320.png", full_page=False)
@@ -1248,7 +1248,7 @@ jobs:
                   navOverflowY:getComputedStyle(n).overflowY,navCount:[...n.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
               if (landscape_drawer["drawerWidth"]>844 or landscape_drawer["scrollHeight"]<=landscape_drawer["clientHeight"]
-                  or landscape_drawer["overflowY"] not in ("auto","scroll") || landscape_drawer["navOverflowY"] in ("auto","scroll")
+                  or landscape_drawer["overflowY"] not in ("auto","scroll") or landscape_drawer["navOverflowY"] in ("auto","scroll")
                   or landscape_drawer["navCount"]<8):
                   raise SystemExit("Landscape phone drawer is clipped or missing menu entries: " + repr(landscape_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390.png", full_page=False)
@@ -1267,7 +1267,7 @@ jobs:
                   navCount:[...n.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
               }""")
               if (tablet_drawer["drawerWidth"]>768 or tablet_drawer["documentWidth"]>769
-                  or tablet_drawer["overflowY"] not in ("auto","scroll") || tablet_drawer["navOverflowY"] in ("auto","scroll")
+                  or tablet_drawer["overflowY"] not in ("auto","scroll") or tablet_drawer["navOverflowY"] in ("auto","scroll")
                   or tablet_drawer["navCount"]<8):
                   raise SystemExit("Tablet drawer is clipped, overflowing, or missing menu entries: " + repr(tablet_drawer))
               capture_screenshot(mobile, out / "10-mobile-menu-tablet-768.png", full_page=False)
