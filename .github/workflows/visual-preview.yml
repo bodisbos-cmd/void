@@ -1018,25 +1018,23 @@ jobs:
               if not sub_mobile_layout["mobileMetricsVisible"] or not sub_mobile_layout["referenceOrder"] or not sub_mobile_layout["noCardOverlap"] or not sub_mobile_layout["legacyHeroHidden"] or not sub_mobile_layout["legacyStatsHidden"]:
                   raise SystemExit("Subscription mobile layout diverged from the reference order: " + repr(sub_mobile_layout))
               capture_screenshot(subscription_mobile, out / "12-subscription-mobile.png", full_page=True)
-              mobile = browser.new_page(viewport={"width":390,"height":844}, device_scale_factor=1, is_mobile=True, has_touch=True)
+              # Reuse the already-authenticated desktop session for the mobile viewport.
+              # A second independent login can intermittently hit the preview's per-IP
+              # login throttle and redirect to the public landing page after a 303.
+              mobile_context = browser.new_context(
+                  viewport={"width":390,"height":844}, device_scale_factor=1,
+                  is_mobile=True, has_touch=True, storage_state=page.context.storage_state()
+              )
+              mobile = mobile_context.new_page()
               mobile.set_default_timeout(6000)
               mobile.set_default_navigation_timeout(12000)
               mobile.on("pageerror", lambda e: errors.append("mobile: " + str(e) + " | " + str(getattr(e, "stack", ""))))
               mobile_api_responses = []
               mobile.on("response", lambda response: mobile_api_responses.append((response.url, response.status)) if "/api/" in response.url else None)
               mobile.on("requestfailed", lambda request: mobile_api_responses.append((request.url, "FAILED: " + str(request.failure))) if "/api/" in request.url else None)
-              mobile.goto(base + "/login", wait_until="domcontentloaded")
-              mobile.locator('input[name="username"]').fill("admin")
-              mobile.locator('input[name="password"]').fill("admin")
-              with mobile.expect_response(lambda response: response.url.endswith("/login") and response.request.method == "POST", timeout=10000) as mobile_login_info:
-                  mobile.locator("form").evaluate("(e) => e.requestSubmit()")
-              mobile_login_response = mobile_login_info.value
-              if mobile_login_response.status != 303:
-                  print("MOBILE_LOGIN_FAILURE=" + repr({"status":mobile_login_response.status,"url":mobile.url,
-                    "error":mobile.locator(".err").inner_text() if mobile.locator(".err").count() else "",
-                    "body":mobile.locator("body").inner_text()[:500]}), flush=True)
-                  raise SystemExit("Isolated preview mobile login failed with HTTP " + str(mobile_login_response.status))
-              mobile.wait_for_url(lambda url: "/login" not in url, wait_until="domcontentloaded", timeout=10000)
+              mobile.goto(base + "/", wait_until="domcontentloaded")
+              if "/login" in mobile.url or mobile.locator("#dashboardComponentStatus").count()!=1:
+                  raise SystemExit("Mobile viewport did not inherit the authenticated preview session: " + mobile.url)
               mobile.wait_for_function(r"""async () => {
                 const canvas=document.getElementById('usageSparkline');
                 if(!canvas)return false;
