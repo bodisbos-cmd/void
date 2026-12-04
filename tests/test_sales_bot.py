@@ -1091,3 +1091,52 @@ def test_read_only_viewers_receive_receipt_without_payment_controls(runtime, mon
     assert [payload["chat_id"] for payload in receipts] == ["987654321", "123456789"]
     assert all("reply_markup" not in payload for payload in receipts)
     assert all("فقط مشاهده" in payload["caption"] for payload in receipts)
+
+
+def test_sales_bot_display_name_is_saved_and_used_in_welcome(runtime):
+    csrf = _admin_csrf(runtime)
+    token = "123456789:" + "A" * 35
+    response = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "123456789",
+            "admin_roles": "123456789=owner",
+            "bot_display_name": "Abyss Store",
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200, response.text
+
+    settings = runtime.get("/api/sales-bot/settings").json()
+    assert settings["bot_display_name"] == "Abyss Store"
+    assert "{bot_name}" in settings["welcome_message"]
+    assert sales_bot._welcome_text(panel, "Armin").startswith(
+        "سلام Armin 👋\\nبه Abyss Store خوش آمدی."
+    )
+
+
+def test_telegram_profile_sync_sets_custom_name_and_renders_name_placeholders(runtime, monkeypatch):
+    sales_bot._set_setting(panel, "sales_bot_display_name", "AbyssTunnel Shop")
+    sales_bot._set_setting(panel, "sales_bot_bot_description", "فروشگاه {bot_name}")
+    sales_bot._set_setting(panel, "sales_bot_bot_short_description", "{bot_name} · خرید و پشتیبانی")
+    calls = []
+
+    def fake_api(token, method, payload, timeout):
+        calls.append((method, dict(payload), timeout))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_api", fake_api)
+    result = asyncio.run(sales_bot._sync_bot_profile("synthetic-test-token", panel))
+
+    assert result is True
+    assert [method for method, _, _ in calls] == [
+        "setMyName",
+        "setMyDescription",
+        "setMyShortDescription",
+        "setMyCommands",
+    ]
+    assert calls[0][1] == {"name": "AbyssTunnel Shop"}
+    assert calls[1][1] == {"description": "فروشگاه AbyssTunnel Shop"}
+    assert calls[2][1] == {"short_description": "AbyssTunnel Shop · خرید و پشتیبانی"}
