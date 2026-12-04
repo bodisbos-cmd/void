@@ -1062,3 +1062,32 @@ def test_sales_bot_card_number_accepts_persian_and_arabic_digits(runtime):
     assert response.status_code == 200, response.text
     settings = runtime.get("/api/sales-bot/settings").json()
     assert settings["payment_card_number"] == ascii_card
+
+
+def test_read_only_viewers_receive_receipt_without_payment_controls(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321,123456789")
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    payment = {
+        "id": "viewer-only-payment",
+        "telegram_id": "1234567890",
+        "amount_toman": 50000,
+        "receipt_kind": "photo",
+        "receipt_file_id": "telegram-photo-id",
+    }
+
+    delivered = asyncio.run(
+        sales_bot._notify_admin_receipt(panel, "synthetic-test-token", payment)
+    )
+
+    assert delivered is True
+    receipts = [payload for method, payload in sent if method == "sendPhoto"]
+    assert [payload["chat_id"] for payload in receipts] == ["987654321", "123456789"]
+    assert all("reply_markup" not in payload for payload in receipts)
+    assert all("فقط مشاهده" in payload["caption"] for payload in receipts)
