@@ -858,7 +858,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style><style id="abyss-premium-layout">.app-shell{max-width:1800px;grid-template-columns:258px minmax(0,1fr)}.sidebar{padding:26px 16px;background:linear-gradient(180deg,#0d1620,#080c13);border-left:1px solid #263849;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#343438 transparent}.side-brand{font-size:14px;letter-spacing:.16em;padding:10px 12px 25px}.side-caption{font-size:10px;letter-spacing:.14em}.nav-item{font-size:13px;min-height:43px}.nav-item.active{box-shadow:inset -3px 0 #8de8d6}.workspace{max-width:1460px;padding:26px clamp(14px,2.5vw,36px) 46px}.top{align-items:center;gap:18px;padding:12px 0 20px}.top .tools{justify-content:flex-start;flex-wrap:wrap}.section-heading{font-size:23px;letter-spacing:-.02em}.stats{gap:14px}.stats>.card,.workspace>section.card{border-radius:18px;padding:21px;background:linear-gradient(145deg,#111b28,#0c121c)}.fields{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:7px;min-width:0;color:#9aafc1;font-size:12px}.field input,.field select{height:44px;padding:11px 12px;border-radius:11px;background:#080e17;border-color:#2c3d50}.field input:focus,.field select:focus{border-color:#8de8d6;box-shadow:0 0 0 3px #8de8d61c}.workspace .section-title{font-size:16px}.workspace .small{line-height:1.85}.workspace .client{padding:16px 0;border-top-color:#263647}.workspace .actions{gap:7px}.workspace button,.workspace .button-link{border-radius:10px;min-height:40px}.workspace button.primary{box-shadow:0 7px 22px #8de8d61a}.workspace #clients{display:grid;gap:9px}.workspace #clients .client{padding:14px;border:1px solid #263749;border-radius:13px;background:#0a111b}.workspace #subDialog{border-color:#304556}.workspace .stats .num{font-size:29px}.workspace [data-section-page]{scroll-margin-top:20px}#menuToggle{border-radius:12px;box-shadow:0 10px 25px #0005}.sidebar.open{box-shadow:0 0 0 9999px #02050bc7}.workspace .tools button{white-space:nowrap}@media(max-width:850px){.workspace{padding:10px 12px 30px}.top{padding-top:10px}.top .tools{gap:7px}.top .tools button{flex:1}.fields{grid-template-columns:1fr}.sidebar{z-index:60}.workspace>section.card{padding:15px}.stats>.card{padding:15px}}@media(min-width:851px){#menuToggle{display:none!important}}@media(prefers-reduced-motion:reduce){.nav-item,.workspace button{transition:none!important}}</style><style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head><body><main class="app-shell">
 <button type="button" id="menuToggle" onclick="toggleSidebar()" aria-label="باز کردن منو">☰</button>
-<aside class="sidebar" id="sidebar"><div class="side-brand abyss-brand-row" aria-label="AbyssTunnel · I.T.A."><span class="brand-name">AbyssTunnel<small>• I T A •</small></span></div><div class="side-caption side-caption-top">مدیریت داشبورد</div><nav class="side-nav" aria-label="ناوبری داشبورد">
+<aside class="sidebar" id="sidebar"><div class="side-brand abyss-brand-row" aria-label="AbyssTunnel · I.T.A."><span class="brand-name">AbyssTunnel<small>• I T A •</small></span></div><div class="sidebar-scroll-content"><div class="side-caption side-caption-top">مدیریت داشبورد</div><nav class="side-nav" aria-label="ناوبری داشبورد">
 <button class="nav-item active" data-nav="dashboard" onclick="showSection('dashboard')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>داشبورد</button>
 <button class="nav-item" data-nav="clients" onclick="showSection('clients')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.5-3.6 3-5.5 7-5.5s6.5 1.9 7 5.5"/></svg></span>مدیریت کاربران</button><button class="nav-item" data-nav="create" onclick="showSection('create')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>ساخت سرویس</button><button class="nav-item" data-nav="servers" onclick="showSection('servers')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M10 7h7M10 17h7"/></svg></span>مدیریت سرورها</button><button class="nav-item" data-nav="protocols" onclick="showSection('protocols')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v5a4 4 0 0 0 4 4h6M14 5h2M18 7v10"/></svg></span>پروتکل‌ها</button><button class="nav-item" data-nav="reports" onclick="showSection('reports')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M10 18V5M16 18v-7M22 18V3" transform="translate(-1 1)"/></svg></span>گزارش‌ها</button>
 <button class="nav-item" data-nav="reseller" onclick="showSection('reseller')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>حساب‌های نمایندگی و سهمیه</button>
@@ -870,7 +870,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <button class="nav-item" data-nav="apikeys" data-owner-only onclick="showSection('apikeys')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>مدیریت کلیدهای API</button><button class="nav-item" data-nav="salesbot" data-owner-only onclick="showSection('salesbot')"><span class="nav-icon" aria-hidden="true">✦</span>بات فروش تلگرام</button>
 <button class="nav-item" data-nav="events" onclick="showSection('events')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M10 18V5M16 18v-7M22 18V3" transform="translate(-1 1)"/></svg></span>رویدادهای اخیر</button>
 <a class="nav-item" href="/api-docs" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></span>مستندات API</a></nav>
-<div class="abyss-utility-links" aria-label="پیوندهای پروژه"><a href="https://github.com/bodisbos-cmd/Void" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://github.com/bodisbos-cmd/Void/stargazers" target="_blank" rel="noopener">☆ ستاره دادن</a><a href="#support-link-not-configured" onclick="if(this.getAttribute('href')==='#support-link-not-configured'){alert('لینک حمایت مالی هنوز تنظیم نشده است؛ متغیر SUPPORT_URL را در Railway تنظیم کن.');return false}">◇ حمایت از پروژه</a><a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام</a><a href="#telegram-support" onclick="reopenTelegramSupport();return false">↻ نمایش دوبارهٔ پیام حمایت</a></div><div class="side-caption sidebar-account-caption">حساب کاربری</div><div class="sidebar-account-badge" aria-label="حساب فعلی"><span class="sidebar-account-avatar" aria-hidden="true">◉</span><span><b id="sidebarAccountUsername">admin</b><small id="sidebarAccountRole">مدیر کل</small></span></div><div class="side-caption sidebar-quick-caption">دسترسی سریع</div><div class="sidebar-quick-actions" aria-label="اقدامات حساب"><button type="button" onclick="changePassword()" data-i18n="changePassword">تغییر رمز عبور</button><button type="button" onclick="load()" data-i18n="refresh">به‌روزرسانی</button><button type="button" class="sidebar-logout" onclick="location.href='/logout'" data-i18n="logout">خروج</button></div><div class="sidebar-maker">ساخته‌شده با <b>AbyssTunnel</b><small>• I T A •</small></div></aside>
+<div class="abyss-utility-links" aria-label="پیوندهای پروژه"><a href="https://github.com/bodisbos-cmd/Void" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://github.com/bodisbos-cmd/Void/stargazers" target="_blank" rel="noopener">☆ ستاره دادن</a><a href="#support-link-not-configured" onclick="if(this.getAttribute('href')==='#support-link-not-configured'){alert('لینک حمایت مالی هنوز تنظیم نشده است؛ متغیر SUPPORT_URL را در Railway تنظیم کن.');return false}">◇ حمایت از پروژه</a><a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام</a><a href="#telegram-support" onclick="reopenTelegramSupport();return false">↻ نمایش دوبارهٔ پیام حمایت</a></div><div class="side-caption sidebar-account-caption">حساب کاربری</div><div class="sidebar-account-badge" aria-label="حساب فعلی"><span class="sidebar-account-avatar" aria-hidden="true">◉</span><span><b id="sidebarAccountUsername">admin</b><small id="sidebarAccountRole">مدیر کل</small></span></div><div class="side-caption sidebar-quick-caption">دسترسی سریع</div><div class="sidebar-quick-actions" aria-label="اقدامات حساب"><button type="button" onclick="changePassword()" data-i18n="changePassword">تغییر رمز عبور</button><button type="button" onclick="load()" data-i18n="refresh">به‌روزرسانی</button><button type="button" class="sidebar-logout" onclick="location.href='/logout'" data-i18n="logout">خروج</button></div><div class="sidebar-maker">ساخته‌شده با <b>AbyssTunnel</b><small>• I T A •</small></div></div></aside>
 <div class="workspace"><header class="top"><div class="abyss-brand-row"><span class="brand-name"><b>AbyssTunnel</b><small>• I T A • · داشبورد مدیریت</small></span></div><div class="mint" data-i18n="tagline">داشبورد مدیریتی خصوصی</div><div id="sectionTitle" class="section-heading">نمای کلی</div><div class="tools"><input class="top-tools-search" id="globalSearch" type="search" placeholder="جست‌وجوی بخش‌ها و ابزارها…" aria-label="جست‌وجوی بخش‌ها و ابزارهای پنل" autocomplete="off" oninput="renderGlobalSearchResults()" onfocus="renderGlobalSearchResults()" onkeydown="if(event.key==='Enter'){event.preventDefault();runGlobalSearch()}else if(event.key==='Escape'){hideGlobalSearchResults()}"><div id="globalSearchResults" class="global-search-results" role="listbox" aria-label="نتایج جست‌وجوی پنل" hidden></div><button type="button" class="toolbar-icon" onclick="showSection('events')" title="رویدادهای اخیر" aria-label="رویدادهای اخیر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button> <button id="langBtn" onclick="toggleLanguage()">English</button><button type="button" class="toolbar-icon" onclick="showPanelHelp()" title="راهنمای پنل" aria-label="راهنمای پنل">?</button><span class="account-badge"><span class="account-avatar" aria-hidden="true">◉</span><span class="account-copy"><b id="accountUsername">مدیر پنل</b><small id="accountRole">حساب مدیریت</small></span></span></div></header>
 <section id="overviewStats" class="stats" data-section-page="dashboard"><div class="card"><span data-i18n="total">کل کاربران</span><div class="num" id="total">—</div></div><div class="card"><span data-i18n="active">کاربران فعال</span><div class="num" id="active">—</div></div><div class="card"><span>مصرف ثبت‌شده</span><div class="num" id="dashboardTraffic">—</div><div class="small">ترافیک ثبت‌شدهٔ داشبورد</div></div><div class="card"><span data-i18n="xray">وضعیت Xray</span><div class="num" id="xray">—</div></div></section>
 <section id="dashboardUsageCard" class="card" data-section-page="dashboard"><div class="usage-chart-head"><div><div class="section-title">نمودار مصرف پهنای باند</div><div class="small">تاریخچهٔ واقعی مصرف ثبت‌شدهٔ سرویس‌ها؛ نمونه‌ها هر دقیقه ذخیره می‌شوند.</div></div><div class="usage-range-tabs" role="group" aria-label="بازهٔ نمودار مصرف"><button type="button" class="is-active" data-traffic-period="24h" aria-pressed="true" onclick="setTrafficChartPeriod('24h')">24h</button><button type="button" data-traffic-period="7d" aria-pressed="false" onclick="setTrafficChartPeriod('7d')">7d</button><button type="button" data-traffic-period="30d" aria-pressed="false" onclick="setTrafficChartPeriod('30d')">30d</button></div></div><div class="stats"><div class="card"><span>CPU</span><div class="num" id="dashCpu">—</div></div><div class="card"><span>RAM</span><div class="num" id="dashRam">—</div></div><div class="card"><span>دیسک</span><div class="num" id="dashDisk">—</div></div></div><canvas id="usageSparkline" height="112" aria-label="نمودار واقعی مصرف ثبت‌شده بر حسب گیگابایت"></canvas><div id="chartLegend" class="chart-legend"><span><i class="net"></i>مصرف ثبت‌شده (GB)</span></div><div id="chartNote" class="small" style="margin-top:7px">تاریخچهٔ واقعی مصرف در حال جمع‌آوری است…</div></section>
@@ -4752,135 +4752,210 @@ html[data-abyss-theme="paper"]{
 
 
 ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
-/* Independent scroll model:
-   - the document scrolls its own page content;
-   - the sidebar stays fixed to the viewport;
-   - the sidebar's entire contents use one independent inner scroll surface.
-*/
+/* App-shell sidebar: a fixed brand/header and one independent, non-nested scroll surface. */
 html body main.app-shell>aside.sidebar{
- display:flex!important;flex-direction:column!important;align-self:stretch!important;
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
  box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
- min-height:0!important;max-height:100dvh!important;
- overflow-x:hidden!important;overflow-y:auto!important;
- -webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important;
+ min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
+ overscroll-behavior:none!important
+}
+html body main.app-shell>aside.sidebar>.side-brand{
+ position:relative!important;top:auto!important;inset:auto!important;z-index:2!important;
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ flex:0 0 auto!important;min-width:0!important;min-height:56px!important;
+ margin:0 0 6px!important;padding:9px 34px 10px 9px!important;
+ background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+/* This is the only scroll container inside the sidebar. It starts below the header. */
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+ position:relative!important;display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+ align-items:stretch!important;min-width:0!important;min-height:0!important;width:100%!important;
+ height:auto!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;
+ padding:0 0 max(10px,env(safe-area-inset-bottom))!important;
+ overscroll-behavior-y:contain!important;-webkit-overflow-scrolling:touch!important;
  touch-action:pan-y!important;scrollbar-width:thin!important;
  scrollbar-color:color-mix(in srgb,var(--ab-muted) 38%,transparent) transparent!important
 }
-html body main.app-shell>aside.sidebar::-webkit-scrollbar{width:5px}
-html body main.app-shell>aside.sidebar::-webkit-scrollbar-track{background:transparent}
-html body main.app-shell>aside.sidebar::-webkit-scrollbar-thumb{
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content::-webkit-scrollbar{width:5px}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content::-webkit-scrollbar-track{background:transparent}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content::-webkit-scrollbar-thumb{
  background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
 }
-html body main.app-shell>aside.sidebar>.side-brand{
- position:sticky!important;top:0!important;z-index:8!important;flex:0 0 auto!important;
- min-width:0!important;background:none!important;background-image:none!important;
- -webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption{
+ display:block!important;position:relative!important;flex:0 0 auto!important;
+ min-width:0!important;margin:6px 0 4px!important;padding:3px 5px!important;
+ line-height:1.5!important;white-space:normal!important
 }
-html body main.app-shell>aside.sidebar>.side-caption,
-html body main.app-shell>aside.sidebar>.abyss-utility-links,
-html body main.app-shell>aside.sidebar>.sidebar-account-badge,
-html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
-html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important;min-width:0!important}
-html body main.app-shell>aside.sidebar>.side-nav{
- display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
- min-height:auto!important;height:auto!important;max-height:none!important;
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav{
+ display:flex!important;flex:0 0 auto!important;flex-direction:column!important;align-items:stretch!important;
+ min-width:0!important;min-height:0!important;width:100%!important;height:auto!important;max-height:none!important;
  overflow:visible!important;overscroll-behavior:unset!important;touch-action:auto!important;
- scrollbar-width:none!important;gap:3px!important;padding:3px 0 10px!important
+ gap:3px!important;margin:0!important;padding:2px 0 8px!important;scrollbar-width:none!important
 }
-html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
- flex:0 0 auto!important;min-height:35px!important;padding:7px 8px!important;
- line-height:1.35!important;white-space:normal!important
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+ display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:flex-start!important;
+ box-sizing:border-box!important;position:relative!important;min-width:0!important;width:100%!important;
+ min-height:40px!important;height:auto!important;margin:0!important;padding:9px 10px!important;
+ gap:9px!important;transform:none!important;text-align:right!important;
+ direction:rtl!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ line-height:1.45!important;font-size:12px!important
 }
-html body main.app-shell>#abyssMenuShade{
- position:fixed!important;inset:0!important;background:rgba(5,6,8,.46)!important;
- z-index:10020!important;backdrop-filter:blur(1.5px)!important;
- -webkit-backdrop-filter:blur(1.5px)!important
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item>.nav-icon{
+ display:inline-flex!important;flex:0 0 18px!important;width:18px!important;height:18px!important;
+ align-items:center!important;justify-content:center!important
 }
-html body main.app-shell>aside.sidebar{z-index:10030!important}
-/* Phone/tablet drawer: the panel is fixed; the page scrolls again when the drawer closes. */
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item>.nav-icon svg{
+ display:block!important;width:18px!important;height:18px!important;max-width:100%!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
+ min-width:0!important;gap:5px!important;margin:8px 3px 8px!important;padding:0!important;
+ position:relative!important;inset:auto!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+ display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;
+ min-width:0!important;max-width:100%!important;min-height:34px!important;height:auto!important;
+ margin:0!important;padding:6px 6px!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ font-size:10px!important;line-height:1.35!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a:last-child{
+ grid-column:1/-1!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-caption,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-caption{
+ flex:0 0 auto!important;min-width:0!important;margin:8px 3px 3px!important;padding:3px 2px!important;
+ line-height:1.4!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{
+ display:flex!important;flex:0 0 auto!important;align-items:center!important;min-width:0!important;
+ margin:3px 3px 0!important;padding:7px 8px!important;min-height:46px!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{
+ display:grid!important;flex:0 0 auto!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ align-items:stretch!important;min-width:0!important;gap:5px!important;
+ margin:4px 3px 0!important;padding:7px 0 0!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;min-height:36px!important;
+ height:auto!important;margin:0!important;padding:7px 5px!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;font-size:10.5px!important;line-height:1.35!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button[data-i18n="changePassword"]{
+ grid-column:1/-1!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+ display:block!important;flex:0 0 auto!important;min-width:0!important;
+ margin:8px 3px 2px!important;padding:8px 7px!important;
+ text-align:center!important;line-height:1.45!important;font-size:9.5px!important
+}
+@media(min-width:701px){
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption.side-caption-top{display:none!important}
+}
 @media(max-width:850px){
  html,html body{min-height:100%!important;height:auto!important;overflow-x:hidden!important;overflow-y:auto!important}
- html body main.app-shell{min-height:100dvh!important;height:auto!important;overflow:visible!important}
- html body main.app-shell>aside.sidebar,html.void-touch-compact body main.app-shell>aside.sidebar{
+ html body main.app-shell{display:block!important;grid-template-columns:minmax(0,1fr)!important;
+  min-height:100dvh!important;height:auto!important;width:100%!important;max-width:100%!important;
+  min-width:0!important;margin:0!important;overflow:visible!important}
+ html body main.app-shell>aside.sidebar{
   position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
-  width:min(320px,88vw)!important;max-width:88vw!important;
+  z-index:10030!important;width:min(320px,88vw)!important;max-width:88vw!important;
   height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
-  overflow-x:hidden!important;overflow-y:auto!important;transform:translateX(105%)!important;
+  overflow:hidden!important;transform:translateX(105%)!important;
   visibility:hidden!important;pointer-events:none!important;transition:transform .2s ease,visibility .2s ease!important;
   box-shadow:-18px 0 55px rgba(0,0,0,.26)!important;
-  background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important
+  background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important;
+  padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)!important
  }
- html body.abyss-menu-open main.app-shell>aside.sidebar,
- html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar{
+ html body.abyss-menu-open main.app-shell>aside.sidebar{
   z-index:10030!important;transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
  }
- html body:not(.abyss-menu-open) main.app-shell>aside.sidebar,
- html.void-touch-compact body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
   transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
  }
  html body main.app-shell>aside.sidebar>.side-brand{
-  position:sticky!important;top:0!important;z-index:12!important;min-height:48px!important;margin:0 0 5px!important;
-  padding-top:calc(8px + env(safe-area-inset-top))!important
+  min-height:52px!important;margin:0 0 5px!important;padding:7px 34px 8px 9px!important
  }
- html body main.app-shell>aside.sidebar>.side-nav{
-  flex:0 0 auto!important;min-height:auto!important;height:auto!important;overflow:visible!important;
-  gap:3px!important;padding:3px 0 8px!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+  flex:1 1 0%!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important
  }
- html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
-  min-height:35px!important;padding:7px 8px!important;font-size:11.5px!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption.side-caption-top{
+  display:block!important;margin-top:3px!important
  }
- html body main.app-shell>aside.sidebar>.abyss-utility-links{
-  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;flex:0 0 auto!important;
-  gap:4px!important;margin:5px 3px 6px!important;padding:0!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+  min-height:38px!important;padding:8px 9px!important;font-size:11.5px!important
  }
- html body main.app-shell>aside.sidebar>.abyss-utility-links a{
-  display:flex!important;min-width:0!important;max-width:100%!important;min-height:30px!important;height:auto!important;
-  padding:4px 5px!important;align-items:center!important;justify-content:center!important;text-align:center!important;
-  white-space:normal!important;overflow-wrap:anywhere!important;font-size:10px!important;line-height:1.2!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;margin:6px 3px!important
  }
- html body main.app-shell>aside.sidebar>.abyss-utility-links a:last-child{grid-column:1/-1!important}
- html body main.app-shell>aside.sidebar>.side-caption{margin:4px 0 2px!important;padding-top:0!important}
- html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin:3px 3px 0!important;min-height:38px!important;padding:5px 7px!important}
- html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin:4px 3px 0!important;padding-top:5px!important;gap:4px!important}
- html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{
-  min-width:0!important;min-height:32px!important;padding:5px!important;font-size:10px!important;
-  white-space:normal!important;overflow-wrap:anywhere!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+  min-height:32px!important;padding:5px 4px!important;font-size:10px!important
  }
- html body main.app-shell>aside.sidebar>.sidebar-maker{
-  margin-top:4px!important;padding:5px 7px calc(5px + env(safe-area-inset-bottom))!important;
-  font-size:9.5px!important;line-height:1.3!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{
+  min-height:42px!important;padding:6px 7px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{
+  gap:4px!important;margin-top:4px!important;padding-top:5px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{
+  min-height:33px!important;padding:5px!important;font-size:10px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+  margin-top:6px!important;padding:7px 6px!important;font-size:9px!important
  }
  html body.abyss-menu-open{overflow:hidden!important;overscroll-behavior:none!important}
- html body main.app-shell>#abyssMenuShade{display:block!important}
+ html body main.app-shell>#abyssMenuShade{display:block!important;position:fixed!important;inset:0!important;z-index:10020!important}
  html body main.app-shell>#menuToggle{
-  position:fixed!important;top:max(8px,env(safe-area-inset-top))!important;right:max(6px,env(safe-area-inset-right))!important;
-  left:auto!important;bottom:auto!important;z-index:10021!important;display:inline-flex!important;
-  align-items:center!important;justify-content:center!important;width:42px!important;min-width:42px!important;
-  height:42px!important;min-height:42px!important;margin:0!important;padding:0!important
+  position:fixed!important;top:max(8px,env(safe-area-inset-top))!important;
+  right:max(6px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
+  z-index:10021!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;
+  margin:0!important;padding:0!important
  }
- html body.abyss-menu-open main.app-shell>#menuToggle{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+ html body.abyss-menu-open main.app-shell>#menuToggle{
+  visibility:hidden!important;opacity:0!important;pointer-events:none!important
+ }
 }
 @media(max-width:850px) and (max-height:680px){
- html body main.app-shell>aside.sidebar>.side-brand{min-height:40px!important;margin-bottom:3px!important;padding-top:calc(5px + env(safe-area-inset-top))!important}
- html body main.app-shell>aside.sidebar>.side-nav{gap:2px!important;padding:2px 0 5px!important}
- html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:29px!important;padding:4px 6px!important;font-size:10.5px!important;line-height:1.2!important}
- html body main.app-shell>aside.sidebar>.abyss-utility-links{gap:3px!important;margin:3px 3px 4px!important}
- html body main.app-shell>aside.sidebar>.abyss-utility-links a{min-height:25px!important;padding:3px!important;font-size:9px!important}
- html body main.app-shell>aside.sidebar>.side-caption{margin:2px 0 1px!important;font-size:9px!important;line-height:1.15!important}
- html body main.app-shell>aside.sidebar>.sidebar-account-badge{min-height:33px!important;margin-top:2px!important;padding:4px 6px!important}
- html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin-top:2px!important;padding-top:3px!important;gap:3px!important}
- html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{min-height:26px!important;padding:3px!important;font-size:9px!important;line-height:1.15!important}
- html body main.app-shell>aside.sidebar>.sidebar-maker{margin-top:2px!important;padding:3px 5px calc(3px + env(safe-area-inset-bottom))!important;font-size:8.5px!important}
+ html body main.app-shell>aside.sidebar>.side-brand{min-height:46px!important;margin-bottom:3px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption{
+  margin:3px 0 2px!important;padding:2px 4px!important;font-size:9.5px!important;line-height:1.25!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav{
+  gap:2px!important;padding:2px 0 5px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+  min-height:33px!important;padding:5px 7px!important;font-size:10.5px!important;line-height:1.3!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+  gap:3px!important;margin:4px 3px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+  min-height:28px!important;padding:4px 3px!important;font-size:9px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{
+  min-height:36px!important;padding:4px 6px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{
+  margin-top:3px!important;padding-top:4px!important;gap:3px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{
+  min-height:28px!important;padding:4px!important;font-size:9px!important;line-height:1.2!important
+ }
 }
 @media(min-width:851px){
  html body main.app-shell{display:grid!important;min-height:100dvh!important}
  html body main.app-shell>aside.sidebar{
   position:fixed!important;top:0!important;right:auto!important;left:0!important;bottom:0!important;
   height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
-  overflow-x:hidden!important;overflow-y:auto!important;transform:none!important;visibility:visible!important;pointer-events:auto!important
+  width:258px!important;overflow:hidden!important;transform:none!important;
+  visibility:visible!important;pointer-events:auto!important
  }
- html body main.app-shell>aside.sidebar>.side-nav{
-  display:flex!important;flex:0 0 auto!important;min-height:auto!important;height:auto!important;overflow:visible!important
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+  flex:1 1 auto!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important
  }
  html body main.app-shell>#menuToggle,html body main.app-shell>#abyssMenuShade{display:none!important}
 }
@@ -4888,10 +4963,21 @@ html body main.app-shell>aside.sidebar{z-index:10030!important}
  html body main.app-shell{grid-template-columns:190px minmax(0,1fr)!important}
  html body main.app-shell>aside.sidebar{width:190px!important}
  html body main.app-shell>.workspace{min-width:0!important;width:100%!important;max-width:none!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+  padding-inline:7px!important;font-size:10.5px!important;gap:6px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+  font-size:9px!important;padding-inline:3px!important
+ }
 }
-@media(min-width:1151px){
- html body main.app-shell{grid-template-columns:258px minmax(0,1fr)!important}
- html body main.app-shell>aside.sidebar{width:258px!important}
+@media(prefers-reduced-motion:reduce){
+ html body main.app-shell>aside.sidebar,html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+  scroll-behavior:auto!important;-webkit-overflow-scrolling:auto!important
+ }
+ html body main.app-shell>aside.sidebar{transition:none!important}
 }
 </style>"""
 
