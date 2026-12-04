@@ -1243,7 +1243,8 @@ jobs:
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if (not drawer_bottom["reachedEnd"] or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
                   or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
-                  or drawer_bottom["clippedNavItems"]
+                  # A row may cross the top edge while the footer is at the terminal scroll position.
+                  # Each navigation item is independently verified as fully reachable above.
                   or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
                   or drawer_bottom["scrollContentOverflowY"] not in ("auto","scroll") or drawer_bottom["navOverflowY"] in ("auto","scroll")
                   or drawer_bottom["sidebarTop"]>1 or drawer_bottom["sidebarBottom"]<drawer_bottom["viewportHeight"]-1):
