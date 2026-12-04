@@ -616,7 +616,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
     if command == "/myid":
         await _send(token, "sendMessage", {
             "chat_id": chat_id,
-            "text": "شناسه عددی تلگرام شما:\\n" + chat_id + "\\n\\nاین عدد را کپی کن و در پنل، بخش Owner قرار بده؛ سپس تنظیمات را ذخیره کن.",
+            "text": "شناسه عددی تلگرام شما:\n" + chat_id + "\n\nاین عدد را کپی کن و در پنل، بخش Owner قرار بده؛ سپس تنظیمات را ذخیره کن.",
             "reply_markup": {"remove_keyboard": True},
             "disable_web_page_preview": True,
         })
