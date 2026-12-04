@@ -710,6 +710,8 @@ jobs:
                       if len(plan_state)!=1 or plan_state[0]["name"]!="طرح آزمایشی" or plan_state[0]["volume_gb"]!=10 or plan_state[0]["price_toman"]!=20000:
                           raise SystemExit("Telegram sales-bot plan editor did not preserve whole-number values: " + repr(plan_state))
                   capture_screenshot(page, out / filename, full_page=False)
+                  if nav == "salesbot":
+                      capture_screenshot(page, out / "21-salesbot-desktop-full.png", full_page=True)
               page.locator('[data-nav="dashboard"]').first.click()
               assert_active_section("dashboard")
               # Exercise the global search as a real user would: keyboard submission must navigate,
