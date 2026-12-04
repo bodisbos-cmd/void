@@ -669,7 +669,7 @@ async def lifespan(app):
                 except subprocess.TimeoutExpired:
                     xray_proc.kill(); await asyncio.to_thread(xray_proc.wait,timeout=2)
         XRAY_PID_FILE.unlink(missing_ok=True)
-app=FastAPI(title=APP_NAME,docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+app=FastAPI(title=APP_NAME,docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan,telemetry={"tracing":False,"metrics":False,"logs":False})
 
 @app.get("/brand-logo", include_in_schema=False)
 async def brand_logo():
