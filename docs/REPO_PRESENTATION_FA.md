@@ -12,7 +12,7 @@ xray · xray-core · vless · trojan · vmess · shadowsocks · fastapi · pytho
 
 **Social Preview**
 
-تصویر آماده با اندازهٔ 1280 × 640 پس از اجرای موفق گردش کار Visual Preview در مسیر `docs/assets/social-preview.jpg` قرار می‌گیرد.
+تصویر آماده با اندازهٔ 1280 × 640 در مسیر `docs/assets/social-preview.jpg` داخل مخزن قرار دارد.
 
 برای بارگذاری آن:
 1. صفحهٔ مخزن را باز کن.
