@@ -1691,15 +1691,21 @@ jobs:
                   layout=target.evaluate("""() => {
                     const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,right:r.right,bottom:r.bottom,left:r.left,width:r.width,height:r.height}};
                     const shell=document.querySelector('main.app-shell'),rail=document.getElementById('sidebar'),
-                      nav=rail?.querySelector('.side-nav'),workspace=document.querySelector('.workspace'),menu=document.getElementById('menuToggle');
+                      scrollContent=rail?.querySelector(':scope>.sidebar-scroll-content'),nav=scrollContent?.querySelector('.side-nav'),
+                      workspace=document.querySelector('.workspace'),menu=document.getElementById('menuToggle'),
+                      header=rail?.querySelector(':scope>.side-brand');
                     return {viewport:{width:innerWidth,height:innerHeight},physicalScreen:{width:screen.width,height:screen.height},
                       hasTouch:navigator.maxTouchPoints>0,compactClass:document.documentElement.classList.contains('void-touch-compact'),
                       shellDisplay:shell?getComputedStyle(shell).display:'missing',
                       documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
                       rail:rect(rail),railPosition:rail?getComputedStyle(rail).position:'missing',
                       railVisibility:rail?getComputedStyle(rail).visibility:'missing',
-                      navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',railOverflowY:rail?getComputedStyle(rail).overflowY:'missing',
-                      railScrollHeight:rail?.scrollHeight||0,railClientHeight:rail?.clientHeight||0,
+                      navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',
+                      railOverflowY:rail?getComputedStyle(rail).overflowY:'missing',
+                      railScrollContentOverflowY:scrollContent?getComputedStyle(scrollContent).overflowY:'missing',
+                      railScrollHeight:scrollContent?.scrollHeight||0,railClientHeight:scrollContent?.clientHeight||0,
+                      railScrollContentWidth:scrollContent?.clientWidth||0,railScrollContentScrollWidth:scrollContent?.scrollWidth||0,
+                      headerSeparated:!!header&&!!scrollContent&&header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1,
                       navCount:nav?.querySelectorAll('.nav-item').length||0,
                       workspace:rect(workspace),menuDisplay:menu?getComputedStyle(menu).display:'missing'};
                   }""")
@@ -1712,11 +1718,35 @@ jobs:
                       or layout["rail"]["height"]<layout["viewport"]["height"]-2 or layout["rail"]["width"]<150
                       or layout["navCount"]<8 or layout["navOverflowY"] in ("auto","scroll")
                       or layout["railScrollHeight"]<=layout["railClientHeight"]+2
-                      or layout["railOverflowY"] not in ("auto","scroll")
+                      or layout["railOverflowY"] not in ("hidden","clip")
+                      or layout["railScrollContentOverflowY"] not in ("auto","scroll")
+                      or not layout["headerSeparated"]
+                      or layout["railScrollContentScrollWidth"]>layout["railScrollContentWidth"]+1
                       or layout["menuDisplay"]!="none"
                       or max(layout["documentWidth"],layout["bodyWidth"])>layout["viewport"]["width"]+1
                       or not layout["workspace"] or layout["workspace"]["width"]<layout["viewport"]["width"]*.55):
                       raise SystemExit(profile_name+" did not retain its desktop rail/layout on a narrow touch screen: "+repr(layout))
+                  rail_scroll_access=target.evaluate("""() => {
+                    const rail=document.getElementById('sidebar'),sc=rail.querySelector(':scope>.sidebar-scroll-content'),
+                      nav=sc.querySelector('.side-nav'),last=nav.querySelector('.nav-item:last-child'),
+                      header=rail.querySelector(':scope>.side-brand'),headerTop=header.getBoundingClientRect().top;
+                    sc.scrollTop=sc.scrollHeight;
+                    const sr=sc.getBoundingClientRect(),hr=header.getBoundingClientRect();
+                    const inside=e=>{const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=sr.bottom+1};
+                    return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:inside(last),
+                      links:[...sc.querySelectorAll('.abyss-utility-links a')].filter(inside).length,
+                      account:inside(sc.querySelector('.sidebar-account-badge')),actions:inside(sc.querySelector('.sidebar-quick-actions')),
+                      maker:inside(sc.querySelector('.sidebar-maker')),headerStayedFixed:Math.abs(hr.top-headerTop)<1,
+                      headerSeparated:hr.bottom<=sr.top+1,railFixed:Math.abs(rail.getBoundingClientRect().top)<1};
+                  }""")
+                  print(profile_name.upper().replace("-","_")+"_RAIL_SCROLL="+repr(rail_scroll_access),flush=True)
+                  if (not rail_scroll_access["reachedEnd"] or not rail_scroll_access["lastNavVisible"]
+                      or rail_scroll_access["links"]!=5 or not rail_scroll_access["account"]
+                      or not rail_scroll_access["actions"] or not rail_scroll_access["maker"]
+                      or not rail_scroll_access["headerStayedFixed"] or not rail_scroll_access["headerSeparated"]
+                      or not rail_scroll_access["railFixed"]):
+                      raise SystemExit(profile_name+" fixed rail's inner scrollport clips menu sections: "+repr(rail_scroll_access))
+                  target.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
                   capture_screenshot(target,out/("20-"+profile_name+"-dashboard.png"),full_page=False)
                   for section in ("clients","create","protocols","salesbot"):
                       target.locator('[data-nav="'+section+'"]').first.click()
