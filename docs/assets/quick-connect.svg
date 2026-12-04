@@ -1,38 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="240" viewBox="0 0 1200 240" role="img" aria-label="نمای متحرک سه مرحله اتصال">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="210" viewBox="0 0 1200 210" role="img" aria-label="سه مرحلهٔ اتصال: دریافت اشتراک، وارد کردن در برنامه، اتصال">
 <defs>
- <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#030303"/><stop offset=".55" stop-color="#0b0b0d"/><stop offset="1" stop-color="#1b1b1e"/></linearGradient>
- <linearGradient id="silver"><stop stop-color="#8e8e98" stop-opacity="0"/><stop offset=".5" stop-color="#f0f0f5" stop-opacity=".88"/><stop offset="1" stop-color="#8e8e98" stop-opacity="0"/></linearGradient>
- <radialGradient id="glow"><stop stop-color="#e4e4eb" stop-opacity=".18"/><stop offset="1" stop-color="#e4e4eb" stop-opacity="0"/></radialGradient>
- <filter id="soft"><feGaussianBlur stdDeviation="9"/></filter>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#030304"/><stop offset="1" stop-color="#17171b"/></linearGradient>
+ <linearGradient id="silver" x2="1" y2="0"><stop stop-color="#888894"/><stop offset=".5" stop-color="#e4e4ec"/><stop offset="1" stop-color="#888894"/></linearGradient>
 </defs>
-<rect width="1200" height="240" rx="26" fill="url(#bg)"/>
-<ellipse cx="600" cy="120" rx="500" ry="180" fill="url(#glow)"/>
-<ellipse cx="600" cy="120" rx="330" ry="85" fill="#d9d9e0" opacity=".04" filter="url(#soft)"/>
-<g fill="none" stroke="url(#silver)" stroke-width="2">
- <path d="M355 120 H438"><animate attributeName="stroke-opacity" values=".2;1;.2" dur="3.2s" repeatCount="indefinite"/></path>
- <path d="M760 120 H843"><animate attributeName="stroke-opacity" values="1;.25;1" dur="3.2s" repeatCount="indefinite"/></path>
- <path d="M-60 205 L360 -20"><animateTransform attributeName="transform" type="translate" values="0 0;100 0;0 0" dur="12s" repeatCount="indefinite"/></path>
- <path d="M830 260 L1260 8"><animateTransform attributeName="transform" type="translate" values="0 0;-90 0;0 0" dur="14s" repeatCount="indefinite"/></path>
- <path d="M0 32 H1200" stroke-opacity=".12"><animate attributeName="stroke-opacity" values=".03;.2;.03" dur="6s" repeatCount="indefinite"/></path>
+<rect width="1200" height="210" rx="22" fill="url(#bg)"/>
+<g fill="none" stroke="#bdbdc8" stroke-opacity=".38" stroke-width="1.2">
+ <rect x="70" y="34" width="290" height="142" rx="17" fill="#111114" fill-opacity=".8"/>
+ <rect x="455" y="34" width="290" height="142" rx="17" fill="#111114" fill-opacity=".8"/>
+ <rect x="840" y="34" width="290" height="142" rx="17" fill="#111114" fill-opacity=".8"/>
+ <path d="M365 105H443M750 105H828" stroke="url(#silver)" stroke-width="2"/>
 </g>
-<g fill="none" stroke="#d0d0d8" stroke-opacity=".8">
- <rect x="82" y="38" width="276" height="164" rx="24" fill="#111113" fill-opacity=".9"/>
- <rect x="444" y="38" width="312" height="164" rx="24" fill="#111113" fill-opacity=".9"/>
- <rect x="842" y="38" width="276" height="164" rx="24" fill="#111113" fill-opacity=".9"/>
+<g fill="#cfcfd9" opacity=".88" font-family="sans-serif" font-size="13" text-anchor="middle">
+ <text x="215" y="151">دریافت لینک اشتراک</text>
+ <text x="600" y="151">وارد کردن در برنامه</text>
+ <text x="985" y="151">اتصال</text>
 </g>
-<g fill="none" stroke="#e4e4eb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
- <rect x="180" y="77" width="78" height="68" rx="9"/><path d="M198 96 H240 M198 109 H240 M198 122 H228 M219 145 v10"/><path d="M194 165 H244" stroke-width="2" opacity=".6"/>
- <rect x="560" y="67" width="78" height="96" rx="14"/><path d="M578 86 H620 M578 100 H620 M578 114 H610"/><path d="M580 140 l12 11 23 -26"/>
- <circle cx="980" cy="120" r="39"/><path d="M960 120 l14 14 28 -31"/>
+<g fill="none" stroke="#e8e8f0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M190 67h50l16 16v35h-66zM240 67v17h16M202 99h40M202 110h30"/>
+ <rect x="577" y="63" width="46" height="62" rx="8"/><path d="M587 76h26M587 87h26M587 98h17M587 111l8 7 17-19"/>
+ <circle cx="985" cy="94" r="27"/><path d="M971 95l10 10 19-23"/>
 </g>
-<g fill="#e5e5eb">
- <circle cx="126" cy="62" r="2"><animate attributeName="opacity" values=".1;1;.1" dur="2.8s" repeatCount="indefinite"/></circle>
- <circle cx="322" cy="177" r="1.8"><animate attributeName="opacity" values="1;.15;1" dur="3.4s" repeatCount="indefinite"/></circle>
- <circle cx="714" cy="58" r="2"><animate attributeName="opacity" values=".15;.95;.15" dur="3s" repeatCount="indefinite"/></circle>
- <circle cx="1072" cy="171" r="2"><animate attributeName="opacity" values=".9;.2;.9" dur="4s" repeatCount="indefinite"/></circle>
- <circle cx="403" cy="45" r="1.4"><animate attributeName="cy" values="45;190;45" dur="7s" repeatCount="indefinite"/></circle>
- <circle cx="800" cy="194" r="1.4"><animate attributeName="cy" values="194;46;194" dur="8s" repeatCount="indefinite"/></circle>
+<g fill="#f0f0f6" font-family="monospace" font-size="10" opacity=".55">
+ <text x="91" y="56">01</text><text x="476" y="56">02</text><text x="861" y="56">03</text>
 </g>
-<g fill="#bfc0c8"><path d="M427 112 l12 8 -12 8z"/><path d="M832 112 l12 8 -12 8z"/></g>
-<path d="M40 220 Q600 202 1160 220" fill="none" stroke="url(#silver)" stroke-width="1" opacity=".7"/>
+<g fill="#dddde6"><path d="M435 99l10 6-10 6zM820 99l10 6-10 6z"/></g>
+<path d="M35 191H1165" stroke="url(#silver)" stroke-width=".8" opacity=".28"/>
 </svg>
