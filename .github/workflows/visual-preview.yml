@@ -1064,8 +1064,9 @@ jobs:
                 return {shadeParent:shade?.parentElement?.className, shadeZ:shade?Number(getComputedStyle(shade).zIndex):null,
                   sidebarZ:Number(getComputedStyle(sidebar).zIndex), sidebarFilter:getComputedStyle(sidebar).filter,
                   nav:box(nav),accountCaption:box(accountCaption),account:box(account),quickCaption:box(quickCaption),
-                  actions:box(actions),maker:box(maker),links:box(links),close:box(close),
-                  closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement.classList.contains('side-brand'),
+                  actions:box(actions),maker:box(maker),links:box(links),
+                  projectLinks:[...(links?.querySelectorAll('a')||[])].map(e=>({label:e.textContent.trim(),...box(e),visible:getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'}),
+                  close:box(close),closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement.classList.contains('side-brand'),
                   menuVisibility:getComputedStyle(menu).visibility,menuLabel:menu.textContent.trim(),sidebarLogoCount:sidebar.querySelectorAll('.abyss-logo-mark,.abyss-logo-image').length,
                   sidebarOverflowY:getComputedStyle(sidebar).overflowY,sidebarScrollHeight:sidebar.scrollHeight,sidebarClientHeight:sidebar.clientHeight,
                   navOverflowY:getComputedStyle(nav).overflowY,navScrollHeight:nav.scrollHeight,navClientHeight:nav.clientHeight,
@@ -1091,29 +1092,62 @@ jobs:
                   raise SystemExit("The close button must appear once inside the drawer header: " + repr(drawer_layers))
               if drawer_layers["sidebarLogoCount"] != 0:
                   raise SystemExit("The sidebar repeats the login logo: " + repr(drawer_layers))
-              if drawer_layers["sidebarOverflowY"] not in ("auto","scroll") or drawer_layers["navOverflowY"] in ("auto","scroll"):
-                  raise SystemExit("Mobile drawer content must use one scroll container and not clip its lower menu items: " + repr(drawer_layers))
+              if drawer_layers["sidebarOverflowY"] in ("auto","scroll") or drawer_layers["navOverflowY"] not in ("auto","scroll"):
+                  raise SystemExit("Mobile drawer must keep only the main navigation scrollable: " + repr(drawer_layers))
+              expected_project_links=("GitHub","ستاره دادن","حمایت","تلگرام","نمایش دوبارهٔ پیام حمایت")
+              if (not drawer_layers["links"] or len(drawer_layers["projectLinks"])!=5
+                  or not all(link["visible"] for link in drawer_layers["projectLinks"])
+                  or not all(any(label in link["label"] for link in drawer_layers["projectLinks"]) for label in expected_project_links)
+                  or drawer_layers["links"]["top"]<0 or drawer_layers["links"]["bottom"]>drawer_layers["accountCaption"]["top"]+1):
+                  raise SystemExit("Project links are missing, hidden, or outside the fixed drawer footer: " + repr(drawer_layers))
               drawer_bottom = mobile.evaluate(r"""() => {
-                const sidebar=document.getElementById('sidebar'), actions=sidebar.querySelector('.sidebar-quick-actions');
-                sidebar.scrollTop=sidebar.scrollHeight;
+                const sidebar=document.getElementById('sidebar'), nav=sidebar.querySelector('.side-nav'),
+                  links=sidebar.querySelector('.abyss-utility-links'), account=sidebar.querySelector('.sidebar-account-badge'),
+                  actions=sidebar.querySelector('.sidebar-quick-actions'), maker=sidebar.querySelector('.sidebar-maker');
+                nav.scrollTop=nav.scrollHeight;
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
                 const header=sidebar.querySelector('.side-brand'), firstNav=sidebar.querySelector('.side-nav .nav-item');
                 const headerStyle=header?getComputedStyle(header):null;
                 const hr=header?.getBoundingClientRect(),nr=firstNav?.getBoundingClientRect();
-                return {scrollTop:sidebar.scrollTop,scrollHeight:sidebar.scrollHeight,clientHeight:sidebar.clientHeight,
-                  reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
-                  actionsVisible:inside(actions),headerPosition:headerStyle?.position||'missing',
+                return {scrollTop:nav.scrollTop,scrollHeight:nav.scrollHeight,clientHeight:nav.clientHeight,
+                  reachedEnd:nav.scrollTop+nav.clientHeight>=nav.scrollHeight-2,
+                  sidebarFits:sidebar.scrollHeight<=sidebar.clientHeight+1,
+                  actionsVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
+                  visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>{const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&getComputedStyle(e).visibility!=='hidden'}).length,
+                  headerPosition:headerStyle?.position||'missing',
                   headerUnpinned:!!headerStyle&&headerStyle.position!=='sticky'&&headerStyle.position!=='fixed',
                   brandNavNoOverlap:!hr||!nr||hr.bottom<=nr.top+1||nr.bottom<=hr.top+1};
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if drawer_bottom["scrollHeight"] > drawer_bottom["clientHeight"] + 1:
-                  if not drawer_bottom["reachedEnd"] or not drawer_bottom["actionsVisible"]:
-                      raise SystemExit("Mobile drawer's lower controls are clipped or unreachable: " + repr(drawer_bottom))
+                  if (not drawer_bottom["reachedEnd"] or not drawer_bottom["actionsVisible"] or not drawer_bottom["sidebarFits"]
+                      or drawer_bottom["visibleProjectLinks"]!=5):
+                      raise SystemExit("Mobile drawer navigation or pinned footer is clipped: " + repr(drawer_bottom))
                   if not drawer_bottom["headerUnpinned"] or not drawer_bottom["brandNavNoOverlap"]:
                       raise SystemExit("Mobile drawer brand header still covers navigation while scrolling: " + repr(drawer_bottom))
                   capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
+              mobile.set_viewport_size({"width":390,"height":568})
+              mobile.wait_for_timeout(180)
+              compact_drawer=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar');
+                const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width}};
+                const ids=['.side-brand','.abyss-utility-links','.sidebar-account-caption','.sidebar-account-badge','.sidebar-quick-caption','.sidebar-quick-actions','.sidebar-maker'];
+                const blocks=ids.map(sel=>({sel,...rect(sidebar.querySelector(sel))}));
+                return {viewportHeight:innerHeight,sidebar:rect(sidebar),blocks,
+                  visibleLinks:[...sidebar.querySelectorAll('.abyss-utility-links a')].filter(e=>{const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&getComputedStyle(e).visibility!=='hidden'}).length,
+                  navHeight:sidebar.querySelector('.side-nav')?.getBoundingClientRect().height||0,
+                  navScrolls:(sidebar.querySelector('.side-nav')?.scrollHeight||0)>(sidebar.querySelector('.side-nav')?.clientHeight||0)+1};
+              }""")
+              print("MOBILE_DRAWER_COMPACT_HEIGHT=" + repr(compact_drawer))
+              if (not compact_drawer["sidebar"] or compact_drawer["sidebar"]["bottom"]>568
+                  or any(b.get("top") is None or b["top"]<compact_drawer["sidebar"]["top"]-1 or b["bottom"]>568 for b in compact_drawer["blocks"])
+                  or compact_drawer["visibleLinks"]!=5 or not compact_drawer["navScrolls"]):
+                  raise SystemExit("Short-height mobile drawer clips project links or account controls: " + repr(compact_drawer))
+              capture_screenshot(mobile, out / "10-mobile-menu-compact-height.png", full_page=False)
+              mobile.set_viewport_size({"width":390,"height":844})
+              mobile.wait_for_timeout(120)
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               capture_screenshot(mobile, out / "10-mobile-menu.png", full_page=False)
               mobile.locator('#sidebar .side-brand .sidebar-close').evaluate("(e) => e.click()")
               mobile.wait_for_function("!document.body.classList.contains('abyss-menu-open') && !document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
@@ -1127,7 +1161,7 @@ jobs:
               print("MOBILE_DRAWER_OUTSIDE_CLICK=closed", flush=True)
               mobile.locator("#menuToggle").evaluate("(e) => e.click()")
               mobile.wait_for_function("document.body.classList.contains('abyss-menu-open') && document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar .side-nav').scrollTop=0")
               mobile.locator('[data-nav="clients"]').first.evaluate("(e) => e.click()")
               mobile.wait_for_function("""() => {
                 const visible=[...document.querySelectorAll('[data-section-page]')].filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
@@ -1199,26 +1233,69 @@ jobs:
               mobile.wait_for_function("document.body.classList.contains('abyss-menu-open')", timeout=3000)
               mobile.locator('[data-nav="salesbot"]').first.click()
               mobile.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
-              mobile_sales_bot=mobile.evaluate("""() => {
-                const card=document.getElementById('salesBotCard');
-                const roles=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
-                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
-                const clipped=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')].filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
-                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
-                  visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
-                  numericFields:['salesBotToken','salesBotCardNumber'].map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
-                  textareaHeights:['salesBotPaymentInfo','salesBotDescription','salesBotWelcomeMessage','salesBotFaqText'].map(id=>{const e=document.getElementById(id);const min=id==='salesBotFaqText'?200:id==='salesBotWelcomeMessage'?130:id==='salesBotDescription'?110:90;return !!e&&e.getBoundingClientRect().height>=min;}),
-                  roles:roles.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&e.getBoundingClientRect().width>0;}),
-                  copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).unicodeBidi==='plaintext'&&e.getBoundingClientRect().width>0;}),
-                  ownerSeparate:!!card.querySelector('.sales-bot-owner-group'),plans:!!document.getElementById('salesBotPlans'),
-                  clipped, salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
-              }""")
+              def inspect_sales_bot_layout(target):
+                  return target.evaluate("""() => {
+                    const card=document.getElementById('salesBotCard');
+                    const roles=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                    const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
+                    const clipped=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')].filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                    const buttonSpecs=[
+                      ['connection','#salesBotActionBar .sales-bot-test-button'],
+                      ['save','#salesBotActionBar .sales-bot-save-button'],
+                      ['addPlan','#salesBotPlanAddButton'],
+                      ['refreshPayments','.sales-bot-payment-actions .sales-bot-refresh-payments']
+                    ];
+                    const buttons=buttonSpecs.map(([key,selector])=>{
+                      const e=card.querySelector(selector),r=e?.getBoundingClientRect(),c=e?getComputedStyle(e):null;
+                      return {key,text:e?.innerText?.trim()||'',visible:!!e&&c.display!=='none'&&c.visibility!=='hidden'&&r.width>0&&r.height>=44,
+                        box:r?{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}:null,
+                        fontSize:c?.fontSize||null,borderWidth:c?.borderTopWidth||null,borderStyle:c?.borderTopStyle||null,
+                        backgroundImage:c?.backgroundImage||null,color:c?.color||null};
+                    });
+                    const boxes=buttons.filter(b=>b.box).map(b=>b.box);
+                    const overlaps=(a,b)=>!(a.right<=b.x+1||b.right<=a.x+1||a.bottom<=b.y+1||b.bottom<=a.y+1);
+                    const buttonOverlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>overlaps(a,b)));
+                    const columns=selector=>{const e=card.querySelector(selector);return e?getComputedStyle(e).gridTemplateColumns.split(' ').length:0};
+                    return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                      visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
+                      numericFields:['salesBotToken','salesBotCardNumber'].map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
+                      textareaHeights:['salesBotPaymentInfo','salesBotDescription','salesBotWelcomeMessage','salesBotFaqText'].map(id=>{const e=document.getElementById(id);const min=id==='salesBotFaqText'?200:id==='salesBotWelcomeMessage'?130:id==='salesBotDescription'?110:90;return !!e&&e.getBoundingClientRect().height>=min;}),
+                      roles:roles.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&e.getBoundingClientRect().width>0;}),
+                      copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).unicodeBidi==='plaintext'&&e.getBoundingClientRect().width>0;}),
+                      ownerSeparate:!!card.querySelector('.sales-bot-owner-group'),plans:!!document.getElementById('salesBotPlans'),
+                      fieldsColumns:columns('.sales-bot-fields'),copyFieldsColumns:columns('.sales-bot-copy-fields'),
+                      roleColumns:columns('.sales-bot-role-groups'),buttons,buttonOverlap,clipped,
+                      salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+                  }""")
+              mobile_sales_bot=inspect_sales_bot_layout(mobile)
               print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
-              if not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1 or not mobile_sales_bot["token"] or not all(mobile_sales_bot["roles"]) or not all(mobile_sales_bot["numericFields"]) or not all(mobile_sales_bot["textareaHeights"]) or not all(mobile_sales_bot["copies"]) or not mobile_sales_bot["ownerSeparate"] or mobile_sales_bot["clipped"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1:
-                  raise SystemExit("Mobile Telegram sales-bot settings page is missing, clipped, or incorrectly directed: " + repr(mobile_sales_bot))
+              if (not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1
+                  or not mobile_sales_bot["token"] or not all(mobile_sales_bot["roles"]) or not all(mobile_sales_bot["numericFields"])
+                  or not all(mobile_sales_bot["textareaHeights"]) or not all(mobile_sales_bot["copies"]) or not mobile_sales_bot["ownerSeparate"]
+                  or mobile_sales_bot["clipped"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1
+                  or any(mobile_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
+                  or not all(button["visible"] and button["fontSize"]>="11px" and button["borderStyle"]!="none" for button in mobile_sales_bot["buttons"])
+                  or mobile_sales_bot["buttonOverlap"]):
+                  raise SystemExit("Mobile Telegram sales-bot form/actions are clipped, overlapping, or hard to identify: " + repr(mobile_sales_bot))
               mobile.locator("#salesBotPlanAddButton").click()
               if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
                   raise SystemExit("Mobile Telegram sales-bot plan editor cannot add a plan")
+              plan_delete=mobile.locator("#salesBotPlans .sales-bot-plan .sales-plan-delete").first
+              if not plan_delete.is_visible() or plan_delete.evaluate("(e)=>e.getBoundingClientRect().height<44"):
+                  raise SystemExit("Mobile sales-bot plan delete action is not a clearly visible button")
+              mobile.locator("#salesBotCard .sales-bot-refresh-payments").click()
+              mobile.set_viewport_size({"width":320,"height":568})
+              mobile.wait_for_timeout(180)
+              mobile_compact_sales_bot=inspect_sales_bot_layout(mobile)
+              print("SALES_BOT_COMPACT_320=" + repr(mobile_compact_sales_bot))
+              if (max(mobile_compact_sales_bot["documentWidth"],mobile_compact_sales_bot["bodyWidth"])>320
+                  or any(mobile_compact_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
+                  or any(not button["visible"] for button in mobile_compact_sales_bot["buttons"])
+                  or mobile_compact_sales_bot["buttonOverlap"] or mobile_compact_sales_bot["clipped"]):
+                  raise SystemExit("Compact 320px sales-bot layout clips or overlaps controls: " + repr(mobile_compact_sales_bot))
+              capture_screenshot(mobile, out / "24-salesbot-compact-320.png", full_page=False)
+              mobile.set_viewport_size({"width":390,"height":844})
+              mobile.wait_for_timeout(120)
               mobile.evaluate("window.scrollTo(0,0)")
               sales_menu_button = mobile.evaluate("""() => {
                 const e=document.getElementById('menuToggle'),r=e?.getBoundingClientRect(),s=e?getComputedStyle(e):null;
