@@ -1035,3 +1035,30 @@ def test_services_menu_labels_unlimited_quota_correctly(runtime, monkeypatch):
     )
     assert "1.00 GB از نامحدود" in message["text"]
     assert "0.00 GB" not in message["text"]
+
+
+def test_sales_bot_card_number_accepts_persian_and_arabic_digits(runtime):
+    csrf = _admin_csrf(runtime)
+    token = "123456789:" + "A" * 35
+    ascii_card = "4111111111111111"
+    persian = ascii_card.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+    arabic = ascii_card.translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+    mixed = "".join(
+        arabic[index] if index % 2 else persian[index]
+        for index in range(len(ascii_card))
+    )
+    response = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "۱۲۳۴۵۶۷۸۹",
+            "admin_roles": "۱۲۳۴۵۶۷۸۹=owner",
+            "payment_card_number": mixed,
+            "payment_card_holder": "Void Test",
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 200, response.text
+    settings = runtime.get("/api/sales-bot/settings").json()
+    assert settings["payment_card_number"] == ascii_card
