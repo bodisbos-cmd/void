@@ -662,7 +662,7 @@ def test_telegram_command_menu_and_profile_are_synced(runtime, monkeypatch):
     assert methods["setMyDescription"]["description"] == "توضیح آزمایشی فروشگاه"
     assert methods["setMyShortDescription"]["short_description"] == "فروشگاه آزمایشی"
     commands = {item["command"]: item["description"] for item in methods["setMyCommands"]["commands"]}
-    assert set(commands) >= {"start", "buy", "services", "wallet", "referral", "support", "help"}
+    assert set(commands) >= {"start", "buy", "services", "wallet", "referral", "support", "help", "myid"}
     assert all(commands[name] for name in commands)
 
 
@@ -690,6 +690,14 @@ def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
     }
     assert asyncio.run(sales_bot._notify_admin_receipt(panel, "synthetic-test-token", payment))
     payment_recipients = [payload["chat_id"] for method, payload in sent if method == "sendPhoto"]
+    owner_receipt = next(payload for method, payload in sent if method == "sendPhoto" and payload["chat_id"] == "123456789")
+    assert owner_receipt["caption"].splitlines() == [
+        "رسید جدید شارژ کیف پول",
+        "کاربر تلگرام: 1234567890",
+        "مبلغ درخواستی: 50,000 تومان",
+        "شناسه: role-filter-",
+    ]
+    assert "\\n" not in owner_receipt["caption"]
     assert payment_recipients == ["123456789", "987654321", "345678901"]
     viewer_receipt = next(payload for method, payload in sent if method == "sendPhoto" and payload["chat_id"] == "345678901")
     assert "reply_markup" not in viewer_receipt
@@ -707,6 +715,9 @@ def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
     ))
     support_recipients = [payload["chat_id"] for method, payload in sent if method == "sendMessage" and "پیام پشتیبانی جدید" in payload.get("text", "")]
     assert support_recipients == ["123456789", "234567890", "345678901"]
+    owner_support = next(payload for method, payload in sent if method == "sendMessage" and payload["chat_id"] == "123456789" and "پیام پشتیبانی جدید" in payload.get("text", ""))
+    assert owner_support["text"].splitlines()[0] == "پیام پشتیبانی جدید"
+    assert "\\n" not in owner_support["text"]
     viewer_support = next(payload for method, payload in sent if method == "sendMessage" and payload["chat_id"] == "345678901" and "پیام پشتیبانی جدید" in payload.get("text", ""))
     assert "reply_markup" not in viewer_support
     assert "فقط مشاهده" in viewer_support["text"]
