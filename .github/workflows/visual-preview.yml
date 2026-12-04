@@ -1273,8 +1273,16 @@ jobs:
                     ];
                     const buttons=buttonSpecs.map(([key,selector])=>{
                       const e=card.querySelector(selector),r=e?.getBoundingClientRect(),c=e?getComputedStyle(e):null;
+                      const ancestors=[];
+                      for(let p=e,depth=0;p&&depth<5;p=p.parentElement,depth++){
+                        const pc=getComputedStyle(p),pr=p.getBoundingClientRect();
+                        ancestors.push({tag:p.tagName,id:p.id||'',className:String(p.className||'').slice(0,80),
+                          transform:pc.transform,zoom:pc.zoom,minHeight:pc.minHeight,height:pc.height,
+                          rect:{width:pr.width,height:pr.height}});
+                      }
                       return {key,text:e?.innerText?.trim()||'',visible:!!e&&c.display!=='none'&&c.visibility!=='hidden'&&r.width>0&&r.height>=44,
                         box:r?{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}:null,
+                        minHeight:c?.minHeight||null,computedHeight:c?.height||null,transform:c?.transform||null,ancestors,
                         fontSize:c?.fontSize||null,borderWidth:c?.borderTopWidth||null,borderStyle:c?.borderTopStyle||null,
                         backgroundImage:c?.backgroundImage||null,color:c?.color||null};
                     });
@@ -1302,6 +1310,7 @@ jobs:
                   or any(mobile_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
                   or not all(button["visible"] and button["fontSize"]>="11px" and button["borderStyle"]!="none" for button in mobile_sales_bot["buttons"])
                   or mobile_sales_bot["buttonOverlap"]):
+                  capture_screenshot(mobile, out / "22-salesbot-mobile-debug.png", full_page=True)
                   raise SystemExit("Mobile Telegram sales-bot form/actions are clipped, overlapping, or hard to identify: " + repr(mobile_sales_bot))
               mobile.locator("#salesBotPlanAddButton").click()
               if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
