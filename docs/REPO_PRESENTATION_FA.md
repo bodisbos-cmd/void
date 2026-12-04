@@ -16,7 +16,7 @@ xray · xray-core · vless · trojan · vmess · shadowsocks · fastapi · pytho
 
 docs/assets/social-preview.jpg
 
-تصویر در اندازهٔ 1120 × 560 و با نماهای واقعی داشبورد CI آماده شده است. برای اعمال آن در GitHub:
+تصویر در اندازهٔ 1280 × 640 و با نماهای واقعی داشبورد CI آماده شده است. برای اعمال آن در GitHub:
 
 1. وارد صفحهٔ مخزن bodisbos-cmd/void شو.
 2. به **Settings → General → Social preview** برو.
