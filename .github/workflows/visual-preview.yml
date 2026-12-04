@@ -994,7 +994,16 @@ jobs:
                 return Array.isArray(data.traffic_history)&&data.traffic_history.length>=2
                   &&label.includes('(24h);')&&count===data.traffic_history.length;
               }""", timeout=10000)
-              mobile.wait_for_timeout(100)
+              # Dashboard counters are loaded asynchronously from the overview API.
+              # Wait for the same seeded counts as desktop instead of sampling during the
+              # brief initial zero state immediately after navigation.
+              mobile.wait_for_function("""expected => {
+                const total=document.getElementById('total');
+                const active=document.getElementById('active');
+                return !!total && !!active
+                  && Number(total.textContent.trim()||0)===expected.total
+                  && Number(active.textContent.trim()||0)===expected.active;
+              }""", arg=desktop_fixture, timeout=10000)
               mobile_overflow = mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,headerHeight:document.querySelector('.top')?.getBoundingClientRect().height})")
               mobile_fixture = mobile.evaluate("""() => ({
                 total:Number(document.getElementById('total')?.textContent.trim()||0),
