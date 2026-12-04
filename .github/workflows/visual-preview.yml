@@ -1307,9 +1307,23 @@ jobs:
                   salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
               }""")
               print("SALES_BOT_TABLET=" + repr(tablet_sales_bot))
+              tablet_sales_actions=inspect_sales_bot_layout(tablet)
+              print("SALES_BOT_TABLET_ACTIONS=" + repr(tablet_sales_actions))
               if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not all(tablet_sales_bot["roles"]) or not all(tablet_sales_bot["numericFields"]) or not all(tablet_sales_bot["textareaHeights"]) or not all(tablet_sales_bot["copies"]) or not tablet_sales_bot["ownerSeparate"] or not tablet_sales_bot["ownerSurfaceDistinct"] or tablet_sales_bot["clipped"] or not tablet_sales_bot["plans"] or tablet_sales_bot["salesBotSections"]!=1:
                   raise SystemExit("Tablet Telegram sales-bot settings page is clipped, misdirected, or overflowing: " + repr(tablet_sales_bot))
+              if max(tablet_sales_actions["documentWidth"],tablet_sales_actions["bodyWidth"])>tablet_sales_actions["viewport"]+1 or not all(button["visible"] for button in tablet_sales_actions["buttons"]) or tablet_sales_actions["buttonOverlap"]:
+                  raise SystemExit("Tablet sales-bot action buttons are not clearly visible or overlap: " + repr(tablet_sales_actions))
               capture_screenshot(tablet, out / "23-salesbot-tablet.png", full_page=True)
+              tablet.set_viewport_size({"width":768,"height":1024})
+              tablet.wait_for_timeout(180)
+              portrait_sales_bot=inspect_sales_bot_layout(tablet)
+              print("SALES_BOT_IPAD_PORTRAIT=" + repr(portrait_sales_bot))
+              if (max(portrait_sales_bot["documentWidth"],portrait_sales_bot["bodyWidth"])>768
+                  or any(portrait_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
+                  or not all(button["visible"] for button in portrait_sales_bot["buttons"])
+                  or portrait_sales_bot["buttonOverlap"] or portrait_sales_bot["clipped"]):
+                  raise SystemExit("iPad portrait sales-bot layout clips, overlaps, or compresses its controls: " + repr(portrait_sales_bot))
+              capture_screenshot(tablet, out / "25-salesbot-ipad-portrait-768.png", full_page=True)
               tablet.close()
               print("BROWSER_ERRORS=" + repr(errors))
               if errors:
