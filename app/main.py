@@ -3072,7 +3072,7 @@ html body:has(.login-layout) .login-visual h2{
 #salesBotCard code[dir=ltr]{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;overflow-wrap:anywhere}
 .sales-bot-guide,.sales-bot-panel-section{display:grid;gap:10px;margin:12px 0 18px;padding:14px 15px;border:1px solid var(--ab-line);border-radius:14px;background:var(--ab-glass);line-height:1.9;min-width:0}
 .sales-bot-guide p,.sales-bot-panel-section p{margin:0;font-size:12px;color:var(--ab-text);text-align:right;overflow-wrap:anywhere}
-.sales-bot-role-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.sales-bot-role-groups{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .sales-bot-role-group{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
 .sales-bot-owner-group{border-color:var(--ab-accent);background:var(--ab-panel)}
 .sales-bot-role-head{display:grid;gap:3px;min-width:0}
@@ -3081,7 +3081,7 @@ html body:has(.login-layout) .login-visual h2{
 .sales-bot-tools{align-items:center;flex-wrap:wrap;margin-top:12px}
 .sales-bot-tools button{max-width:100%;white-space:normal}
 .sales-bot-plans{display:grid;gap:9px;margin-top:12px;min-width:0}
-.sales-bot-plan{display:grid;grid-template-columns:minmax(140px,1.4fr) repeat(3,minmax(90px,.8fr)) auto;gap:8px;align-items:end;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);min-width:0}
+.sales-bot-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);min-width:0}
 .sales-bot-plan .field{min-width:0}
 .sales-bot-plan .field input{width:100%;min-width:0;max-width:100%}
 .sales-bot-plan .sales-plan-delete{min-height:40px;padding:8px 10px}
