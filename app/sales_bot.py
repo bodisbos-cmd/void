@@ -107,7 +107,9 @@ def _parse_admin_ids(value: str) -> list[str]:
     parts=[item.strip() for item in raw.split(",") if item.strip()]
     if not parts or len(parts)>20 or any(not item.isascii() or not item.isdigit() or not 5<=len(item)<=20 for item in parts):
         raise ValueError("Telegram admin IDs must be 5 to 20 digits each (maximum 20 admins)")
-    return list(dict.fromkeys(parts))
+    if len(set(parts)) != len(parts):
+        raise ValueError("Telegram admin IDs must be unique across all roles")
+    return parts
 
 
 def _admin_ids(panel) -> list[str]:
