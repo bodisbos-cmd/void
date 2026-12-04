@@ -32,7 +32,7 @@
 
 </div>
 
-<img src="docs/assets/void-dashboard-hero.jpg" alt="نمای معرفی داشبورد و رابط پنل Void" width="100%">
+<img src="docs/assets/void-dashboard-hero.webp" alt="نمای معرفی داشبورد و رابط پنل Void" width="100%">
 
 <div dir="rtl" align="right">
 
