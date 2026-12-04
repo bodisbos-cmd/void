@@ -1305,7 +1305,7 @@ async function loadSalesBotSettings(){
   set('salesBotPendingCount',Number(d.pending_payments||0).toLocaleString('fa-IR'));
   set('salesBotPendingAmount',Number(d.pending_amount_toman||0).toLocaleString('fa-IR')+' تومان');
   const adminRoles=typeof d.admin_roles==='string'?JSON.parse(d.admin_roles||'{}'):(d.admin_roles||{});
-  const adminIds=Array.isArray(d.admin_telegram_ids)?d.admin_telegram_ids:(d.admin_telegram_id||'').split(/[;,\\s]+/).filter(Boolean);
+  const adminIds=Array.isArray(d.admin_telegram_ids)?d.admin_telegram_ids:(d.admin_telegram_id||'').split(/[;,\s]+/).filter(Boolean);
   const roleGroups={owner:[],payments:[],support:[],viewer:[]};
   adminIds.forEach(id=>{const role=adminRoles[id]||'owner';(roleGroups[role]||roleGroups.viewer).push(id)});
   document.getElementById('salesBotOwnerIds').value=roleGroups.owner.join('\\n');
@@ -1332,7 +1332,7 @@ async function loadSalesBotSettings(){
 }
 function salesBotAdminAssignments(){
  const normalize=value=>(value||'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
- const parse=id=>normalize(document.getElementById(id)?.value||'').replace(/[،؛;]/g,',').split(/[\\s,]+/).map(x=>x.trim()).filter(Boolean);
+ const parse=id=>normalize(document.getElementById(id)?.value||'').replace(/[،؛;]/g,',').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
  const groups=[['owner','salesBotOwnerIds'],['payments','salesBotPaymentAdminIds'],['support','salesBotSupportAdminIds'],['viewer','salesBotViewerAdminIds']];
  const all=[],roles=[],seen=new Set();
  for(const [role,id] of groups){for(const value of parse(id)){
