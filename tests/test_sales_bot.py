@@ -619,3 +619,43 @@ def test_topup_payment_instructions_use_real_line_breaks(runtime, monkeypatch):
     assert "راهنمای واریز\n\nشماره کارت: 4111111111111111" in message
     assert "\\nبه نام:" not in message
     assert "\nبه نام: Void Test" in message
+
+
+def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "123456789,987654321,234567890,345678901")
+    sales_bot._set_setting(
+        panel,
+        "sales_bot_admin_roles",
+        '{"123456789":"owner","987654321":"payments","234567890":"support","345678901":"viewer"}',
+    )
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    payment = {
+        "id": "role-filter-payment",
+        "telegram_id": "1234567890",
+        "amount_toman": 50000,
+        "receipt_kind": "photo",
+        "receipt_file_id": "telegram-photo-id",
+    }
+    assert asyncio.run(sales_bot._notify_admin_receipt(panel, "synthetic-test-token", payment))
+    payment_recipients = [payload["chat_id"] for method, payload in sent if method == "sendPhoto"]
+    assert payment_recipients == ["123456789", "987654321"]
+
+    sent.clear()
+    asyncio.run(sales_bot._handle_message(
+        panel,
+        "synthetic-test-token",
+        {
+            "chat": {"id": 1234567890, "type": "private"},
+            "from": {"id": 1234567890, "username": "customer", "first_name": "Customer"},
+            "text": "I need help",
+        },
+    ))
+    support_recipients = [payload["chat_id"] for method, payload in sent if method == "sendMessage" and "پیام پشتیبانی جدید" in payload.get("text", "")]
+    assert support_recipients == ["123456789", "234567890"]
