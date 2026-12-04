@@ -103,7 +103,7 @@ def _normalize_telegram_digits(value: str) -> str:
 
 def _parse_admin_ids(value: str) -> list[str]:
     """Validate and normalize the comma/semicolon/newline-separated Telegram admin list."""
-    raw=_normalize_telegram_digits(value).replace(";",",").replace(chr(10),",").replace(chr(13),",")
+    raw=_normalize_telegram_digits(value).replace("،",",").replace("؛",",").replace(";",",").replace(chr(10),",").replace(chr(13),",")
     parts=[item.strip() for item in raw.split(",") if item.strip()]
     if not parts or len(parts)>20 or any(not item.isascii() or not item.isdigit() or not 5<=len(item)<=20 for item in parts):
         raise ValueError("Telegram admin IDs must be 5 to 20 digits each (maximum 20 admins)")
