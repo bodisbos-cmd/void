@@ -1,22 +1,34 @@
 # معرفی مخزن Void
 
-برای صفحهٔ اصلی GitHub از این اطلاعات استفاده کن:
+این فایل متن‌های کوتاه آماده برای صفحهٔ GitHub و شبکه‌های اجتماعی پروژه را نگه می‌دارد.
 
-**Description**
+## Repository description
 
+~~~text
 Persian Xray service panel with subscriptions, monitoring, and an integrated Telegram storefront.
+~~~
 
-**Topics**
+## Topics
 
-xray · xray-core · vless · trojan · vmess · shadowsocks · fastapi · python · telegram-bot · pwa · railway · persian
+~~~text
+xray xray-core vless trojan vmess shadowsocks fastapi python telegram-bot pwa railway persian
+~~~
 
-**Social Preview**
+## پیام معرفی کوتاه
 
-تصویر آماده با اندازهٔ 1280 × 640 پس از ادغام PR و اجرای موفق گردش‌کار Visual Preview در مسیر `docs/assets/social-preview.jpg` منتشر می‌شود.
+~~~text
+Void is a Persian RTL panel for managing Xray services, subscriptions, usage monitoring, and an integrated Telegram storefront.
+~~~
 
-برای بارگذاری آن:
-1. صفحهٔ مخزن را باز کن.
+## تصاویر
+- هدر قدیمی و تأییدشدهٔ پروژه: docs/assets/void-header-pre-redesign.svg
+- تصویر معرفی داشبورد: docs/assets/void-dashboard-hero.jpg
+- Social preview فعلی: docs/assets/social-preview.jpg
+
+برای بارگذاری Social Preview در GitHub:
+1. مخزن را باز کن.
 2. به **Settings → General → Social preview** برو.
-3. تصویر را بارگذاری و ذخیره کن.
+3. فایل docs/assets/social-preview.jpg را بارگذاری و ذخیره کن.
 
-برای Description و Topics از گزینهٔ ویرایش اطلاعات کنار توضیحات مخزن استفاده کن.
+## نام پروژه
+نام پروژه **Void** است. عبارت‌های مربوط به Abyss در بعضی نام‌های قدیمی محیط یا متغیرها ممکن است هنوز در کد دیده شوند؛ در معرفی عمومی از نام Void استفاده کن.
