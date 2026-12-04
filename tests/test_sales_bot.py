@@ -956,3 +956,82 @@ def test_sales_bot_faq_button_and_command_use_custom_faq_text(runtime, monkeypat
          "from": {"id": 123456789, "first_name": "Customer"}, "text": "/faq@void_test_bot"},
     ))
     assert any(payload.get("text") == faq for method, payload in sent if method == "sendMessage")
+
+
+def test_custom_wallet_topup_callback_uses_customized_wallet_button_label(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
+    labels = dict(sales_bot.DEFAULT_MENU_LABELS)
+    labels["wallet"] = "💰 موجودی من"
+    sales_bot._set_setting(
+        panel,
+        "sales_bot_menu_labels",
+        __import__("json").dumps(labels, ensure_ascii=False),
+    )
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_callback(
+        panel,
+        "synthetic-test-token",
+        {
+            "id": "callback-open-wallet",
+            "from": {"id": 123456789, "first_name": "Customer"},
+            "message": {
+                "message_id": 20,
+                "chat": {"id": 123456789, "type": "private"},
+            },
+            "data": "open:wallet",
+        },
+    ))
+
+    wallet = next(
+        payload for method, payload in sent
+        if method == "sendMessage" and "موجودی فعلی:" in payload.get("text", "")
+    )
+    assert "حداقل شارژ: ۵۰٬۰۰۰ تومان" in wallet["text"]
+    assert wallet["reply_markup"]["inline_keyboard"]
+
+
+def test_services_menu_labels_unlimited_quota_correctly(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
+    with panel.db() as conn:
+        conn.execute(
+            "INSERT INTO clients(id,name,client_uuid,sub_token,enabled,created_at,note,expires_at,quota_bytes,used_bytes) "
+            "VALUES(?,?,?,?,1,?,'unlimited test',NULL,NULL,1073741824)",
+            ("unlimited-client", "Unlimited", "unlimited-uuid", "unlimited-token", "2026-12-01T00:00:00+00:00"),
+        )
+        conn.execute(
+            "INSERT INTO sales_bot_orders(id,telegram_id,plan_id,client_id,amount_toman,status,source_message_id,created_at) "
+            "VALUES('unlimited-order',?,'unlimited',?,0,'completed',21,'2026-12-01T00:00:00+00:00')",
+            ("123456789", "unlimited-client"),
+        )
+
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel,
+        "synthetic-test-token",
+        {
+            "chat": {"id": 123456789, "type": "private"},
+            "from": {"id": 123456789, "first_name": "Customer"},
+            "text": sales_bot.MENU_SERVICES,
+        },
+    ))
+
+    message = next(
+        payload for method, payload in sent
+        if method == "sendMessage" and "اشتراک:" in payload.get("text", "")
+    )
+    assert "1.00 GB از نامحدود" in message["text"]
+    assert "0.00 GB" not in message["text"]

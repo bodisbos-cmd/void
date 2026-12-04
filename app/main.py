@@ -3099,7 +3099,7 @@ html body:has(.login-layout) .login-visual h2{
 .sales-bot-guide code{font-size:12px;line-height:1.7}
 .sales-bot-role-groups{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
 .sales-bot-role-group{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
-.sales-bot-owner-group{border-color:var(--ab-accent);background:var(--ab-panel)}
+.sales-bot-owner-group{border-color:var(--ab-accent);border-top:2px solid var(--ab-accent-hi)!important;background:var(--ab-panel);box-shadow:inset 0 2px 0 var(--ab-glow),0 0 0 1px var(--ab-line)}
 .sales-bot-role-head{display:grid;gap:3px;min-width:0}
 .sales-bot-role-head b{font-size:13px;color:var(--ab-text)}
 .sales-bot-role-head span,.sales-bot-inline-help{font-size:12px;line-height:1.8;color:var(--ab-muted);overflow-wrap:anywhere}

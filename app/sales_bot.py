@@ -826,11 +826,16 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         buttons = []
         for row in rows:
             used = int(row["used_bytes"] or 0) / 1024**3
-            quota = int(row["quota_bytes"] or 0) / 1024**3
+            quota_bytes = row["quota_bytes"]
+            quota_display = (
+                f"{used:.2f}/{int(quota_bytes) / 1024**3:.2f} GB"
+                if quota_bytes is not None
+                else f"{used:.2f} GB از نامحدود"
+            )
             expires = str(row["expires_at"] or "بدون انقضا")[:10]
             state = "فعال" if row["enabled"] else "غیرفعال"
             url = (base + "/s/" + str(row["sub_token"])) if base else "/s/" + str(row["sub_token"])
-            lines.append(f"• {row['name']} · {state}\nمصرف: {used:.2f}/{quota:.2f} GB · اعتبار تا: {expires}\nاشتراک: {url}")
+            lines.append(f"• {row['name']} · {state}\nمصرف: {quota_display} · اعتبار تا: {expires}\nاشتراک: {url}")
             if row["enabled"]:
                 buttons.append([
                     {"text": "تمدید · " + str(row["name"])[:25], "callback_data": "adjust:renew:" + str(row["id"])},
@@ -1065,7 +1070,7 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
         return
 
     if data == "open:wallet":
-        await _handle_message(panel, token, {"chat": chat, "from": user, "text": MENU_WALLET})
+        await _handle_message(panel, token, {"chat": chat, "from": user, "text": _menu_labels(panel)["wallet"]})
         return
 
     if data.startswith("dep:") and chat.get("type") == "private":
