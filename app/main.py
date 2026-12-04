@@ -909,8 +909,8 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <section class="card" id="salesBotCard" data-section-page="salesbot" data-owner-only>
   <div class="reference-page-head"><div><div class="section-title">بات فروش تلگرام</div><div class="small">فروش سرویس همین پنل از طریق یک ربات تلگرام؛ اتصال با توکن BotFather و long polling انجام می‌شود و به هاست ربات جداگانه نیاز ندارد.</div></div><span class="state-chip neutral" id="salesBotStatus" data-loaded="false">در حال دریافت وضعیت…</span></div>
   <div class="tools sales-bot-tools" id="salesBotActionBar">
-    <button type="button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
-    <button type="button" class="primary" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
+    <button type="button" class="sales-bot-test-button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
+    <button type="button" class="primary sales-bot-save-button" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
     <span id="salesBotActionStatus" class="small" role="status" aria-live="polite"></span>
   </div>
   <div class="sales-bot-summary">
@@ -975,10 +975,10 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
   <div class="section-title" style="margin-top:22px">طرح‌های فروش</div>
   <div class="small">حجم، اعتبار و قیمت باید عدد صحیح باشند. شناسه هر طرح برای تشخیص دکمه‌های خرید ساخته می‌شود.</div>
   <div id="salesBotPlans" class="sales-bot-plans"><div class="small">در حال دریافت طرح‌ها…</div></div>
-  <div class="tools" style="margin-top:10px"><button id="salesBotPlanAddButton" type="button" onclick="addSalesBotPlan()">افزودن طرح +</button></div>
+  <div class="tools sales-bot-plan-actions" style="margin-top:10px"><button id="salesBotPlanAddButton" class="primary sales-bot-add-plan" type="button" onclick="addSalesBotPlan()">افزودن طرح +</button></div>
   <div class="section-title" style="margin-top:22px">رسیدهای پرداخت</div>
   <div class="small">تأیید یا رد رسید از دکمه‌های پیام ارسالی به مدیر در خود تلگرام انجام می‌شود؛ این قسمت وضعیت درخواست‌ها را در پنل نمایش می‌دهد.</div>
-  <div class="tools" style="margin-top:10px"><button type="button" onclick="loadSalesBotPayments()">به‌روزرسانی رسیدها</button></div>
+  <div class="tools sales-bot-payment-actions" style="margin-top:10px"><button type="button" class="sales-bot-refresh-payments" onclick="loadSalesBotPayments()">به‌روزرسانی رسیدها</button></div>
   <div id="salesBotPayments" class="sales-bot-payments"><div class="small">در انتظار دریافت رسیدها…</div></div>
 </section>
 <section id="panelHealthCard" class="card" data-section-page="dashboard"><div class="section-title">وضعیت سرویس‌ها</div><div id="status" class="small">در حال بررسی اتصال داشبورد…</div><div class="dashboard-component-list" id="dashboardComponentStatus"><div class="small">در حال دریافت وضعیت Nginx، Xray، Database و Panel…</div></div></section><section id="dashboardQuickCard" class="card" data-section-page="dashboard"><div class="section-title" data-i18n="quickDetails">جزئیات سریع</div><div id="dashboardQuickDetails" class="quick-detail-list" role="list" aria-label="جزئیات سریع"><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestService">آخرین سرویس ساخته‌شده</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestPanelChange">آخرین تغییر پنل</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestBackup">آخرین پشتیبان</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div></div><div class="dashboard-quick-actions" aria-label="اقدامات سریع"><button type="button" onclick="showSection('create')"><span aria-hidden="true">＋</span><span><b>ساخت سرویس</b><small>افزودن کانفیگ جدید</small></span></button><button type="button" onclick="showSection('clients')"><span aria-hidden="true">▤</span><span><b>مدیریت کاربران</b><small>مشاهده و کپی اشتراک</small></span></button><button type="button" onclick="showSection('diagnostics')"><span aria-hidden="true">⌁</span><span><b>عیب‌یابی</b><small>بررسی وضعیت اتصال</small></span></button><button type="button" onclick="showSection('metrics')"><span aria-hidden="true">↗</span><span><b>پایش زنده</b><small>مصرف و منابع سرور</small></span></button></div><div id="dashboardActionStatus" class="dashboard-action-status" role="status" aria-live="polite"></div><div id="dashboardStatusAccessible" class="quick-detail-list dashboard-status-sr-only" role="status" aria-live="polite"><div class="quick-detail-row"><span class="small">وضعیت Xray</span><strong>در حال بررسی</strong></div><div class="quick-detail-row"><span class="small">کاربران فعال</span><strong>در انتظار اطلاعات</strong></div></div><div id="recentActivityList" class="report-events" hidden aria-hidden="true"><div class="small">در انتظار دریافت اطلاعات…</div></div></section>
@@ -4508,51 +4508,59 @@ html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
 /* Touch-compact rules have higher specificity; keep the open drawer above its shade. */
 @media(max-width:850px){
  html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar,
- html body.abyss-menu-open main.app-shell>aside.sidebar{
-  z-index:10030!important
- }
- html body main.app-shell>#abyssMenuShade{z-index:10020!important}
-}
-</style>"""
-
-ABYSS_FINAL_REVIEW_CSS = r"""<style id="abyss-final-review-polish">
-/* One viewport-bounded sidebar: the entire drawer is the only scroll container. */
+ html body.abyss-menu-open<style id="abyss-final-review-polish">
+/* Stable sidebar frame: main navigation scrolls; project links and account controls stay visible. */
 html body main.app-shell>aside.sidebar{
  display:flex!important;flex-direction:column!important;align-self:stretch!important;
  box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
- min-height:0!important;max-height:100dvh!important;
- overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important;
+ min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
 }
 html body main.app-shell>aside.sidebar>.side-brand{
  flex:0 0 auto!important;min-height:52px!important;margin:0 0 7px!important;
  padding:9px 34px 10px 9px!important;position:relative!important;top:auto!important;
 }
 html body main.app-shell>aside.sidebar>.side-nav{
- display:flex!important;flex:0 0 auto!important;flex-direction:column!important;
- min-height:auto!important;height:auto!important;max-height:none!important;
- overflow:visible!important;-webkit-overflow-scrolling:auto!important;
- overscroll-behavior:auto!important;scrollbar-width:none!important;
- gap:3px!important;padding:2px 0 10px!important;
+ display:flex!important;flex:1 1 0%!important;flex-direction:column!important;
+ min-height:76px!important;height:auto!important;max-height:none!important;
+ overflow-x:hidden!important;overflow-y:auto!important;
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
+ scrollbar-width:thin!important;
+ scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
+ gap:3px!important;padding:2px 0 8px!important;
 }
 html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
- flex:0 0 auto!important;min-height:34px!important;margin:0!important;
+ flex:0 0 auto!important;min-height:35px!important;margin:0!important;
  padding:7px 8px!important;gap:8px!important;font-size:11.5px!important;line-height:1.35!important;
+}
+html body main.app-shell>aside.sidebar>.abyss-utility-links{
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
+ gap:5px!important;margin:7px 4px 8px!important;padding:0!important;
+ position:relative!important;inset:auto!important;
+}
+html body main.app-shell>aside.sidebar>.abyss-utility-links a{
+ display:flex!important;min-width:0!important;max-width:100%!important;
+ min-height:34px!important;height:auto!important;padding:6px 4px!important;
+ align-items:center!important;justify-content:center!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ font-size:10px!important;line-height:1.25!important;
 }
 html body main.app-shell>aside.sidebar>.side-caption,
 html body main.app-shell>aside.sidebar>.sidebar-account-badge,
 html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
 html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important}
-html body main.app-shell>aside.sidebar>.side-caption{margin-top:8px!important;padding-top:0!important}
-html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin-top:8px!important}
+html body main.app-shell>aside.sidebar>.side-caption{margin:6px 0 3px!important;padding-top:0!important}
+html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin:4px 3px 0!important}
 html body main.app-shell>aside.sidebar>.sidebar-quick-actions{
- margin:7px 3px 0!important;padding-top:8px!important;gap:6px!important
+ margin:5px 3px 0!important;padding-top:6px!important;gap:5px!important
 }
 html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{
- min-height:34px!important;padding:7px 6px!important;font-size:10.5px!important
+ min-width:0!important;min-height:34px!important;padding:6px 5px!important;
+ font-size:10.5px!important;white-space:normal!important;overflow-wrap:anywhere!important
 }
 html body main.app-shell>aside.sidebar>.sidebar-maker{
- margin-top:9px!important;padding:9px 8px calc(8px + env(safe-area-inset-bottom))!important;
- line-height:1.55!important
+ margin-top:6px!important;padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;
+ line-height:1.4!important
 }
 html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar{width:5px}
 html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-track{background:transparent}
@@ -4560,39 +4568,59 @@ html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-thumb{
  background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
 }
 html body main.app-shell>#abyssMenuShade{
- background:rgba(5,6,8,.46)!important;z-index:10010!important;
+ background:rgba(5,6,8,.46)!important;z-index:10020!important;
  backdrop-filter:blur(1.5px)!important;-webkit-backdrop-filter:blur(1.5px)!important
 }
-html body main.app-shell>aside.sidebar{z-index:10011!important}
+html body main.app-shell>aside.sidebar{z-index:10030!important}
 @media(max-width:850px){
- html body main.app-shell>aside.sidebar{
+ html body main.app-shell>aside.sidebar,
+ html.void-touch-compact body main.app-shell>aside.sidebar{
   position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
-  width:min(320px,88vw)!important;height:100vh!important;height:100dvh!important;
-  max-height:100dvh!important;min-height:0!important;transform:translateX(105%)!important;
-  visibility:hidden!important;pointer-events:none!important;
+  width:min(320px,88vw)!important;max-width:88vw!important;
+  height:100vh!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important;
+  transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important;
   transition:transform .2s ease,visibility .2s ease!important;
   box-shadow:-18px 0 55px rgba(0,0,0,.26)!important
  }
- html body.abyss-menu-open main.app-shell>aside.sidebar{
-  transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
+ html body.abyss-menu-open main.app-shell>aside.sidebar,
+ html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important;transform:translateX(0)!important;
+  visibility:visible!important;pointer-events:auto!important
  }
- html body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar,
+ html.void-touch-compact body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
   transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
  }
  html body main.app-shell>aside.sidebar>.side-brand{
   position:relative!important;top:auto!important;z-index:auto!important;
   min-height:48px!important;padding-top:calc(8px + env(safe-area-inset-top))!important
  }
- html body main.app-shell>#abyssMenuShade{display:block!important}
- html body main.app-shell>#menuToggle{
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:76px!important;flex:1 1 0%!important}
+ html body main.app-shell>#abyssMenuShade,
+ html.void-touch-compact body main.app-shell>#abyssMenuShade{display:block!important;z-index:10020!important}
+ html body main.app-shell>#menuToggle,
+ html.void-touch-compact body main.app-shell>#menuToggle{
   position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;
-  right:max(12px,env(safe-area-inset-right))!important;left:auto!important;
-  z-index:10021!important;width:44px!important;min-width:44px!important;
-  height:44px!important;min-height:44px!important;padding:0!important
+  right:max(12px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
+  z-index:10021!important;display:inline-flex!important;
+  width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;
+  padding:0!important
  }
- html body.abyss-menu-open main.app-shell>#menuToggle{
+ html body.abyss-menu-open main.app-shell>#menuToggle,
+ html.void-touch-compact body.abyss-menu-open main.app-shell>#menuToggle{
   visibility:hidden!important;opacity:0!important;pointer-events:none!important
  }
+}
+@media(max-width:850px) and (max-height:680px){
+ html body main.app-shell>aside.sidebar>.side-brand{min-height:42px!important;margin-bottom:4px!important}
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:56px!important;padding-bottom:5px!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links{gap:4px!important;margin:4px 3px 5px!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links a{min-height:29px!important;padding:4px 3px!important;font-size:9px!important}
+ html body main.app-shell>aside.sidebar>.side-caption{margin:3px 0 2px!important;font-size:10px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-account-badge{min-height:42px!important;margin-top:3px!important;padding:5px 7px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin-top:3px!important;padding-top:4px!important;gap:4px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{min-height:29px!important;padding:4px!important;font-size:9.5px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-maker{margin-top:3px!important;padding:4px 6px calc(4px + env(safe-area-inset-bottom))!important;font-size:9px!important}
 }
 @media(min-width:851px){
  html body main.app-shell>aside.sidebar{
@@ -4665,29 +4693,112 @@ html[data-abyss-theme="paper"] .workspace textarea{background:#f7f8f9!important;
 html[data-abyss-theme] body:before{opacity:.13!important}
 html[data-abyss-theme] body:after{opacity:.065!important}
 html[data-abyss-theme] #abyssParticleCanvas{opacity:.18!important}
-/* Stable, immediately visible Telegram settings actions on every screen size. */
+/* Telegram sales-bot forms and actions: one readable flow across phone and tablet widths. */
 #salesBotCard #salesBotActionBar{
  display:flex!important;align-items:center!important;flex-wrap:wrap!important;
  gap:8px!important;margin:12px 0 18px!important;padding:9px!important;
- border:1px solid var(--ab-line)!important;border-radius:13px!important;
- background:var(--ab-glass)!important
+ border:1px solid var(--ab-line)!important;border-radius:13px!important;background:var(--ab-glass)!important
 }
 #salesBotCard #salesBotActionBar button{
  flex:0 0 auto!important;width:auto!important;min-width:170px!important;
- min-height:43px!important;margin:0!important;white-space:normal!important
+ min-height:46px!important;margin:0!important;white-space:normal!important
 }
 #salesBotCard #salesBotActionStatus{flex:1 1 100%!important;width:auto!important;min-height:20px!important}
-#salesBotCard #salesBotDisplayName{
- width:100%!important;min-width:0!important;text-align:start!important;
- unicode-bidi:plaintext!important
+#salesBotCard #salesBotDisplayName{width:100%!important;min-width:0!important;text-align:start!important;unicode-bidi:plaintext!important}
+#salesBotCard{width:100%!important;max-width:100%!important;min-width:0!important;overflow:visible!important}
+#salesBotCard .sales-bot-guide,
+#salesBotCard .sales-bot-panel-section,
+#salesBotCard .sales-bot-role-group,
+#salesBotCard .sales-bot-stat,
+#salesBotCard .sales-bot-plan,
+#salesBotCard .sales-bot-payment-row{min-width:0!important;max-width:100%!important}
+#salesBotCard .sales-bot-panel-section{overflow:visible!important}
+#salesBotCard .fields.sales-bot-fields,
+#salesBotCard .fields.sales-bot-copy-fields{min-width:0!important;max-width:100%!important}
+#salesBotCard label.field{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start!important;gap:6px!important;min-width:0!important;max-width:100%!important;margin:0!important}
+#salesBotCard label.field>span{display:block!important;min-width:0!important;line-height:1.6!important}
+#salesBotCard label.field>small{display:block!important;min-width:0!important;line-height:1.7!important;overflow-wrap:anywhere!important}
+#salesBotCard input,#salesBotCard textarea,#salesBotCard select{
+ box-sizing:border-box!important;max-width:100%!important;min-width:0!important;font-size:13px!important;line-height:1.7!important
 }
-@media(max-width:700px){
+#salesBotCard button{
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;
+ min-height:42px!important;padding:9px 12px!important;border-radius:11px!important;
+ font-size:12px!important;font-weight:700!important;line-height:1.4!important;
+ white-space:normal!important;overflow-wrap:anywhere!important
+}
+#salesBotCard #salesBotActionBar button.sales-bot-test-button,
+#salesBotCard .sales-bot-refresh-payments{
+ background:linear-gradient(145deg,rgba(120,126,136,.22),rgba(55,59,66,.16))!important;
+ color:var(--ab-text)!important;border:1px solid var(--ab-accent)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 12px rgba(0,0,0,.16)!important
+}
+#salesBotCard #salesBotActionBar button.sales-bot-save-button,
+#salesBotCard .sales-bot-add-plan{
+ background:linear-gradient(145deg,var(--ab-accent-hi),var(--ab-accent))!important;
+ color:var(--ab-bg)!important;border:1px solid var(--ab-accent-hi)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 14px rgba(0,0,0,.22)!important
+}
+#salesBotCard .sales-bot-plan .sales-plan-delete{
+ background:rgba(115,43,43,.16)!important;color:#e6aaaa!important;
+ border:1px solid rgba(190,92,92,.62)!important
+}
+#salesBotCard #salesBotActionBar button:focus-visible,
+#salesBotCard .sales-bot-plan-actions button:focus-visible,
+#salesBotCard .sales-bot-payment-actions button:focus-visible{
+ outline:2px solid var(--ab-accent-hi)!important;outline-offset:3px!important
+}
+#salesBotCard .sales-bot-plan-actions,
+#salesBotCard .sales-bot-payment-actions{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;
+ gap:8px!important;flex-wrap:wrap!important;min-width:0!important
+}
+#salesBotCard .sales-bot-plan-actions button,
+#salesBotCard .sales-bot-payment-actions button{min-width:190px!important}
+@media(max-width:850px){
+ #salesBotCard .fields.sales-bot-fields,
+ #salesBotCard .fields.sales-bot-copy-fields{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  grid-auto-flow:row!important;gap:12px!important;width:100%!important
+ }
+ #salesBotCard .sales-bot-fields .sales-bot-payment-field,
+ #salesBotCard .sales-bot-copy-fields .sales-bot-payment-field{grid-column:1!important}
+ #salesBotCard .sales-bot-role-groups{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ #salesBotCard .sales-bot-role-group{width:100%!important;padding:11px!important}
+ #salesBotCard .sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ #salesBotCard .sales-bot-plan{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ #salesBotCard .sales-bot-plan .sales-plan-delete{grid-column:1!important;width:100%!important}
+ #salesBotCard .sales-bot-payment-row{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
+ #salesBotCard .sales-bot-payment-row .sales-bot-payment-state{grid-column:1!important}
  #salesBotCard #salesBotActionBar{
-  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
-  align-items:stretch!important;gap:8px!important;padding:8px!important
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  gap:9px!important;padding:10px!important;align-items:stretch!important
  }
  #salesBotCard #salesBotActionBar button{
-  width:100%!important;min-width:0!important;min-height:46px!important;
+  display:flex!important;width:100%!important;min-width:0!important;min-height:48px!important;
+  align-items:center!important;justify-content:center!important;text-align:center!important;
+  font-size:13px!important;padding:11px 12px!important
+ }
+ #salesBotCard #salesBotActionStatus{grid-column:1!important;min-width:0!important;text-align:center!important}
+ #salesBotCard .sales-bot-plan-actions,
+ #salesBotCard .sales-bot-payment-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important}
+ #salesBotCard .sales-bot-plan-actions button,
+ #salesBotCard .sales-bot-payment-actions button{width:100%!important;min-width:0!important;min-height:46px!important}
+ #salesBotCard .sales-bot-guide,
+ #salesBotCard .sales-bot-panel-section{padding:12px!important;gap:10px!important;margin:10px 0 14px!important}
+ #salesBotCard .sales-bot-steps li{padding:10px!important}
+ #salesBotCard .sales-bot-plan input,
+ #salesBotCard .sales-bot-plan select,
+ #salesBotCard .sales-bot-role-group input,
+ #salesBotCard .sales-bot-role-group textarea{width:100%!important}
+}
+@media(max-width:380px){
+ #salesBotCard .sales-bot-summary{grid-template-columns:minmax(0,1fr)!important}
+ #salesBotCard .sales-bot-guide,
+ #salesBotCard .sales-bot-panel-section{padding:10px!important}
+ #salesBotCard #salesBotActionBar button{font-size:12px!important}
+}
+</style>:0!important;min-height:46px!important;
   padding:9px 7px!important;font-size:12px!important
  }
  #salesBotCard #salesBotActionStatus{grid-column:1/-1!important}
