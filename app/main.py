@@ -977,6 +977,15 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
     <label class="field" for="salesBotShortDescription"><span>توضیح کوتاه پروفایل · حداکثر ۱۲۰ نویسه</span><input id="salesBotShortDescription" maxlength="120" placeholder="خرید سرویس، کیف پول، اشتراک و پشتیبانی"></label>
     <label class="field sales-bot-payment-field" for="salesBotWelcomeMessage"><span>پیام خوش‌آمدگویی پس از /start</span><textarea id="salesBotWelcomeMessage" rows="4" maxlength="2000" placeholder="سلام {name} 👋&#10;به فروشگاه سرویس خوش آمدی."></textarea><small>پیام پیش‌فرض قابل تغییر است؛ برای نمایش نام مشتری از {name} استفاده کن.</small></label>
   </div></div>
+  <div class="sales-bot-panel-section"><div class="section-title">منوی مشتری و سوالات متداول</div><p class="small">عنوان دکمه‌های منوی پایین بات را خودت تعیین کن. این عنوان‌ها در تلگرام نمایش داده می‌شوند و مشتری با زدن هر دکمه همان بخش را باز می‌کند. برای راهنمایی دکمهٔ FAQ یا فرمان <code dir="ltr">/faq</code> را بفرست.</p><div class="fields sales-bot-copy-fields sales-bot-menu-fields">
+    <label class="field" for="salesBotMenuBuy"><span>عنوان دکمهٔ خرید سرویس</span><input id="salesBotMenuBuy" maxlength="64" placeholder="🛒 خرید سرویس"></label>
+    <label class="field" for="salesBotMenuServices"><span>عنوان دکمهٔ سرویس‌های من</span><input id="salesBotMenuServices" maxlength="64" placeholder="📦 سرویس‌های من"></label>
+    <label class="field" for="salesBotMenuWallet"><span>عنوان دکمهٔ کیف پول</span><input id="salesBotMenuWallet" maxlength="64" placeholder="💳 کیف پول"></label>
+    <label class="field" for="salesBotMenuReferral"><span>عنوان دکمهٔ دعوت دوستان</span><input id="salesBotMenuReferral" maxlength="64" placeholder="👥 دعوت دوستان"></label>
+    <label class="field" for="salesBotMenuSupport"><span>عنوان دکمهٔ پشتیبانی</span><input id="salesBotMenuSupport" maxlength="64" placeholder="🆘 پشتیبانی"></label>
+    <label class="field" for="salesBotMenuFaq"><span>عنوان دکمهٔ راهنما / FAQ</span><input id="salesBotMenuFaq" maxlength="64" placeholder="❓ راهنما و سوالات متداول"></label>
+    <label class="field sales-bot-payment-field" for="salesBotFaqText"><span>متن راهنما و سوالات متداول مشتری · حداکثر ۴۰۰۰ نویسه</span><textarea id="salesBotFaqText" rows="8" maxlength="4000" placeholder="توضیح خرید، کیف پول، سرویس‌ها، QR، تمدید، دعوت دوستان و پشتیبانی"></textarea><small>این متن با دکمهٔ FAQ، فرمان <code dir="ltr">/faq</code> و <code dir="ltr">/help</code> برای مشتری ارسال می‌شود.</small></label>
+  </div></div>
   <div class="tools sales-bot-tools">
     <button type="button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
     <button type="button" class="primary" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
@@ -1337,6 +1346,14 @@ async function loadSalesBotSettings(){
   document.getElementById('salesBotDescription').value=d.bot_description||'';
   document.getElementById('salesBotShortDescription').value=d.bot_short_description||'';
   document.getElementById('salesBotWelcomeMessage').value=d.welcome_message||'';
+  const menuLabels=d.menu_labels||{};
+  document.getElementById('salesBotMenuBuy').value=menuLabels.buy||'🛒 خرید سرویس';
+  document.getElementById('salesBotMenuServices').value=menuLabels.services||'📦 سرویس‌های من';
+  document.getElementById('salesBotMenuWallet').value=menuLabels.wallet||'💳 کیف پول';
+  document.getElementById('salesBotMenuReferral').value=menuLabels.referral||'👥 دعوت دوستان';
+  document.getElementById('salesBotMenuSupport').value=menuLabels.support||'🆘 پشتیبانی';
+  document.getElementById('salesBotMenuFaq').value=menuLabels.faq||'❓ راهنما و سوالات متداول';
+  document.getElementById('salesBotFaqText').value=d.faq_text||'';
   document.getElementById('salesBotPaymentInfo').value=d.payment_info||'';
   document.getElementById('salesBotCardNumber').value=d.payment_card_number||'';
   document.getElementById('salesBotCardHolder').value=d.payment_card_holder||'';
@@ -1367,7 +1384,7 @@ function salesBotAdminAssignments(){
 async function saveSalesBotSettings(){
  const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
  let admins;try{admins=salesBotAdminAssignments()}catch(e){if(status)status.textContent=e.message;return}
- const payload={token,...admins,bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
+ const payload={token,...admins,bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),menu_labels:{buy:document.getElementById('salesBotMenuBuy').value.trim(),services:document.getElementById('salesBotMenuServices').value.trim(),wallet:document.getElementById('salesBotMenuWallet').value.trim(),referral:document.getElementById('salesBotMenuReferral').value.trim(),support:document.getElementById('salesBotMenuSupport').value.trim(),faq:document.getElementById('salesBotMenuFaq').value.trim()},faq_text:document.getElementById('salesBotFaqText').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
  if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
  if(status)status.textContent='در حال ذخیره تنظیمات…';
  try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
