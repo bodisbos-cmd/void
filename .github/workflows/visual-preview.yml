@@ -1221,8 +1221,7 @@ jobs:
                   const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();
                   return e.scrollWidth>e.clientWidth+1||r.width<1||r.height<1||r.left<s.left-1||r.right>s.right+1;
                 }).map(e=>e.textContent.trim());
-                const last=items[items.length-1],lr=last?.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect();
-                const lastReachable=!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1;
+                const lastReachable=reachable.length===items.length&&reachable[reachable.length-1]===true;
                 const topChildren=[...scrollContent.children].filter(e=>style(e).display!=='none'&&style(e).visibility!=='hidden')
                   .map(e=>({name:e.className||e.tagName,top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom}));
                 const childrenNonOverlapping=topChildren.every((r,i)=>i===0||topChildren[i-1].bottom<=r.top+1);
