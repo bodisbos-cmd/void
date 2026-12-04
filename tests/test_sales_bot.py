@@ -690,7 +690,10 @@ def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
     }
     assert asyncio.run(sales_bot._notify_admin_receipt(panel, "synthetic-test-token", payment))
     payment_recipients = [payload["chat_id"] for method, payload in sent if method == "sendPhoto"]
-    assert payment_recipients == ["123456789", "987654321"]
+    assert payment_recipients == ["123456789", "987654321", "345678901"]
+    viewer_receipt = next(payload for method, payload in sent if method == "sendPhoto" and payload["chat_id"] == "345678901")
+    assert "reply_markup" not in viewer_receipt
+    assert "فقط مشاهده" in viewer_receipt["caption"]
 
     sent.clear()
     asyncio.run(sales_bot._handle_message(
@@ -703,7 +706,10 @@ def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
         },
     ))
     support_recipients = [payload["chat_id"] for method, payload in sent if method == "sendMessage" and "پیام پشتیبانی جدید" in payload.get("text", "")]
-    assert support_recipients == ["123456789", "234567890"]
+    assert support_recipients == ["123456789", "234567890", "345678901"]
+    viewer_support = next(payload for method, payload in sent if method == "sendMessage" and payload["chat_id"] == "345678901" and "پیام پشتیبانی جدید" in payload.get("text", ""))
+    assert "reply_markup" not in viewer_support
+    assert "فقط مشاهده" in viewer_support["text"]
 
 
 def test_slash_wallet_command_opens_wallet_menu(runtime, monkeypatch):
