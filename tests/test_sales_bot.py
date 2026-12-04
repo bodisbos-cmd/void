@@ -66,6 +66,10 @@ def _plan():
 
 
 def test_telegram_admin_roles_are_validated_and_enforced(runtime):
+    assert sales_bot._parse_admin_roles("123456789=owner\\n987654321=payments", ["123456789", "987654321"]) == {
+        "123456789": "owner", "987654321": "payments"
+    }
+
     admins = ["123456789", "987654321", "234567890"]
     assert sales_bot._parse_admin_roles(
         "123456789=owner\n987654321=payments\n234567890=support", admins
@@ -379,6 +383,9 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
             "token": token,
             "admin_telegram_id": "123456789, 987654321\n234567890",
             "admin_roles": "123456789=owner\n987654321=payments\n234567890=support",
+            "bot_description": "توضیح معرفی بات",
+            "bot_short_description": "معرفی کوتاه بات",
+            "welcome_message": "سلام {name}",
             "payment_info": "راهنمای پرداخت",
             "payment_card_number": "4111 1111 1111 1111",
             "payment_card_holder": "Void Test",
@@ -395,6 +402,9 @@ def test_sales_bot_settings_are_owner_only_csrf_protected_and_mask_secret(runtim
     assert settings.json()["plans"][0]["volume_gb"] == 10
     assert settings.json()["payment_card_number"] == "4111111111111111"
     assert settings.json()["payment_card_holder"] == "Void Test"
+    assert settings.json()["bot_description"] == "توضیح معرفی بات"
+    assert settings.json()["bot_short_description"] == "معرفی کوتاه بات"
+    assert settings.json()["welcome_message"] == "سلام {name}"
     assert settings.json()["admin_roles"] == '{"123456789":"owner","987654321":"payments","234567890":"support"}'
     assert settings.json()["admin_telegram_ids"] == ["123456789", "987654321", "234567890"]
 
@@ -622,6 +632,44 @@ def test_topup_payment_instructions_use_real_line_breaks(runtime, monkeypatch):
 
 
 def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
+def test_sales_bot_start_uses_custom_welcome_message_and_name(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_welcome_message", "سلام {name}؛ به فروشگاه خوش آمدی.")
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel, "synthetic-test-token",
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Void User"}, "text": "/start"},
+    ))
+    welcome = next(payload["text"] for method, payload in sent if method == "sendMessage")
+    assert welcome == "سلام Void User؛ به فروشگاه خوش آمدی."
+    assert "keyboard" in next(payload["reply_markup"] for method, payload in sent if method == "sendMessage")
+
+
+def test_telegram_command_menu_and_profile_are_synced(runtime, monkeypatch):
+    calls = []
+
+    def fake_api(token, method, payload, timeout=20):
+        calls.append((method, dict(payload)))
+        return {"ok": True, "result": True}
+
+    monkeypatch.setattr(sales_bot, "_api", fake_api)
+    sales_bot._set_setting(panel, "sales_bot_bot_description", "توضیح آزمایشی فروشگاه")
+    sales_bot._set_setting(panel, "sales_bot_bot_short_description", "فروشگاه آزمایشی")
+    assert asyncio.run(sales_bot._sync_bot_profile("synthetic-test-token", panel)) is True
+    methods = {method: payload for method, payload in calls}
+    assert methods["setMyDescription"]["description"] == "توضیح آزمایشی فروشگاه"
+    assert methods["setMyShortDescription"]["short_description"] == "فروشگاه آزمایشی"
+    commands = {item["command"]: item["description"] for item in methods["setMyCommands"]["commands"]}
+    assert {"/" + name for name in commands} >= {"/start", "/buy", "/services", "/wallet", "/referral", "/support", "/help"}
+    assert all(commands[name] for name in commands)
+
     _new_user()
     sales_bot._set_setting(panel, "sales_bot_admin_id", "123456789,987654321,234567890,345678901")
     sales_bot._set_setting(
