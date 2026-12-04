@@ -935,17 +935,28 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
     <article class="sales-bot-stat"><span class="small">رسیدهای در انتظار بررسی</span><strong id="salesBotPendingCount">—</strong></article>
     <article class="sales-bot-stat"><span class="small">مجموع رسیدهای در انتظار</span><strong id="salesBotPendingAmount">—</strong></article>
   </div>
-  <div class="sales-bot-guide"><div class="section-title">راهنمای کارکرد بات و تنظیم قیمت</div><p>دکمه‌های مشتری: <b>🛒 خرید سرویس</b> طرح‌های فعال همین پنل را نشان می‌دهد و خرید از کیف پول انجام می‌شود؛ <b>📦 سرویس‌های من</b> سرویس‌های خریدار را نمایش می‌دهد؛ <b>💳 کیف پول</b> شارژ کیف پول؛ <b>👥 دعوت دوستان</b> لینک دعوت؛ <b>🆘 پشتیبانی</b> ارتباط با مدیر.</p><p>دستورهای پشتیبانی تأییدشده: <code>/start</code> برای شروع و ثبت کاربر؛ <code>/reply TELEGRAM_ID متن</code> برای ارسال پاسخ مدیر به کاربر. برای لغو مرحلهٔ پاسخ یا رد رسید، <code>/cancel</code> یا «لغو» استفاده می‌شود.</p><p>برای هر طرح نام نمایشی، حجم صحیح GB، اعتبار روز، قیمت تومان، توضیح کوتاه و کلید پروفایل‌های قابل ارائه را تنظیم کن. کلید پروفایل‌ها را از بخش «پروتکل‌ها» بردار و با ویرگول جدا کن؛ خالی گذاشتن آن یعنی همهٔ پروفایل‌های فعال پنل. سرویس خریداری‌شده فقط همان پروفایل‌های انتخابی را می‌گیرد. شماره کارت ۱۶ رقمی و معتبر را جداگانه وارد کن؛ نام صاحب کارت و راهنمای واریز هم در فیلدهای مستقل هستند. رسید شارژ برای مدیر دارای نقش payments یا owner فرستاده می‌شود و فقط پس از تأیید کیف پول شارژ خواهد شد؛ حداقل شارژ ۵۰٬۰۰۰ و حداکثر ۵۰٬۰۰۰٬۰۰۰ تومان است.</p><p>در «سرویس‌های من»، مشتری لینک اشتراک، تمدید، افزایش حجم و QR جداگانهٔ هر کانفیگ را می‌بیند. «خرید سرویس» طرح‌های قیمت‌گذاری‌شده را نشان می‌دهد؛ «کیف پول» فقط برای خرید قابل استفاده است و برداشت نقدی ندارد؛ «دعوت دوستان» فقط لینک و تعداد معرفی را نشان می‌دهد؛ «پشتیبانی» پیام مشتری را برای مدیر دارای نقش support یا owner می‌فرستد.</p><p>شناسه‌های مدیران بات را با ویرگول یا خط جدید جدا کن (حداکثر ۲۰ شناسه). نقش‌ها را در کادر بعدی، هر خط به شکل <code>شناسه=نقش</code> تعیین کن: <code>owner</code> همهٔ دسترسی‌ها، <code>payments</code> بررسی و تأیید/رد رسیدها، <code>support</code> پاسخ به مشتریان، <code>viewer</code> بدون عملیات مدیریتی. شناسه‌ای که نقشش تعیین نشود برای سازگاری با تنظیمات قدیمی، دسترسی کامل خواهد داشت. این مدیران با حساب‌های پنل جدا هستند.</p></div>
+  <div class="sales-bot-guide"><div class="section-title">راهنمای سریع راه‌اندازی</div><p><b>۱. اتصال:</b> توکن را از <code dir="ltr">BotFather</code> بگیر و فقط در همین کادر امن پنل وارد کن. بعد «بررسی اتصال تلگرام» و سپس «ذخیره تنظیمات» را بزن. توکن بعد از ذخیره دوباره نمایش داده نمی‌شود.</p><p><b>۲. مدیرها:</b> بخش <b>Owner</b> را جداگانه پر کن؛ Owner دسترسی کامل بات دارد. مدیر پرداخت فقط رسیدها را بررسی می‌کند، مدیر پشتیبانی به پیام‌های مشتری پاسخ می‌دهد و Viewer فقط پیام‌های اطلاع‌رسانی را می‌بیند. شناسه هر مدیر را در گروه نقش خودش وارد کن؛ هر خط یک شناسه، حداکثر ۲۰ مدیر در مجموع.</p><p><b>۳. پرداخت:</b> شماره کارت معتبر، نام صاحب کارت و راهنمای واریز را وارد کن. مشتری مبلغ را انتخاب می‌کند و رسید عکس یا PDF می‌فرستد؛ موجودی فقط بعد از تأیید مدیر پرداخت یا Owner افزایش پیدا می‌کند. حداقل شارژ ۵۰٬۰۰۰ تومان است و کیف پول امکان برداشت نقدی ندارد.</p><p><b>۴. طرح‌ها:</b> برای هر طرح نام، حجم GB، مدت روز، قیمت و توضیح روشن ثبت کن. در صورت نیاز کلید پروفایل‌ها را از بخش «پروتکل‌ها» انتخاب کن؛ خالی گذاشتن این قسمت یعنی تمام پروفایل‌های فعال پنل.</p><p><b>منوی تلگرام:</b> فرمان‌های <code dir="ltr">/start</code>، <code dir="ltr">/buy</code>، <code dir="ltr">/services</code>، <code dir="ltr">/wallet</code>، <code dir="ltr">/referral</code>، <code dir="ltr">/support</code> و <code dir="ltr">/help</code> به‌همراه توضیح فارسی‌شان خودکار در منوی فرمان تلگرام ثبت می‌شوند. <code dir="ltr">/reply TELEGRAM_ID text</code> برای پاسخ مدیر به کاربر است؛ <code dir="ltr">/cancel</code> مرحله جاری را لغو می‌کند.</p></div>
   <div class="section-title">اتصال و تنظیمات فروشگاه</div>
   <div class="fields sales-bot-fields">
     <label class="field" for="salesBotToken"><span>توکن ربات از BotFather</span><input id="salesBotToken" type="password" autocomplete="new-password" placeholder="توکن را فقط هنگام اتصال یا تغییر وارد کن"></label>
-    <label class="field" for="salesBotAdminId"><span>شناسه‌های عددی مدیران بات تلگرام</span><textarea id="salesBotAdminId" rows="2" inputmode="text" autocomplete="off" placeholder="123456789, 987654321"></textarea></label>
-    <label class="field" for="salesBotAdminRoles"><span>نقش مدیران بات (هر خط: شناسه=نقش)</span><textarea id="salesBotAdminRoles" rows="4" placeholder="123456789=owner&#10;987654321=payments&#10;234567890=support"></textarea><small>نقش‌ها: owner (کامل)، payments (رسیدها)، support (پشتیبانی)، viewer (بدون عملیات). مدیران قدیمیِ بدون نقش برای سازگاری، owner می‌مانند؛ مدیر جدیدی که نقش نگیرد به‌صورت امن viewer می‌شود و بعداً می‌توانی نقشش را تغییر بدهی.</small></label>
+    <textarea id="salesBotAdminId" hidden aria-hidden="true"></textarea><textarea id="salesBotAdminRoles" hidden aria-hidden="true"></textarea>
+    <div class="sales-bot-role-groups">
+      <section class="sales-bot-role-group sales-bot-owner-group"><div class="sales-bot-role-head"><b>Owner · مدیر اصلی</b><span>دسترسی کامل به همه عملیات مدیریتی بات</span></div><label class="field" for="salesBotOwnerIds"><span>شناسه تلگرام Owner</span><textarea id="salesBotOwnerIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="مثلاً 123456789"></textarea><small>شناسه حساب تلگرام خودت یا مدیر اصلی را اینجا وارد کن. هر خط یک شناسه؛ چند Owner هم می‌توانی ثبت کنی.</small></label></section>
+      <section class="sales-bot-role-group"><div class="sales-bot-role-head"><b>مدیر پرداخت</b><span>بررسی، تأیید و رد رسیدها</span></div><label class="field" for="salesBotPaymentAdminIds"><span>شناسه‌های مدیر پرداخت</span><textarea id="salesBotPaymentAdminIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="هر خط یک شناسه"></textarea></label></section>
+      <section class="sales-bot-role-group"><div class="sales-bot-role-head"><b>مدیر پشتیبانی</b><span>دریافت پیام مشتری و پاسخ‌گویی</span></div><label class="field" for="salesBotSupportAdminIds"><span>شناسه‌های مدیر پشتیبانی</span><textarea id="salesBotSupportAdminIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="هر خط یک شناسه"></textarea></label></section>
+      <section class="sales-bot-role-group"><div class="sales-bot-role-head"><b>فقط مشاهده · Viewer</b><span>بدون اجازه تأیید پرداخت یا پاسخ مدیریتی</span></div><label class="field" for="salesBotViewerAdminIds"><span>شناسه‌های مشاهده‌گر</span><textarea id="salesBotViewerAdminIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="هر خط یک شناسه"></textarea></label></section>
+    </div>
+    <div class="small sales-bot-inline-help">هر شناسه را فقط در یک گروه قرار بده. مجموع مدیران حداکثر ۲۰ نفر است. این نقش‌ها مخصوص بات تلگرام‌اند و با نقش کاربران پنل تفاوت دارند.</div>
     <label class="field" for="salesBotCardNumber"><span>شماره کارت مقصد (۱۶ رقم)</span><input id="salesBotCardNumber" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="0000 0000 0000 0000"></label>
     <label class="field" for="salesBotCardHolder"><span>نام صاحب کارت</span><input id="salesBotCardHolder" maxlength="80" placeholder="نام و نام خانوادگی"></label>
     <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات تکمیلی پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="3" maxlength="2000" placeholder="راهنما: پس از واریز، تصویر رسید را در بات ارسال کن."></textarea></label>
   </div>
   <div class="small" id="salesBotTokenHint">توکن ذخیره‌شده هرگز دوباره به مرورگر برگردانده نمی‌شود. برای تغییر، توکن جدید را وارد کن؛ برای نگه‌داشتن توکن فعلی، این کادر را خالی بگذار.</div>
+  <div class="sales-bot-panel-section"><div class="section-title">پیام‌ها و معرفی بات در تلگرام</div><p class="small">این متن‌ها در صفحه معرفی ربات و هنگام شروع گفت‌وگو نمایش داده می‌شوند. متغیر <code dir="ltr">{name}</code> در پیام خوش‌آمد با نام مشتری جایگزین می‌شود. منوی فرمان‌های تلگرام نیز هنگام اتصال و هر بار تغییر این متن‌ها به‌روز می‌شود.</p><div class="fields sales-bot-copy-fields">
+    <label class="field" for="salesBotDescription"><span>توضیحات اصلی بات · حداکثر ۵۱۲ نویسه</span><textarea id="salesBotDescription" rows="3" maxlength="512" placeholder="توضیح کوتاه و روشن درباره خرید، کیف پول و پشتیبانی"></textarea></label>
+    <label class="field" for="salesBotShortDescription"><span>توضیح کوتاه پروفایل · حداکثر ۱۲۰ نویسه</span><input id="salesBotShortDescription" maxlength="120" placeholder="خرید سرویس، کیف پول، اشتراک و پشتیبانی"></label>
+    <label class="field sales-bot-payment-field" for="salesBotWelcomeMessage"><span>پیام خوش‌آمدگویی پس از /start</span><textarea id="salesBotWelcomeMessage" rows="4" maxlength="2000" placeholder="سلام {name} 👋&#10;به فروشگاه سرویس خوش آمدی."></textarea><small>پیام پیش‌فرض قابل تغییر است؛ برای نمایش نام مشتری از {name} استفاده کن.</small></label>
+  </div></div>
   <div class="tools sales-bot-tools">
     <button type="button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
     <button type="button" class="primary" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
@@ -1293,8 +1304,19 @@ async function loadSalesBotSettings(){
   set('salesBotUserCount',Number(d.users||0).toLocaleString('fa-IR'));
   set('salesBotPendingCount',Number(d.pending_payments||0).toLocaleString('fa-IR'));
   set('salesBotPendingAmount',Number(d.pending_amount_toman||0).toLocaleString('fa-IR')+' تومان');
-  document.getElementById('salesBotAdminId').value=d.admin_telegram_id||'';
-  document.getElementById('salesBotAdminRoles').value=Object.entries(typeof d.admin_roles==='string'?JSON.parse(d.admin_roles||'{}'):(d.admin_roles||{})).map(([id,role])=>id+'='+role).join('\\n');
+  const adminRoles=typeof d.admin_roles==='string'?JSON.parse(d.admin_roles||'{}'):(d.admin_roles||{});
+  const adminIds=Array.isArray(d.admin_telegram_ids)?d.admin_telegram_ids:(d.admin_telegram_id||'').split(/[;,\\s]+/).filter(Boolean);
+  const roleGroups={owner:[],payments:[],support:[],viewer:[]};
+  adminIds.forEach(id=>{const role=adminRoles[id]||'owner';(roleGroups[role]||roleGroups.viewer).push(id)});
+  document.getElementById('salesBotOwnerIds').value=roleGroups.owner.join('\\n');
+  document.getElementById('salesBotPaymentAdminIds').value=roleGroups.payments.join('\\n');
+  document.getElementById('salesBotSupportAdminIds').value=roleGroups.support.join('\\n');
+  document.getElementById('salesBotViewerAdminIds').value=roleGroups.viewer.join('\\n');
+  document.getElementById('salesBotAdminId').value=adminIds.join(',');
+  document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||'owner')).join('\\n');
+  document.getElementById('salesBotDescription').value=d.bot_description||'';
+  document.getElementById('salesBotShortDescription').value=d.bot_short_description||'';
+  document.getElementById('salesBotWelcomeMessage').value=d.welcome_message||'';
   document.getElementById('salesBotPaymentInfo').value=d.payment_info||'';
   document.getElementById('salesBotCardNumber').value=d.payment_card_number||'';
   document.getElementById('salesBotCardHolder').value=d.payment_card_holder||'';
@@ -1308,9 +1330,23 @@ async function loadSalesBotSettings(){
   await loadSalesBotPayments();
  }catch(e){status.textContent='خطای دریافت تنظیمات: '+e.message;status.className='state-chip bad';status.dataset.loaded='error'}
 }
+function salesBotAdminAssignments(){
+ const normalize=value=>(value||'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+ const parse=id=>normalize(document.getElementById(id)?.value||'').replace(/[،؛;]/g,',').split(/[\\s,]+/).map(x=>x.trim()).filter(Boolean);
+ const groups=[['owner','salesBotOwnerIds'],['payments','salesBotPaymentAdminIds'],['support','salesBotSupportAdminIds'],['viewer','salesBotViewerAdminIds']];
+ const all=[],roles=[],seen=new Set();
+ for(const [role,id] of groups){for(const value of parse(id)){
+  if(!/^\\d{5,20}$/.test(value))throw new Error('شناسه مدیر باید فقط شامل ۵ تا ۲۰ رقم انگلیسی باشد.');
+  if(seen.has(value))throw new Error('یک شناسه در بیش از یک نقش وارد شده است: '+value);
+  seen.add(value);all.push(value);roles.push(value+'='+role);
+ }}
+ if(all.length>20)throw new Error('حداکثر ۲۰ مدیر می‌توانی ثبت کنی.');
+ return {admin_telegram_id:all.join(','),admin_roles:roles.join('\\n')};
+}
 async function saveSalesBotSettings(){
  const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
- const payload={token,admin_telegram_id:document.getElementById('salesBotAdminId').value.trim(),admin_roles:document.getElementById('salesBotAdminRoles').value,payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
+ let admins;try{admins=salesBotAdminAssignments()}catch(e){if(status)status.textContent=e.message;return}
+ const payload={token,...admins,bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/\\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
  if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
  if(status)status.textContent='در حال ذخیره تنظیمات…';
  try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
@@ -3022,22 +3058,39 @@ html body:has(.login-layout) .login-visual h2{
 .client-detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:13px}
 .client-detail-actions button{min-width:0;padding:9px 7px!important;font-size:11px!important}
 
+#salesBotCard{direction:rtl;text-align:right;min-width:0;overflow:hidden}
+#salesBotCard *{box-sizing:border-box;min-width:0}
+#salesBotCard .small,#salesBotCard p,#salesBotCard label,#salesBotCard .section-title{overflow-wrap:anywhere;word-break:normal}
 .sales-bot-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0 20px}
 .sales-bot-stat{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
 .sales-bot-stat strong{font-size:16px;overflow-wrap:anywhere}
-.sales-bot-fields .sales-bot-payment-field{grid-column:1/-1}
-.sales-bot-fields textarea{width:100%;min-height:88px;padding:11px 12px;border:1px solid #2c3d50;border-radius:11px;background:#080e17;color:var(--ab-text);font:inherit;resize:vertical}
+.sales-bot-fields .sales-bot-payment-field,.sales-bot-copy-fields .sales-bot-payment-field{grid-column:1/-1}
+#salesBotCard .sales-bot-fields input,#salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields input,#salesBotCard .sales-bot-copy-fields textarea{width:100%;max-width:100%;min-width:0;min-height:44px;padding:11px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-input);color:var(--ab-text);font:inherit;line-height:1.8;resize:vertical;text-align:right;direction:rtl;unicode-bidi:plaintext}
+#salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields textarea{min-height:88px}
+#salesBotCard input::placeholder,#salesBotCard textarea::placeholder{color:var(--ab-muted);opacity:.85}
+#salesBotCard .sales-bot-admin-list{direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em}
+#salesBotCard code[dir=ltr]{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.sales-bot-guide,.sales-bot-panel-section{display:grid;gap:10px;margin:12px 0 18px;padding:14px 15px;border:1px solid var(--ab-line);border-radius:14px;background:var(--ab-glass);line-height:1.9;min-width:0}
+.sales-bot-guide p,.sales-bot-panel-section p{margin:0;font-size:12px;color:var(--ab-text);text-align:right;overflow-wrap:anywhere}
+.sales-bot-role-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.sales-bot-role-group{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
+.sales-bot-owner-group{border-color:var(--ab-accent);background:var(--ab-panel)}
+.sales-bot-role-head{display:grid;gap:3px;min-width:0}
+.sales-bot-role-head b{font-size:13px;color:var(--ab-text)}
+.sales-bot-role-head span,.sales-bot-inline-help{font-size:11px;line-height:1.8;color:var(--ab-muted);overflow-wrap:anywhere}
 .sales-bot-tools{align-items:center;flex-wrap:wrap;margin-top:12px}
-.sales-bot-plans{display:grid;gap:9px;margin-top:12px}
+.sales-bot-tools button{max-width:100%;white-space:normal}
+.sales-bot-plans{display:grid;gap:9px;margin-top:12px;min-width:0}
 .sales-bot-plan{display:grid;grid-template-columns:minmax(140px,1.4fr) repeat(3,minmax(90px,.8fr)) auto;gap:8px;align-items:end;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);min-width:0}
 .sales-bot-plan .field{min-width:0}
-.sales-bot-plan .field input{width:100%;min-width:0}
+.sales-bot-plan .field input{width:100%;min-width:0;max-width:100%}
 .sales-bot-plan .sales-plan-delete{min-height:40px;padding:8px 10px}
-.sales-bot-payments{display:grid;gap:8px;margin-top:12px}
+.sales-bot-payments{display:grid;gap:8px;margin-top:12px;min-width:0}
 .sales-bot-payment-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:11px;border:1px solid var(--ab-line);border-radius:12px;background:var(--ab-glass);min-width:0}
 .sales-bot-payment-row>*{min-width:0;overflow-wrap:anywhere}
 @media(max-width:1000px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-plan{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-plan .sales-plan-delete{grid-column:1/-1}}
-@media(max-width:600px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-payment-row{grid-template-columns:minmax(0,1fr) auto}.sales-bot-payment-row .sales-bot-payment-state{grid-column:1/-1}}
+@media(max-width:600px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-role-groups{grid-template-columns:minmax(0,1fr)}.sales-bot-payment-row{grid-template-columns:minmax(0,1fr)}.sales-bot-payment-row .sales-bot-payment-state{grid-column:1}.sales-bot-plan{grid-template-columns:minmax(0,1fr)}.sales-bot-plan .sales-plan-delete{grid-column:1}.sales-bot-tools{align-items:stretch}.sales-bot-tools button{width:100%}.sales-bot-tools #salesBotActionStatus{width:100%;text-align:right}.sales-bot-guide,.sales-bot-panel-section{padding:12px}}
+
 
 @media(max-width:1150px){.clients-layout{grid-template-columns:minmax(0,1fr)!important}.client-details-panel{grid-row:2!important}.clients-table{min-width:620px}}
 @media(max-width:850px){.clients-layout{gap:10px!important}.client-details-panel{padding:12px!important}.clients-table th,.clients-table td{padding:9px 8px!important}.client-detail-actions button{min-height:40px!important}}
