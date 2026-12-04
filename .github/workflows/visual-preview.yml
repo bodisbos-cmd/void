@@ -922,7 +922,7 @@ jobs:
                   &&label.includes('(24h);')&&count===data.traffic_history.length;
               }""", timeout=10000)
               mobile.wait_for_timeout(100)
-              mobile_overflow = mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,headerHeight:document.querySelector('.workspace>header.top')?.getBoundingClientRect().height})")
+              mobile_overflow = mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,headerHeight:document.querySelector('.top')?.getBoundingClientRect().height})")
               print("MOBILE_OVERFLOW=" + repr(mobile_overflow))
               if max(mobile_overflow["documentWidth"],mobile_overflow["bodyWidth"]) > mobile_overflow["viewport"] + 1:
                   raise SystemExit("Mobile layout has horizontal overflow: " + repr(mobile_overflow))
