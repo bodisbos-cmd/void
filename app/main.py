@@ -4328,10 +4328,176 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
 }
 </style>"""
 
+ABYSS_THEME_ACCESSIBILITY_CSS = r"""<style id="abyss-theme-accessibility">
+/* Light themes use real text contrast and deliberately different materials. */
+html[data-abyss-theme="angel"]{
+ --ab-bg:#f1eee6;
+ --ab-panel:rgba(255,254,250,.985);
+ --ab-line:rgba(91,72,39,.27);
+ --ab-accent:#70572d;
+ --ab-accent-hi:#41372a;
+ --ab-text:#332e25;
+ --ab-muted:#625a4d;
+ --ab-glass:rgba(102,81,44,.065);
+ --ab-glow:rgba(145,116,60,.085);
+ --ab-input:rgba(255,255,252,.99);
+ color-scheme:light
+}
+html[data-abyss-theme="paper"]{
+ --ab-bg:#eff1f3;
+ --ab-panel:rgba(255,255,255,.99);
+ --ab-line:rgba(54,66,79,.22);
+ --ab-accent:#4f6171;
+ --ab-accent-hi:#344453;
+ --ab-text:#252e37;
+ --ab-muted:#56616d;
+ --ab-glass:rgba(58,73,88,.045);
+ --ab-glow:rgba(91,106,122,.06);
+ --ab-input:rgba(255,255,255,.99);
+ color-scheme:light
+}
+html[data-abyss-theme="angel"] body{
+ background-color:#f1eee6!important;
+ background-image:linear-gradient(145deg,#f7f4ed,#e9e2d4 58%,#f4f0e7)!important;
+ color:#332e25!important
+}
+html[data-abyss-theme="paper"] body{
+ background-color:#eff1f3!important;
+ background-image:linear-gradient(145deg,#f7f8f9,#e9edf1 58%,#f1f3f5)!important;
+ color:#252e37!important
+}
+html[data-abyss-theme="angel"] .workspace .card,
+html[data-abyss-theme="angel"] .workspace .panel,
+html[data-abyss-theme="angel"] .workspace .box,
+html[data-abyss-theme="angel"] .workspace .hero,
+html[data-abyss-theme="angel"] .workspace .metric,
+html[data-abyss-theme="angel"] .workspace .client,
+html[data-abyss-theme="angel"] .sidebar{
+ background:linear-gradient(145deg,#fffefa,#f1ece1)!important;
+ border-color:rgba(91,72,39,.25)!important;
+ color:#332e25!important
+}
+html[data-abyss-theme="paper"] .workspace .card,
+html[data-abyss-theme="paper"] .workspace .panel,
+html[data-abyss-theme="paper"] .workspace .box,
+html[data-abyss-theme="paper"] .workspace .hero,
+html[data-abyss-theme="paper"] .workspace .metric,
+html[data-abyss-theme="paper"] .workspace .client,
+html[data-abyss-theme="paper"] .sidebar{
+ background:linear-gradient(145deg,#fff,#edf0f3)!important;
+ border-color:rgba(54,66,79,.22)!important;
+ color:#252e37!important
+}
+html[data-abyss-theme="angel"] .workspace .section-title,
+html[data-abyss-theme="angel"] .workspace .reference-page-head,
+html[data-abyss-theme="angel"] .workspace .card h1,
+html[data-abyss-theme="angel"] .workspace .card h2,
+html[data-abyss-theme="angel"] .workspace .card h3{
+ color:#70572d!important
+}
+html[data-abyss-theme="paper"] .workspace .section-title,
+html[data-abyss-theme="paper"] .workspace .reference-page-head,
+html[data-abyss-theme="paper"] .workspace .card h1,
+html[data-abyss-theme="paper"] .workspace .card h2,
+html[data-abyss-theme="paper"] .workspace .card h3{
+ color:#435566!important
+}
+html[data-abyss-theme="angel"] .workspace .small,
+html[data-abyss-theme="angel"] .workspace small,
+html[data-abyss-theme="angel"] .workspace .muted,
+html[data-abyss-theme="angel"] .workspace .hint{
+ color:#625a4d!important
+}
+html[data-abyss-theme="paper"] .workspace .small,
+html[data-abyss-theme="paper"] .workspace small,
+html[data-abyss-theme="paper"] .workspace .muted,
+html[data-abyss-theme="paper"] .workspace .hint{
+ color:#56616d!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-item,
+html[data-abyss-theme="angel"] .sidebar .side-caption,
+html[data-abyss-theme="angel"] .sidebar .abyss-utility-links a,
+html[data-abyss-theme="angel"] .sidebar .sidebar-quick-actions button{
+ color:#4b4336!important
+}
+html[data-abyss-theme="paper"] .sidebar .nav-item,
+html[data-abyss-theme="paper"] .sidebar .side-caption,
+html[data-abyss-theme="paper"] .sidebar .abyss-utility-links a,
+html[data-abyss-theme="paper"] .sidebar .sidebar-quick-actions button{
+ color:#3e4b57!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-icon,
+html[data-abyss-theme="angel"] .sidebar .nav-icon svg,
+html[data-abyss-theme="paper"] .sidebar .nav-icon,
+html[data-abyss-theme="paper"] .sidebar .nav-icon svg{
+ opacity:.9!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-item.active{
+ color:#443a2b!important;
+ background:rgba(162,128,62,.16)!important;
+ border-color:rgba(112,87,45,.32)!important;
+ box-shadow:inset 3px 0 #806336!important
+}
+html[data-abyss-theme="paper"] .sidebar .nav-item.active{
+ color:#344453!important;
+ background:rgba(79,97,113,.12)!important;
+ border-color:rgba(79,97,113,.28)!important;
+ box-shadow:inset 3px 0 #526779!important
+}
+html[data-abyss-theme="angel"] .workspace button:not(.danger):not(.delete):not(.revoke),
+html[data-abyss-theme="angel"] .workspace .btn,
+html[data-abyss-theme="angel"] .workspace a.button,
+html[data-abyss-theme="angel"] .workspace .button-link{
+ color:#40372a!important
+}
+html[data-abyss-theme="paper"] .workspace button:not(.danger):not(.delete):not(.revoke),
+html[data-abyss-theme="paper"] .workspace .btn,
+html[data-abyss-theme="paper"] .workspace a.button,
+html[data-abyss-theme="paper"] .workspace .button-link{
+ color:#344453!important
+}
+html[data-abyss-theme="angel"] .workspace button.primary,
+html[data-abyss-theme="angel"] .workspace .btn.primary,
+html[data-abyss-theme="angel"] .workspace .button-link.primary{
+ background:linear-gradient(145deg,#d3c095,#b69b67)!important;
+ border-color:#9b804b!important;
+ color:#282115!important
+}
+html[data-abyss-theme="paper"] .workspace button.primary,
+html[data-abyss-theme="paper"] .workspace .btn.primary,
+html[data-abyss-theme="paper"] .workspace .button-link.primary{
+ background:linear-gradient(145deg,#718394,#536777)!important;
+ border-color:#4a5e6e!important;
+ color:#fff!important
+}
+html[data-abyss-theme="angel"] .workspace input,
+html[data-abyss-theme="angel"] .workspace select,
+html[data-abyss-theme="angel"] .workspace textarea{
+ background:#fffefa!important;color:#332e25!important;border-color:rgba(91,72,39,.30)!important
+}
+html[data-abyss-theme="paper"] .workspace input,
+html[data-abyss-theme="paper"] .workspace select,
+html[data-abyss-theme="paper"] .workspace textarea{
+ background:#fff!important;color:#252e37!important;border-color:rgba(54,66,79,.26)!important
+}
+html[data-abyss-theme="angel"] .workspace input::placeholder,
+html[data-abyss-theme="angel"] .workspace textarea::placeholder,
+html[data-abyss-theme="paper"] .workspace input::placeholder,
+html[data-abyss-theme="paper"] .workspace textarea::placeholder{
+ color:#756e62!important;opacity:1!important
+}
+html[data-abyss-theme="paper"] .workspace input::placeholder,
+html[data-abyss-theme="paper"] .workspace textarea::placeholder{color:#65717c!important}
+html[data-abyss-theme="paper"] .login-layout>.card button{
+ background:linear-gradient(145deg,#718394,#536777)!important;
+ color:#fff!important;border-color:#4a5e6e!important
+}
+</style>"""
 
 
-LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + "</body>")
-DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + '</body>')
+
+LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + ABYSS_THEME_ACCESSIBILITY_CSS + "</body>")
+DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + '</body>')
 
 PWA_HEAD = '<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
 PWA_BOOT = '<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
