@@ -4973,10 +4973,25 @@ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
   font-size:9px!important;padding-inline:3px!important
  }
 }
+/* Avoid leaving a menu row sliced at the edge after a finger scroll. The single
+   scroll surface snaps gently to complete navigation/section starts, never nested panes. */
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+ scroll-snap-type:y proximity!important;scroll-padding-block:8px!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-caption,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-caption,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+ scroll-snap-align:start!important;scroll-margin-block:8px!important
+}
 @media(prefers-reduced-motion:reduce){
  html body main.app-shell>aside.sidebar,html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
   scroll-behavior:auto!important;-webkit-overflow-scrolling:auto!important
  }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{scroll-snap-type:none!important}
  html body main.app-shell>aside.sidebar{transition:none!important}
 }
 </style>"""
