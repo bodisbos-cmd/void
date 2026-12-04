@@ -4773,8 +4773,8 @@ html body main.app-shell>aside.sidebar::-webkit-scrollbar-thumb{
 }
 html body main.app-shell>aside.sidebar>.side-brand{
  position:sticky!important;top:0!important;z-index:8!important;flex:0 0 auto!important;
- min-width:0!important;background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important;
- -webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(14px)!important
+ min-width:0!important;background:none!important;background-image:none!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important
 }
 html body main.app-shell>aside.sidebar>.side-caption,
 html body main.app-shell>aside.sidebar>.abyss-utility-links,
