@@ -708,8 +708,13 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         })
         return
 
+    start_referral_code = ""
+    if command == "/start":
+        start_payload = text.partition(" ")[2].strip()
+        if start_payload.startswith("ref_"):
+            start_referral_code = start_payload[4:][:32]
     try:
-        account = _ensure_user(panel, user)
+        account = _ensure_user(panel, user, start_referral_code)
     except ValueError:
         return
     telegram_id = str(user.get("id") or chat_id)
@@ -765,10 +770,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
                 await _send_menu(token, chat_id, "پاسخ برای کاربر ارسال شد.")
                 return
 
-    if text.startswith("/start"):
-        payload = text.partition(" ")[2].strip()
-        ref = payload[4:] if payload.startswith("ref_") else ""
-        account = _ensure_user(panel, user, ref)
+    if command == "/start":
         await _send_menu(token, chat_id, _welcome_text(panel, account.get("first_name") or "دوست عزیز"))
         return
 
