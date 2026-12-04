@@ -495,7 +495,7 @@ jobs:
                     const nav=document.querySelector('.sidebar .nav-item');
                     const colorRgb=value=>{
                       const probe=document.createElement('span');probe.style.color=value;document.body.appendChild(probe);
-                      const values=(getComputedStyle(probe).color.match(/[\\d.]+/g)||[]).slice(0,3).map(Number);probe.remove();return values.length===3?values:null;
+                      const values=(getComputedStyle(probe).color.match(/[\d.]+/g)||[]).slice(0,3).map(Number);probe.remove();return values.length===3?values:null;
                     };
                     const luminance=rgb=>rgb?rgb.map(v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0):null;
                     const contrast=(foreground,background)=>{
