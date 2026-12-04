@@ -1754,7 +1754,30 @@ html[data-abyss-theme] body .sidebar .nav-item.active{background:var(--ab-glow)!
  html body main.app-shell .workspace #clientDetailsPanel{grid-row:2!important;margin-top:0!important}
 }
 </style>"""
-ABYSS_TOUCH_RESPONSIVE_JS = r"""<script id="void-touch-interaction">(()=>{const root=document.documentElement;const fit=()=>{try{const sw=window.screen&&screen.width||innerWidth,sh=window.screen&&screen.height||innerHeight;const touch=(navigator.maxTouchPoints>0)||('ontouchstart'in window)||matchMedia('(pointer:coarse)').matches;root.classList.toggle('void-touch-compact',touch&&Math.min(sw,sh)<=700&&Math.max(sw,sh)<=1500)}catch(_){}};fit();addEventListener('resize',fit,{passive:true});addEventListener('orientationchange',fit,{passive:true});const sidebar=document.getElementById('sidebar'),menu=document.getElementById('menuToggle');if(sidebar&&menu)document.addEventListener('pointerdown',e=>{if(!sidebar.classList.contains('open')||sidebar.contains(e.target)||menu.contains(e.target))return;sidebar.classList.remove('open');menu.setAttribute('aria-expanded','false')},{passive:true,capture:true})})();</script>"""
+ABYSS_TOUCH_RESPONSIVE_JS = r"""<script id="void-touch-interaction">
+(()=> {
+  const root=document.documentElement;
+  const fit=()=>{
+    try{
+      const layoutWidth=Math.round(root.clientWidth||window.innerWidth||0);
+      const touch=(navigator.maxTouchPoints>0)||('ontouchstart'in window)||matchMedia('(pointer:coarse)').matches;
+      /* Desktop-site mode exposes a wide CSS viewport on a physically narrow screen. */
+      root.classList.toggle('void-touch-compact',touch&&layoutWidth>0&&layoutWidth<=850);
+    }catch(_){}
+  };
+  fit();
+  addEventListener('resize',fit,{passive:true});
+  addEventListener('orientationchange',fit,{passive:true});
+  if(window.visualViewport) window.visualViewport.addEventListener('resize',fit,{passive:true});
+  const sidebar=document.getElementById('sidebar'),menu=document.getElementById('menuToggle');
+  if(sidebar&&menu) document.addEventListener('pointerdown',e=>{
+    if(!sidebar.classList.contains('open')||sidebar.contains(e.target)||menu.contains(e.target)) return;
+    sidebar.classList.remove('open');
+    document.body.classList.remove('abyss-menu-open');
+    menu.setAttribute('aria-expanded','false');
+  },{passive:true,capture:true});
+})();
+</script>"""
 ABYSS_LAYOUT_REPAIR_CSS = r"""<style id="abyss-layout-repair">
 /* Abyss reference-led layout: absolute black, quiet contrast, one section at a time. */
 :root{--chart-cpu:#c8cad0;--chart-ram:#8e85b8;--chart-net:#a2b0ba;--ab-bg:#020202;--ab-panel:rgba(13,13,14,.94);--ab-line:rgba(178,181,187,.18);--ab-accent:#b9bbc1;--ab-accent-hi:#f0f0f2;--ab-text:#eeeef0;--ab-muted:#a2a2a7;--ab-glass:rgba(230,230,235,.035);--ab-glow:rgba(180,182,189,.055);--ab-input:rgba(5,5,6,.95)}
@@ -4729,16 +4752,16 @@ html[data-abyss-theme="paper"]{
 
 
 ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
-/* One scroll surface for the entire mobile drawer: navigation must not collapse
-   into a tiny nested scroller while account/project controls occupy the rest. */
+/* Mobile drawer: it fills the visible viewport and owns one continuous scroll surface. */
 @media(max-width:850px){
  html body main.app-shell>aside.sidebar,
  html.void-touch-compact body main.app-shell>aside.sidebar{
   display:flex!important;flex-direction:column!important;align-self:stretch!important;
-  box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
-  min-height:0!important;max-height:100dvh!important;
+  position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
+  box-sizing:border-box!important;width:min(320px,88vw)!important;max-width:88vw!important;
+  height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
   overflow-x:hidden!important;overflow-y:auto!important;
-  -webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important;
+  -webkit-overflow-scrolling:touch!important;overscroll-behavior-y:contain!important;touch-action:pan-y!important;
   scrollbar-width:thin!important;
   scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
   background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important;
@@ -4764,19 +4787,36 @@ ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
  html body main.app-shell>aside.sidebar>.abyss-utility-links,
  html body main.app-shell>aside.sidebar>.sidebar-account-badge,
  html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
- html body main.app-shell>aside.sidebar>.sidebar-maker{
-  flex:0 0 auto!important;min-width:0!important;
- }
+ html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important;min-width:0!important}
  html body main.app-shell>aside.sidebar>.abyss-utility-links{margin:8px 3px 10px!important}
- html body main.app-shell>aside.sidebar>.sidebar-maker{
-  margin-bottom:calc(8px + env(safe-area-inset-bottom))!important;
- }
- html body.abyss-menu-open{overflow:hidden!important}
+ html body main.app-shell>aside.sidebar>.sidebar-maker{margin-bottom:calc(8px + env(safe-area-inset-bottom))!important}
+ html body.abyss-menu-open{overflow:hidden!important;overscroll-behavior:none!important}
+ html body main.app-shell>#abyssMenuShade{position:fixed!important;inset:0!important}
  html body main.app-shell>aside.sidebar::-webkit-scrollbar{width:5px}
  html body main.app-shell>aside.sidebar::-webkit-scrollbar-track{background:transparent}
  html body main.app-shell>aside.sidebar::-webkit-scrollbar-thumb{
   background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
  }
+}
+/* On a touch device in desktop-site mode, keep the real desktop grid and rail. */
+@media(min-width:851px){
+ html body main.app-shell{display:grid!important;min-height:100dvh!important}
+ html body main.app-shell>aside.sidebar{
+  position:fixed!important;top:0!important;right:auto!important;left:0!important;bottom:0!important;
+  height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
+  overflow:hidden!important;transform:none!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body main.app-shell>aside.sidebar>.side-nav{
+  display:flex!important;flex:1 1 0%!important;min-height:0!important;
+  overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain!important
+ }
+ html body main.app-shell>#menuToggle{display:none!important}
+ html body main.app-shell>#abyssMenuShade{display:none!important}
+}
+@media(min-width:851px) and (max-width:1150px){
+ html body main.app-shell{grid-template-columns:190px minmax(0,1fr)!important}
+ html body main.app-shell>aside.sidebar{width:190px!important}
+ html body main.app-shell>.workspace{min-width:0!important;width:100%!important;max-width:none!important}
 }
 </style>"""
 
