@@ -1065,7 +1065,7 @@ jobs:
                   sidebarZ:Number(getComputedStyle(sidebar).zIndex), sidebarFilter:getComputedStyle(sidebar).filter,
                   nav:box(nav),accountCaption:box(accountCaption),account:box(account),quickCaption:box(quickCaption),
                   actions:box(actions),maker:box(maker),links:box(links),
-                  projectLinks:[...(links?.querySelectorAll('a')||[])].map(e=>({label:e.textContent.trim(),...box(e),visible:getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'}),
+                  projectLinks:[...(links?.querySelectorAll('a')||[])].map(e=>({label:e.textContent.trim(),...box(e),visible:getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'})),
                   close:box(close),closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement.classList.contains('side-brand'),
                   menuVisibility:getComputedStyle(menu).visibility,menuLabel:menu.textContent.trim(),sidebarLogoCount:sidebar.querySelectorAll('.abyss-logo-mark,.abyss-logo-image').length,
                   sidebarOverflowY:getComputedStyle(sidebar).overflowY,sidebarScrollHeight:sidebar.scrollHeight,sidebarClientHeight:sidebar.clientHeight,
