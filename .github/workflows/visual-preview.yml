@@ -1211,13 +1211,24 @@ jobs:
               tablet.locator('#creationTabGeneral').click()
               tablet.locator('[data-nav="salesbot"]').first.click()
               tablet.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
-              tablet_sales_bot=tablet.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
-                visible:getComputedStyle(document.getElementById('salesBotCard')).display!=='none',
-                token:!!document.getElementById('salesBotToken'),admin:!!document.getElementById('salesBotAdminId'),
-                plans:!!document.getElementById('salesBotPlans'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length})""")
+              tablet_sales_bot=tablet.evaluate("""() => {
+                const card=document.getElementById('salesBotCard');
+                const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage'];
+                const controls=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')];
+                const clipped=controls.filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                const owner=document.querySelector('.sales-bot-owner-group'),other=document.querySelector('.sales-bot-role-group:not(.sales-bot-owner-group)');
+                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                  visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
+                  roles:ids.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left'&&e.getBoundingClientRect().width>0;}),
+                  copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).textAlign==='right'&&e.getBoundingClientRect().width>0;}),
+                  ownerSeparate:!!owner,ownerSurfaceMatches:!!owner&&!!other&&getComputedStyle(owner).backgroundColor===getComputedStyle(other).backgroundColor,
+                  clipped,plans:!!document.getElementById('salesBotPlans'),
+                  salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+              }""")
               print("SALES_BOT_TABLET=" + repr(tablet_sales_bot))
-              if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not tablet_sales_bot["admin"] or not tablet_sales_bot["plans"] or tablet_sales_bot["salesBotSections"]!=1:
-                  raise SystemExit("Tablet Telegram sales-bot settings page is missing or overflowing: " + repr(tablet_sales_bot))
+              if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not all(tablet_sales_bot["roles"]) or not all(tablet_sales_bot["copies"]) or not tablet_sales_bot["ownerSeparate"] or not tablet_sales_bot["ownerSurfaceMatches"] or tablet_sales_bot["clipped"] or not tablet_sales_bot["plans"] or tablet_sales_bot["salesBotSections"]!=1:
+                  raise SystemExit("Tablet Telegram sales-bot settings page is clipped, misdirected, or overflowing: " + repr(tablet_sales_bot))
               capture_screenshot(tablet, out / "23-salesbot-tablet.png", full_page=True)
               tablet.close()
               print("BROWSER_ERRORS=" + repr(errors))
