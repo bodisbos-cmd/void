@@ -4508,7 +4508,14 @@ html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
 /* Touch-compact rules have higher specificity; keep the open drawer above its shade. */
 @media(max-width:850px){
  html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar,
- html body.abyss-menu-open<style id="abyss-final-review-polish">
+ html body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important
+ }
+ html body main.app-shell>#abyssMenuShade{z-index:10020!important}
+}
+</style>"""
+
+ABYSS_FINAL_REVIEW_CSS = r"""<style id="abyss-final-review-polish">
 /* Stable sidebar frame: main navigation scrolls; project links and account controls stay visible. */
 html body main.app-shell>aside.sidebar{
  display:flex!important;flex-direction:column!important;align-self:stretch!important;
@@ -4522,9 +4529,8 @@ html body main.app-shell>aside.sidebar>.side-brand{
 html body main.app-shell>aside.sidebar>.side-nav{
  display:flex!important;flex:1 1 0%!important;flex-direction:column!important;
  min-height:76px!important;height:auto!important;max-height:none!important;
- overflow-x:hidden!important;overflow-y:auto!important;
- -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
- scrollbar-width:thin!important;
+ overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;
+ overscroll-behavior:contain!important;scrollbar-width:thin!important;
  scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
  gap:3px!important;padding:2px 0 8px!important;
 }
@@ -4535,15 +4541,14 @@ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
 html body main.app-shell>aside.sidebar>.abyss-utility-links{
  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
  flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
- gap:5px!important;margin:7px 4px 8px!important;padding:0!important;
- position:relative!important;inset:auto!important;
+ gap:5px!important;margin:7px 4px 8px!important;padding:0!important;position:relative!important;inset:auto!important
 }
 html body main.app-shell>aside.sidebar>.abyss-utility-links a{
  display:flex!important;min-width:0!important;max-width:100%!important;
  min-height:34px!important;height:auto!important;padding:6px 4px!important;
  align-items:center!important;justify-content:center!important;text-align:center!important;
  white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
- font-size:10px!important;line-height:1.25!important;
+ font-size:10px!important;line-height:1.25!important
 }
 html body main.app-shell>aside.sidebar>.side-caption,
 html body main.app-shell>aside.sidebar>.sidebar-account-badge,
@@ -4551,63 +4556,49 @@ html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
 html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important}
 html body main.app-shell>aside.sidebar>.side-caption{margin:6px 0 3px!important;padding-top:0!important}
 html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin:4px 3px 0!important}
-html body main.app-shell>aside.sidebar>.sidebar-quick-actions{
- margin:5px 3px 0!important;padding-top:6px!important;gap:5px!important
-}
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin:5px 3px 0!important;padding-top:6px!important;gap:5px!important}
 html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{
  min-width:0!important;min-height:34px!important;padding:6px 5px!important;
  font-size:10.5px!important;white-space:normal!important;overflow-wrap:anywhere!important
 }
 html body main.app-shell>aside.sidebar>.sidebar-maker{
- margin-top:6px!important;padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;
- line-height:1.4!important
+ margin-top:6px!important;padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;line-height:1.4!important
 }
 html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar{width:5px}
 html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-track{background:transparent}
-html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-thumb{
- background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
-}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px}
 html body main.app-shell>#abyssMenuShade{
  background:rgba(5,6,8,.46)!important;z-index:10020!important;
  backdrop-filter:blur(1.5px)!important;-webkit-backdrop-filter:blur(1.5px)!important
 }
 html body main.app-shell>aside.sidebar{z-index:10030!important}
 @media(max-width:850px){
- html body main.app-shell>aside.sidebar,
- html.void-touch-compact body main.app-shell>aside.sidebar{
+ html body main.app-shell>aside.sidebar,html.void-touch-compact body main.app-shell>aside.sidebar{
   position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
-  width:min(320px,88vw)!important;max-width:88vw!important;
-  height:100vh!important;height:100dvh!important;max-height:100dvh!important;min-height:0!important;
-  transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important;
-  transition:transform .2s ease,visibility .2s ease!important;
+  width:min(320px,88vw)!important;max-width:88vw!important;height:100vh!important;height:100dvh!important;
+  max-height:100dvh!important;min-height:0!important;transform:translateX(105%)!important;
+  visibility:hidden!important;pointer-events:none!important;transition:transform .2s ease,visibility .2s ease!important;
   box-shadow:-18px 0 55px rgba(0,0,0,.26)!important
  }
- html body.abyss-menu-open main.app-shell>aside.sidebar,
- html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar{
-  z-index:10030!important;transform:translateX(0)!important;
-  visibility:visible!important;pointer-events:auto!important
+ html body.abyss-menu-open main.app-shell>aside.sidebar,html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important;transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
  }
- html body:not(.abyss-menu-open) main.app-shell>aside.sidebar,
- html.void-touch-compact body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar,html.void-touch-compact body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
   transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
  }
  html body main.app-shell>aside.sidebar>.side-brand{
-  position:relative!important;top:auto!important;z-index:auto!important;
-  min-height:48px!important;padding-top:calc(8px + env(safe-area-inset-top))!important
+  position:relative!important;top:auto!important;z-index:auto!important;min-height:48px!important;
+  padding-top:calc(8px + env(safe-area-inset-top))!important
  }
  html body main.app-shell>aside.sidebar>.side-nav{min-height:76px!important;flex:1 1 0%!important}
- html body main.app-shell>#abyssMenuShade,
- html.void-touch-compact body main.app-shell>#abyssMenuShade{display:block!important;z-index:10020!important}
- html body main.app-shell>#menuToggle,
- html.void-touch-compact body main.app-shell>#menuToggle{
+ html body main.app-shell>#abyssMenuShade,html.void-touch-compact body main.app-shell>#abyssMenuShade{display:block!important;z-index:10020!important}
+ html body main.app-shell>#menuToggle,html.void-touch-compact body main.app-shell>#menuToggle{
   position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;
   right:max(12px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
-  z-index:10021!important;display:inline-flex!important;
-  width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;
-  padding:0!important
+  z-index:10021!important;display:inline-flex!important;width:44px!important;min-width:44px!important;
+  height:44px!important;min-height:44px!important;padding:0!important
  }
- html body.abyss-menu-open main.app-shell>#menuToggle,
- html.void-touch-compact body.abyss-menu-open main.app-shell>#menuToggle{
+ html body.abyss-menu-open main.app-shell>#menuToggle,html.void-touch-compact body.abyss-menu-open main.app-shell>#menuToggle{
   visibility:hidden!important;opacity:0!important;pointer-events:none!important
  }
 }
@@ -4639,130 +4630,51 @@ html[data-abyss-theme="angel"]{
 }
 html[data-abyss-theme="paper"]{
  --ab-bg:#e6e9ec!important;--ab-panel:rgba(245,247,248,.99)!important;
- --ab-line:rgba(54,66,79,.22)!important;--ab-accent:#4f6171!important;
- --ab-accent-hi:#344453!important;--ab-text:#252e37!important;--ab-muted:#56616d!important;
- --ab-glass:rgba(58,73,88,.045)!important;--ab-glow:rgba(91,106,122,.045)!important;
- --ab-input:#f7f8f9!important;color-scheme:light
-}
-html[data-abyss-theme="angel"] body{
- background-color:#e9e5dc!important;
- background-image:linear-gradient(145deg,#eeeae1,#e2dccf 58%,#e9e4d9)!important
-}
-html[data-abyss-theme="paper"] body{
- background-color:#e6e9ec!important;
- background-image:linear-gradient(145deg,#eef0f2,#dfe4e8 58%,#e7eaed)!important
-}
-html[data-abyss-theme="angel"] .workspace .card,
-html[data-abyss-theme="angel"] .workspace .panel,
-html[data-abyss-theme="angel"] .workspace .box,
-html[data-abyss-theme="angel"] .workspace .hero,
-html[data-abyss-theme="angel"] .workspace .metric,
-html[data-abyss-theme="angel"] .workspace .client,
-html[data-abyss-theme="angel"] .sidebar{
- background:linear-gradient(145deg,#f6f3eb,#eae4d8)!important;
- border-color:rgba(91,72,39,.25)!important;color:#332e25!important
-}
-html[data-abyss-theme="paper"] .workspace .card,
-html[data-abyss-theme="paper"] .workspace .panel,
-html[data-abyss-theme="paper"] .workspace .box,
-html[data-abyss-theme="paper"] .workspace .hero,
-html[data-abyss-theme="paper"] .workspace .metric,
-html[data-abyss-theme="paper"] .workspace .client,
-html[data-abyss-theme="paper"] .sidebar{
- background:linear-gradient(145deg,#f5f7f8,#e7ebef)!important;
- border-color:rgba(54,66,79,.22)!important;color:#252e37!important
-}
-html[data-abyss-theme="angel"] .sidebar .nav-item:not(.active),
-html[data-abyss-theme="angel"] .sidebar .nav-item:not(.active) .nav-icon,
-html[data-abyss-theme="angel"] .sidebar .nav-item:not(.active) .nav-icon svg{
- color:#493e2d!important;opacity:1!important
-}
-html[data-abyss-theme="paper"] .sidebar .nav-item:not(.active),
-html[data-abyss-theme="paper"] .sidebar .nav-item:not(.active) .nav-icon,
-html[data-abyss-theme="paper"] .sidebar .nav-item:not(.active) .nav-icon svg{
- color:#3e4b57!important;opacity:1!important
-}
-html[data-abyss-theme="angel"] .sidebar .nav-item svg,
-html[data-abyss-theme="paper"] .sidebar .nav-item svg{stroke:currentColor!important}
-html[data-abyss-theme="angel"] .workspace input,
-html[data-abyss-theme="angel"] .workspace select,
-html[data-abyss-theme="angel"] .workspace textarea{background:#f8f6ef!important;color:#332e25!important}
-html[data-abyss-theme="paper"] .workspace input,
-html[data-abyss-theme="paper"] .workspace select,
-html[data-abyss-theme="paper"] .workspace textarea{background:#f7f8f9!important;color:#252e37!important}
-html[data-abyss-theme] body:before{opacity:.13!important}
-html[data-abyss-theme] body:after{opacity:.065!important}
-html[data-abyss-theme] #abyssParticleCanvas{opacity:.18!important}
-/* Telegram sales-bot forms and actions: one readable flow across phone and tablet widths. */
+ --ab-line:rgba(54,66,79,.22)/* Telegram sales-bot forms and actions: one readable flow across phone and tablet widths. */
 #salesBotCard #salesBotActionBar{
- display:flex!important;align-items:center!important;flex-wrap:wrap!important;
- gap:8px!important;margin:12px 0 18px!important;padding:9px!important;
- border:1px solid var(--ab-line)!important;border-radius:13px!important;background:var(--ab-glass)!important
+ display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;
+ margin:12px 0 18px!important;padding:9px!important;border:1px solid var(--ab-line)!important;
+ border-radius:13px!important;background:var(--ab-glass)!important
 }
-#salesBotCard #salesBotActionBar button{
- flex:0 0 auto!important;width:auto!important;min-width:170px!important;
- min-height:46px!important;margin:0!important;white-space:normal!important
-}
+#salesBotCard #salesBotActionBar button{flex:0 0 auto!important;width:auto!important;min-width:170px!important;min-height:46px!important;margin:0!important;white-space:normal!important}
 #salesBotCard #salesBotActionStatus{flex:1 1 100%!important;width:auto!important;min-height:20px!important}
 #salesBotCard #salesBotDisplayName{width:100%!important;min-width:0!important;text-align:start!important;unicode-bidi:plaintext!important}
 #salesBotCard{width:100%!important;max-width:100%!important;min-width:0!important;overflow:visible!important}
-#salesBotCard .sales-bot-guide,
-#salesBotCard .sales-bot-panel-section,
-#salesBotCard .sales-bot-role-group,
-#salesBotCard .sales-bot-stat,
-#salesBotCard .sales-bot-plan,
-#salesBotCard .sales-bot-payment-row{min-width:0!important;max-width:100%!important}
+#salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section,#salesBotCard .sales-bot-role-group,
+#salesBotCard .sales-bot-stat,#salesBotCard .sales-bot-plan,#salesBotCard .sales-bot-payment-row{min-width:0!important;max-width:100%!important}
 #salesBotCard .sales-bot-panel-section{overflow:visible!important}
-#salesBotCard .fields.sales-bot-fields,
-#salesBotCard .fields.sales-bot-copy-fields{min-width:0!important;max-width:100%!important}
+#salesBotCard .fields.sales-bot-fields,#salesBotCard .fields.sales-bot-copy-fields{min-width:0!important;max-width:100%!important}
 #salesBotCard label.field{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start!important;gap:6px!important;min-width:0!important;max-width:100%!important;margin:0!important}
 #salesBotCard label.field>span{display:block!important;min-width:0!important;line-height:1.6!important}
 #salesBotCard label.field>small{display:block!important;min-width:0!important;line-height:1.7!important;overflow-wrap:anywhere!important}
-#salesBotCard input,#salesBotCard textarea,#salesBotCard select{
- box-sizing:border-box!important;max-width:100%!important;min-width:0!important;font-size:13px!important;line-height:1.7!important
-}
+#salesBotCard input,#salesBotCard textarea,#salesBotCard select{box-sizing:border-box!important;max-width:100%!important;min-width:0!important;font-size:13px!important;line-height:1.7!important}
 #salesBotCard button{
- box-sizing:border-box!important;min-width:0!important;max-width:100%!important;
- min-height:44px!important;padding:9px 12px!important;border-radius:11px!important;
- font-size:12px!important;font-weight:700!important;line-height:1.4!important;
- white-space:normal!important;overflow-wrap:anywhere!important
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;min-height:44px!important;
+ padding:9px 12px!important;border-radius:11px!important;font-size:12px!important;font-weight:700!important;
+ line-height:1.4!important;white-space:normal!important;overflow-wrap:anywhere!important
 }
-#salesBotCard #salesBotActionBar button.sales-bot-test-button,
-#salesBotCard .sales-bot-refresh-payments{
+#salesBotCard #salesBotActionBar button.sales-bot-test-button,#salesBotCard .sales-bot-refresh-payments{
  background:linear-gradient(145deg,rgba(120,126,136,.22),rgba(55,59,66,.16))!important;
  color:var(--ab-text)!important;border:1px solid var(--ab-accent)!important;
  box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 12px rgba(0,0,0,.16)!important
 }
-#salesBotCard #salesBotActionBar button.sales-bot-save-button,
-#salesBotCard .sales-bot-add-plan{
+#salesBotCard #salesBotActionBar button.sales-bot-save-button,#salesBotCard .sales-bot-add-plan{
  background:linear-gradient(145deg,var(--ab-accent-hi),var(--ab-accent))!important;
  color:var(--ab-bg)!important;border:1px solid var(--ab-accent-hi)!important;
  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 14px rgba(0,0,0,.22)!important
 }
-#salesBotCard .sales-bot-plan .sales-plan-delete{
- background:rgba(115,43,43,.16)!important;color:#e6aaaa!important;
- border:1px solid rgba(190,92,92,.62)!important
+#salesBotCard .sales-bot-plan .sales-plan-delete{background:rgba(115,43,43,.16)!important;color:#e6aaaa!important;border:1px solid rgba(190,92,92,.62)!important}
+#salesBotCard #salesBotActionBar button:focus-visible,#salesBotCard .sales-bot-plan-actions button:focus-visible,
+#salesBotCard .sales-bot-payment-actions button:focus-visible{outline:2px solid var(--ab-accent-hi)!important;outline-offset:3px!important}
+#salesBotCard .sales-bot-plan-actions,#salesBotCard .sales-bot-payment-actions{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;flex-wrap:wrap!important;min-width:0!important
 }
-#salesBotCard #salesBotActionBar button:focus-visible,
-#salesBotCard .sales-bot-plan-actions button:focus-visible,
-#salesBotCard .sales-bot-payment-actions button:focus-visible{
- outline:2px solid var(--ab-accent-hi)!important;outline-offset:3px!important
-}
-#salesBotCard .sales-bot-plan-actions,
-#salesBotCard .sales-bot-payment-actions{
- display:flex!important;align-items:center!important;justify-content:flex-start!important;
- gap:8px!important;flex-wrap:wrap!important;min-width:0!important
-}
-#salesBotCard .sales-bot-plan-actions button,
-#salesBotCard .sales-bot-payment-actions button{min-width:190px!important}
+#salesBotCard .sales-bot-plan-actions button,#salesBotCard .sales-bot-payment-actions button{min-width:190px!important}
 @media(max-width:850px){
- #salesBotCard .fields.sales-bot-fields,
- #salesBotCard .fields.sales-bot-copy-fields{
-  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
-  grid-auto-flow:row!important;gap:12px!important;width:100%!important
+ #salesBotCard .fields.sales-bot-fields,#salesBotCard .fields.sales-bot-copy-fields{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-flow:row!important;gap:12px!important;width:100%!important
  }
- #salesBotCard .sales-bot-fields .sales-bot-payment-field,
- #salesBotCard .sales-bot-copy-fields .sales-bot-payment-field{grid-column:1!important}
+ #salesBotCard .sales-bot-fields .sales-bot-payment-field,#salesBotCard .sales-bot-copy-fields .sales-bot-payment-field{grid-column:1!important}
  #salesBotCard .sales-bot-role-groups{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
  #salesBotCard .sales-bot-role-group{width:100%!important;padding:11px!important}
  #salesBotCard .sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
@@ -4770,38 +4682,20 @@ html[data-abyss-theme] #abyssParticleCanvas{opacity:.18!important}
  #salesBotCard .sales-bot-plan .sales-plan-delete{grid-column:1!important;width:100%!important}
  #salesBotCard .sales-bot-payment-row{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
  #salesBotCard .sales-bot-payment-row .sales-bot-payment-state{grid-column:1!important}
- #salesBotCard #salesBotActionBar{
-  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
-  gap:9px!important;padding:10px!important;align-items:stretch!important
- }
- #salesBotCard #salesBotActionBar button{
-  display:flex!important;width:100%!important;min-width:0!important;min-height:48px!important;
-  align-items:center!important;justify-content:center!important;text-align:center!important;
-  font-size:13px!important;padding:11px 12px!important
- }
+ #salesBotCard #salesBotActionBar{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important;padding:10px!important;align-items:stretch!important}
+ #salesBotCard #salesBotActionBar button{display:flex!important;width:100%!important;min-width:0!important;min-height:48px!important;align-items:center!important;justify-content:center!important;text-align:center!important;font-size:13px!important;padding:11px 12px!important}
  #salesBotCard #salesBotActionStatus{grid-column:1!important;min-width:0!important;text-align:center!important}
- #salesBotCard .sales-bot-plan-actions,
- #salesBotCard .sales-bot-payment-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important}
- #salesBotCard .sales-bot-plan-actions button,
- #salesBotCard .sales-bot-payment-actions button{width:100%!important;min-width:0!important;min-height:46px!important}
- #salesBotCard .sales-bot-guide,
- #salesBotCard .sales-bot-panel-section{padding:12px!important;gap:10px!important;margin:10px 0 14px!important}
+ #salesBotCard .sales-bot-plan-actions,#salesBotCard .sales-bot-payment-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important}
+ #salesBotCard .sales-bot-plan-actions button,#salesBotCard .sales-bot-payment-actions button{width:100%!important;min-width:0!important;min-height:46px!important}
+ #salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section{padding:12px!important;gap:10px!important;margin:10px 0 14px!important}
  #salesBotCard .sales-bot-steps li{padding:10px!important}
- #salesBotCard .sales-bot-plan input,
- #salesBotCard .sales-bot-plan select,
- #salesBotCard .sales-bot-role-group input,
- #salesBotCard .sales-bot-role-group textarea{width:100%!important}
+ #salesBotCard .sales-bot-plan input,#salesBotCard .sales-bot-plan select,
+ #salesBotCard .sales-bot-role-group input,#salesBotCard .sales-bot-role-group textarea{width:100%!important}
 }
 @media(max-width:380px){
  #salesBotCard .sales-bot-summary{grid-template-columns:minmax(0,1fr)!important}
- #salesBotCard .sales-bot-guide,
- #salesBotCard .sales-bot-panel-section{padding:10px!important}
+ #salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section{padding:10px!important}
  #salesBotCard #salesBotActionBar button{font-size:12px!important}
-}
-</style>:0!important;min-height:46px!important;
-  padding:9px 7px!important;font-size:12px!important
- }
- #salesBotCard #salesBotActionStatus{grid-column:1/-1!important}
 }
 </style>"""
 
