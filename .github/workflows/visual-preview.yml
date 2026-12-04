@@ -1408,7 +1408,17 @@ jobs:
               capture_screenshot(tablet, out / "16-create-profiles-tablet.png", full_page=True)
               tablet.locator('#creationTabGeneral').click()
               tablet.locator('[data-nav="salesbot"]').first.click()
-              tablet.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
+              tablet.wait_for_function("""() => {
+                const status=document.getElementById('salesBotStatus');
+                return !!status && status.dataset.loaded!=='false';
+              }""", timeout=12000)
+              tablet_salesbot_load=tablet.evaluate("""() => {
+                const s=document.getElementById('salesBotStatus');
+                return {loaded:s?.dataset.loaded||'missing',text:s?.textContent?.trim()||'',visible:!!s&&getComputedStyle(s).display!=='none'};
+              }""")
+              print("TABLET_SALESBOT_LOAD=" + repr(tablet_salesbot_load), flush=True)
+              if tablet_salesbot_load["loaded"]!=="true":
+                  raise SystemExit("Tablet sales-bot settings did not load: " + repr(tablet_salesbot_load))
               tablet_sales_bot=tablet.evaluate("""() => {
                 const card=document.getElementById('salesBotCard');
                 const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
