@@ -4492,6 +4492,17 @@ html[data-abyss-theme="paper"] .login-layout>.card button{
  background:linear-gradient(145deg,#718394,#536777)!important;
  color:#fff!important;border-color:#4a5e6e!important
 }
+
+/* The dashboard's legacy health/chart titles had fixed dark-theme colors with
+   stronger selector specificity. Override those real card headings explicitly. */
+html[data-abyss-theme="angel"] .workspace>#panelHealthCard>.section-title,
+html[data-abyss-theme="angel"] .workspace>#dashboardUsageCard>.section-title{
+ color:#70572d!important
+}
+html[data-abyss-theme="paper"] .workspace>#panelHealthCard>.section-title,
+html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
+ color:#435566!important
+}
 </style>"""
 
 

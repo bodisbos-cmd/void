@@ -491,6 +491,8 @@ jobs:
                     const sidebarStyle=sidebar?getComputedStyle(sidebar):null;
                     const inputStyle=input?getComputedStyle(input):null;
                     const title=document.querySelector('.workspace .section-title');
+                    const healthTitle=document.querySelector('#panelHealthCard > .section-title');
+                    const chartTitle=document.querySelector('#dashboardUsageCard > .section-title');
                     const small=document.querySelector('.workspace .small');
                     const nav=document.querySelector('.sidebar .nav-item');
                     const colorRgb=value=>{
@@ -516,6 +518,8 @@ jobs:
                       inputText:inputStyle?inputStyle.color:null,
                       contrast:{
                         title:contrast(title?getComputedStyle(title).color:cardStyle?.color,pageBackground),
+                        healthCardTitle:contrast(healthTitle?getComputedStyle(healthTitle).color:cardStyle?.color,pageBackground),
+                        chartCardTitle:contrast(chartTitle?getComputedStyle(chartTitle).color:cardStyle?.color,pageBackground),
                         small:contrast(small?getComputedStyle(small).color:cardStyle?.color,pageBackground),
                         navigation:contrast(nav?getComputedStyle(nav).color:cardStyle?.color,pageBackground)
                       }};
