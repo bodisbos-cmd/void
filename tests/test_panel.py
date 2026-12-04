@@ -124,9 +124,17 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert 'Graphite · خاکستری ساده' in response.text
     assert 'abyssParticleCanvas' in response.text
     assert 'ستاره دادن' in response.text
-    assert 'سازنده · Abyss Tunnel' in response.text
+    assert 'ساخته‌شده با' in response.text
+    assert '<b>AbyssTunnel</b>' in response.text
+    assert 'دسترسی سریع' in response.text
+    assert 'حساب کاربری' in response.text
+    assert 'data-nav="apikeys"' in response.text
+    assert 'href="/api-docs"' in response.text
+    assert 'مدیریت کلیدهای API' in response.text
     assert 'id="sidebar"' in response.text
     assert 'id="menuToggle"' in response.text
+    assert 'data-nav="salesbot" data-owner-only onclick="showSection(\'salesbot\')"' in response.text
+    assert "بات فروش تلگرام" in response.text
     assert 'id="abyss-layout-repair"' in response.text
     assert 'id="abyss-layout-repair-js"' in response.text
     assert 'id="overviewStats"' in response.text
@@ -157,11 +165,13 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert "Updated enabled connection profiles" in visual_workflow
     assert 'expected_quick_values = ("user123"' in visual_workflow
     assert 'out / "13-users-mobile.png"' in visual_workflow
-    assert 'out / "14-create-mobile.png"' in visual_workflow
+    assert 'out / "14-create-general-mobile.png"' in visual_workflow
+    assert 'out / "14-create-profiles-mobile.png"' in visual_workflow
     assert "MOBILE_CLIENTS_LAYOUT=" in visual_workflow
     assert "MOBILE_CREATE_LAYOUT=" in visual_workflow
     assert 'out / "15-users-tablet.png"' in visual_workflow
-    assert 'out / "16-create-tablet.png"' in visual_workflow
+    assert 'out / "16-create-general-tablet.png"' in visual_workflow
+    assert 'out / "16-create-profiles-tablet.png"' in visual_workflow
     assert "TABLET_CLIENTS_LAYOUT=" in visual_workflow
     assert "TABLET_CREATE_LAYOUT=" in visual_workflow
     assert "quickDetailCount:quickDetailRows.length,quickDetailLabels,quickDetailValues," in visual_workflow
@@ -336,6 +346,62 @@ def test_system_metrics_exposes_traffic_history_for_dashboard_chart(client):
     assert history
     assert payload["traffic_history_count"] >= len(history)
     assert {"at", "recorded_traffic_bytes"} <= set(history[-1])
+
+
+def test_resolve_asset_paths_repairs_malformed_persisted_nginx_locations(client):
+    malicious = "/ws/" + ("a" * 24) + "\n}\nserver { listen 9999; }"
+    with panel.db() as conn:
+        conn.execute(
+            "UPDATE settings SET value=? WHERE key='asset_path:ws'",
+            (malicious,),
+        )
+
+    panel._resolve_asset_paths()
+    websocket = next(profile for profile in panel.PROFILES if profile["key"] == "ws")
+    assert re.fullmatch(r"/ws/[0-9a-f]{24}", websocket["path"])
+    assert websocket["path"] != malicious
+    with panel.db() as conn:
+        saved = conn.execute(
+            "SELECT value FROM settings WHERE key='asset_path:ws'"
+        ).fetchone()["value"]
+    assert saved == websocket["path"]
+
+
+def test_service_creation_defaults_to_combined_general_panel(client):
+    admin_client(client)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert 'id="creationTabGeneral"' in response.text
+    assert 'id="creationTabProfiles"' in response.text
+    assert 'id="creationTabLimits"' not in response.text
+    assert 'id="creationPanelGeneral"' in response.text
+    assert 'id="creationPanelProfiles"' in response.text
+    assert 'id="days"' in response.text and 'id="quota"' in response.text
+
+
+def test_dashboard_includes_pwa_and_shared_live_gauges(client):
+    admin_client(client)
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "dashboardResourceGauges" in response.text
+    for gauge_id in ("dashCpuGauge", "dashRamGauge", "dashDiskGauge", "dashSpeedGauge"):
+        assert gauge_id in response.text
+    assert 'rel="manifest" href="/site.webmanifest"' in response.text
+    assert 'href="/favicon.svg"' in response.text
+    assert '/service-worker.js' in response.text
+
+
+def test_live_metrics_reports_country_without_assuming_netherlands(client, monkeypatch):
+    admin_client(client)
+    monkeypatch.setattr(panel, "SERVER_LOCATION", {
+        "country": "Germany", "country_code": "DE", "flag": "🇩🇪", "source": "test"
+    })
+    monkeypatch.setattr(panel, "ABYSS_LOCATION_FLAG", "🇩🇪")
+    response = client.get("/api/system/metrics?period=24h")
+    assert response.status_code == 200
+    current = response.json()["current"]
+    assert current["server_location"]["country"] == "Germany"
+    assert current["server_location_flag"] == "🇩🇪"
 
 
 def test_dashboard_usage_chart_note_is_not_hidden(client):
@@ -653,6 +719,27 @@ def test_subscription_feedback_validates_operator_and_result(client):
     assert accepted.status_code == 200
 
 
+def test_dashboard_health_uses_a_lightweight_check(client, monkeypatch):
+    admin_client(client)
+
+    def unexpected_full_probe(*args, **kwargs):
+        pytest.fail("Dashboard health must not run full multi-profile diagnostics")
+
+    monkeypatch.setattr(extended, "_probe_profile", unexpected_full_probe)
+    monkeypatch.setattr(extended, "_xray_config_test", unexpected_full_probe)
+    monkeypatch.setattr(extended, "_nginx_config_test", lambda: {"installed": True, "ok": True, "error": None})
+
+    response = client.get("/api/system/health")
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["nginx_installed"] is True
+    assert data["nginx_ok"] is True
+    assert data["database_ok"] is True
+    assert data["panel_ok"] is True
+    assert isinstance(data["xray_installed"], bool)
+    assert isinstance(data["xray_running"], bool)
+
+
 def test_operator_diagnostics_calculates_profile_success_rate(client):
     admin_client(client)
     with panel.db() as conn:
@@ -718,7 +805,7 @@ def test_diagnostics_distinguish_local_route_from_real_tunnel(client):
         assert "route_ok" in profile
         assert profile["tunnel_tested"] is False
         assert profile["status"] in {
-            "disabled", "listener_missing", "gateway_error", "upgrade_handshake_failed", "route_reachable_tunnel_unverified"
+            "disabled", "listener_missing", "gateway_error", "upgrade_handshake_failed", "route_reachable_tunnel_unverified", "insufficient_samples", "latency_unavailable", "latency_unavailable"
         }
 
 
@@ -735,7 +822,7 @@ def test_subscription_diagnostics_only_probe_profiles_in_that_subscription(clien
     token = subscription.json()["url"].rsplit("/sub/", 1)[1]
     probed = []
 
-    def fake_probe(profile):
+    def fake_probe(profile, base_url=None):
         probed.append(profile["key"])
         return {"key": profile["key"], "route_ok": True, "latency_ms": 1}
 
@@ -1015,11 +1102,11 @@ def test_usage_and_remaining_days_are_in_only_one_imported_config_name(client):
         else:
             names.append(unquote(urlsplit(line).fragment))
 
-    decorated = [name for name in names if name != "AbyssTunnel 🇳🇱"]
+    decorated = [name for name in names if name != "AbyssTunnel 🌐"]
     assert len(decorated) == 1
-    assert decorated[0] == "AbyssTunnel 🇳🇱 | 9.15 GB / 20.0 GB ✅ | 10 روز باقی‌مانده"
-    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(names) - 1)
-    assert "AbyssTunnel 🇳🇱" in names
+    assert decorated[0] == "AbyssTunnel 🌐 | 9.15 GB / 20.0 GB ✅ | 10 روز باقی‌مانده"
+    assert names[1:] == ["AbyssTunnel 🌐"] * (len(names) - 1)
+    assert "AbyssTunnel 🌐" in names
     # The preferred config is VLESS WebSocket; all other imported config names stay clean.
     assert urlsplit(links[0]).query.startswith("type=ws&")
 
@@ -1060,8 +1147,8 @@ def test_profile_settings_update_xray_and_subscription(client):
         else:
             names.append(unquote(urlsplit(line).fragment))
     assert len(names) == len(links) == 7
-    assert names[0] == "AbyssTunnel 🇳🇱 | 0.00 GB / نامحدود ✅ | بدون انقضا"
-    assert names[1:] == ["AbyssTunnel 🇳🇱"] * (len(links) - 1)
+    assert names[0] == "AbyssTunnel 🌐 | 0.00 GB / نامحدود ✅ | بدون انقضا"
+    assert names[1:] == ["AbyssTunnel 🌐"] * (len(links) - 1)
     assert not any("Profile%20test" in line or "Profile test" in line for line in links)
     assert any("mode=auto" in line for line in links)
     query_by_scheme = [urlsplit(line) for line in links if not line.startswith("vmess://")]
@@ -1506,6 +1593,60 @@ def test_client_profile_selection_rejects_empty_or_unknown_profiles(client):
     assert empty.status_code == 422
     assert unknown.status_code == 422
 
+
+def test_profiles_have_no_per_profile_account_capacity(client):
+    csrf = admin_client(client)
+    headers = {"X-CSRF-Token": csrf}
+
+    settings = client.get("/api/settings")
+    assert settings.status_code == 200
+    assert all("max_clients" not in profile and "assigned_clients" not in profile for profile in settings.json()["profiles"])
+
+    # Legacy capacity payloads are no longer accepted by the profile settings API.
+    legacy = client.patch(
+        "/api/settings/profiles",
+        json={"max_clients": {"ws": 1}},
+        headers=headers,
+    )
+    assert legacy.status_code == 422
+
+    first = client.post(
+        "/api/clients",
+        json={"name": "WS account one", "profiles": ["ws"]},
+        headers=headers,
+    )
+    second = client.post(
+        "/api/clients",
+        json={"name": "WS account two", "profiles": ["ws"]},
+        headers=headers,
+    )
+    assert first.status_code == 200, first.text
+    assert second.status_code == 200, second.text
+
+    other = client.post(
+        "/api/clients",
+        json={"name": "Other profile account", "profiles": ["httpupgrade"]},
+        headers=headers,
+    )
+    assert other.status_code == 200, other.text
+    moved = client.patch(
+        "/api/clients/" + other.json()["id"],
+        json={"profiles": ["ws"]},
+        headers=headers,
+    )
+    assert moved.status_code == 200, moved.text
+
+    # Retired limits are removed from persistent settings, not merely hidden.
+    with panel.db() as conn:
+        conn.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?)",
+            ("profile_max_clients:ws", "1"),
+        )
+    panel.init_db()
+    with panel.db() as conn:
+        assert conn.execute(
+            "SELECT 1 FROM settings WHERE key LIKE 'profile_max_clients:%'"
+        ).fetchone() is None
 
 
 def test_bootstrap_file_never_resets_a_changed_admin_password(client, tmp_path):

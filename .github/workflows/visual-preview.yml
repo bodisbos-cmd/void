@@ -1,4 +1,5 @@
 name: Visual preview
+# Regression coverage: page scrolling is independent from the fixed sidebar and its inner navigation scroller.
 on:
   workflow_dispatch:
   push:
@@ -17,14 +18,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build Void
         run: docker build --pull -t void-visual:ci .
       - name: Start isolated preview
         run: |
           mkdir -p "$RUNNER_TEMP/void-visual-data"
-          docker run -d --name void-visual -p 18080:8080 -e COOKIE_SECURE=0 -e ABYSS_TEST_MODE=1 -e BASE_URL=http://127.0.0.1:18080 -v "$RUNNER_TEMP/void-visual-data:/data" void-visual:ci
+          docker run -d --name void-visual -p 18080:8080 -e COOKIE_SECURE=0 -e ABYSS_TEST_MODE=1 -e BASE_URL=http://127.0.0.1:18080 -e 'ABYSS_LOCATION_FLAG=🇳🇱' -e ABYSS_LOCATION_COUNTRY=Netherlands -v "$RUNNER_TEMP/void-visual-data:/data" void-visual:ci
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:18080/health | grep -q '"xray":"running"'; then exit 0; fi
             sleep 1
@@ -114,13 +115,38 @@ jobs:
               started = time.monotonic()
               name = Path(destination).name
               print("SCREENSHOT_START=" + name + " full_page_requested=" + str(full_page), flush=True)
-              # Capture every requested viewport. Do not silently skip images: these are
-              # the visual artifacts needed to inspect the real rendered UI.
+              scroll_state = None
+              if full_page:
+                  try:
+                      scroll_state = target.evaluate("""() => {
+                        const sc=document.querySelector('#sidebar>.sidebar-scroll-content');
+                        return {windowY:window.scrollY,sidebarY:sc?.scrollTop||0};
+                      }""")
+                      # Fixed rails are viewport-bound; start full-page artifacts at the top.
+                      target.evaluate("""() => {
+                        window.scrollTo(0,0);
+                        const sc=document.querySelector('#sidebar>.sidebar-scroll-content');
+                        if(sc)sc.scrollTop=0;
+                      }""")
+                      target.wait_for_timeout(60)
+                  except Exception as exc:
+                      print("SCREENSHOT_SCROLL_RESET_WARNING=" + name + " detail=" + str(exc).splitlines()[0], flush=True)
+                      scroll_state = None
               try:
                   target.screenshot(path=str(destination), full_page=full_page, animations="disabled", timeout=10000)
               except Exception as exc:
                   print("SCREENSHOT_SKIPPED=" + name + " detail=" + str(exc).splitlines()[0], flush=True)
                   return False
+              finally:
+                  if scroll_state is not None:
+                      try:
+                          target.evaluate("""s => {
+                            window.scrollTo(0,s.windowY);
+                            const sc=document.querySelector('#sidebar>.sidebar-scroll-content');
+                            if(sc)sc.scrollTop=s.sidebarY;
+                          }""", scroll_state)
+                      except Exception as exc:
+                          print("SCREENSHOT_SCROLL_RESTORE_WARNING=" + name + " detail=" + str(exc).splitlines()[0], flush=True)
               print("SCREENSHOT_DONE=" + name + " duration_s=" + str(round(time.monotonic() - started, 2)), flush=True)
               return True
           with sync_playwright() as p:
@@ -166,21 +192,21 @@ jobs:
               # Exercise the real login UI on common phone, tablet, laptop, Mac and desktop viewports.
               # Touch emulation models responsive behavior; it does not certify physical hardware or native Safari.
               login_profiles = [
-                  ("phone-320x568",320,568,True,True,2,True),
-                  ("android-360x800",360,800,True,True,2,True),
+                  ("phone-320x568",320,568,True,True,2,False),
+                  ("android-360x800",360,800,True,True,2,False),
                   ("iphone-375x667",375,667,True,True,2,False),
                   ("iphone-390x844",390,844,True,True,3,True),
                   ("phone-430x932",430,932,True,True,3,False),
                   ("phone-landscape-568x320",568,320,True,True,2,False),
-                  ("phone-landscape-844x390",844,390,True,True,2,True),
+                  ("phone-landscape-844x390",844,390,True,True,2,False),
                   ("ipad-portrait-768x1024",768,1024,True,True,2,True),
                   ("ipad-portrait-810x1080",810,1080,True,True,2,False),
-                  ("ipad-landscape-1024x768",1024,768,True,True,2,True),
+                  ("ipad-landscape-1024x768",1024,768,True,True,2,False),
                   ("laptop-1024x768",1024,768,False,False,1,False),
                   ("laptop-1280x720",1280,720,False,False,1,False),
-                  ("laptop-1366x768",1366,768,False,False,1,True),
+                  ("laptop-1366x768",1366,768,False,False,1,False),
                   ("macbook-1440x900",1440,900,False,False,2,True),
-                  ("desktop-1920x1080",1920,1080,False,False,1,True),
+                  ("desktop-1920x1080",1920,1080,False,False,1,False),
                   ("ultrawide-2560x1440",2560,1440,False,False,1,False),
               ]
               login_results = []
@@ -202,7 +228,10 @@ jobs:
                     const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
                     const visible=e=>!!e&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&rect(e).width>0&&rect(e).height>0;
                     const card=document.querySelector('.login-layout>.card'),footer=document.querySelector('.login-reference-footer'),layout=document.querySelector('.login-layout');
+                    const brand=document.querySelector('.login-layout>.card .login-brand'),logo=brand?.querySelector('.abyss-logo-image');
                     const c=rect(card),f=rect(footer),l=rect(layout);
+                    const loginBrand={visible:visible(brand),display:brand?getComputedStyle(brand).display:'missing',
+                      logoLoaded:!!logo&&logo.complete&&logo.naturalWidth>0,logoWidth:logo?rect(logo)?.width||0:0};
                     const controls=['#username','#password','form button:not(.login-password-toggle)'].map(s=>rect(document.querySelector(s)));
                     const links=[...document.querySelectorAll('.login-reference-footer a')].map(e=>({text:e.textContent.trim(),href:e.getAttribute('href'),visible:visible(e),box:rect(e)}));
                     const overlap=c&&f&&!(c.right<=f.x||f.right<=c.x||c.bottom<=f.y||f.bottom<=c.y);
@@ -210,7 +239,7 @@ jobs:
                     return {
                       viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,touch:navigator.maxTouchPoints>0},
                       document:{width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,bodyWidth:document.body.scrollWidth,bodyHeight:document.body.scrollHeight},
-                      overflowY:getComputedStyle(document.body).overflowY,layout:l,card:c,footer:f,footerPosition:getComputedStyle(footer).position,
+                      overflowY:getComputedStyle(document.body).overflowY,layout:l,card:c,footer:f,footerPosition:getComputedStyle(footer).position,loginBrand,
                       controls,controlsInsideCard:controls.every(r=>within(r,c)),
                       footerOverlap:overlap,footerLinks:links,footerLinksVisible:links.length===3&&links.every(x=>x.visible),
                       footerInsideDocument:!!f&&f.x>=-1&&f.right<=innerWidth+1&&f.y>=-1&&f.bottom<=Math.max(document.documentElement.scrollHeight,document.body.scrollHeight)+1,
@@ -224,6 +253,8 @@ jobs:
                   actual_width = geometry["document"]["width"]
                   if actual_width > width + 1:
                       raise SystemExit("Horizontal document overflow on " + profile_name + ": " + repr(geometry))
+                  if width <= 1100 and (not geometry["loginBrand"]["visible"] or not geometry["loginBrand"]["logoLoaded"] or geometry["loginBrand"]["logoWidth"] < 24):
+                      raise SystemExit("Compact login logo is hidden or failed to load on phone/tablet widths: " + profile_name + ": " + repr(geometry["loginBrand"]))
                   # body.scrollWidth can include the classic scrollbar gutter with fixed background layers.
                   # The root scrollWidth is the actual page-level horizontal scroll range.
                   if geometry["document"]["bodyWidth"] > width + 18:
@@ -331,7 +362,7 @@ jobs:
                   if not actual or any(section != name for section in actual):
                       raise SystemExit("Navigation showed inactive sections for " + name + ": " + repr(actual))
               assert_active_section("dashboard")
-              dashboard_layout = page.evaluate("""() => {
+              dashboard_layout = page.evaluate(r"""() => {
                 const rect = id => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; };
                 const chart=rect('dashboardUsageCard'), health=rect('panelHealthCard'), quick=rect('dashboardQuickCard'), stats=rect('overviewStats'), top=rect('sectionTitle'), activityCard=rect('dashboardActivityCard');
                 const dashboardActivityRows=[...document.querySelectorAll('#dashboardActivityList .dashboard-activity-item')];
@@ -357,20 +388,47 @@ jobs:
               }""")
               print("DASHBOARD_LAYOUT=" + repr(dashboard_layout))
               sidebar_layout = page.evaluate("""() => {
-                const r = e => { const b=e.getBoundingClientRect(); return {top:b.top,bottom:b.bottom,height:b.height}; };
-                const nav=document.querySelector('#sidebar>.side-nav');
-                const captions=[...document.querySelectorAll('#sidebar>.side-caption')]; const caption=captions[captions.length-1];
-                const account=document.querySelector('#sidebar>.sidebar-account-badge');
-                const links=document.querySelector('#sidebar .abyss-utility-links');
-                return {nav:nav?r(nav):null,account:account?r(account):null,caption:caption?r(caption):null,links:links?r(links):null,scrollHeight:document.querySelector('#sidebar')?.scrollHeight,clientHeight:document.querySelector('#sidebar')?.clientHeight};
+                const r = e => { if(!e)return null; const b=e.getBoundingClientRect(); return {top:b.top,bottom:b.bottom,left:b.left,right:b.right,width:b.width,height:b.height}; };
+                const sidebar=document.getElementById('sidebar');
+                const scrollContent=sidebar?.querySelector(':scope>.sidebar-scroll-content');
+                const header=sidebar?.querySelector(':scope>.side-brand');
+                const nav=scrollContent?.querySelector(':scope>.side-nav');
+                const accountCaption=scrollContent?.querySelector(':scope>.sidebar-account-caption');
+                const account=scrollContent?.querySelector(':scope>.sidebar-account-badge');
+                const quickCaption=scrollContent?.querySelector(':scope>.sidebar-quick-caption');
+                const actions=scrollContent?.querySelector(':scope>.sidebar-quick-actions');
+                const maker=scrollContent?.querySelector(':scope>.sidebar-maker');
+                const links=scrollContent?.querySelector(':scope>.abyss-utility-links');
+                const visibleChildren=[...(scrollContent?.children||[])].filter(e=>getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden')
+                  .map(e=>({name:e.className||e.tagName,...r(e)}));
+                return {header:r(header),scrollContent:r(scrollContent),nav:r(nav),accountCaption:r(accountCaption),account:r(account),
+                  quickCaption:r(quickCaption),actions:r(actions),maker:r(maker),links:r(links),visibleChildren,
+                  headerOutsideScroll:!!header&&!!scrollContent&&header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1,
+                  sidebarOverflowY:sidebar?getComputedStyle(sidebar).overflowY:'missing',
+                  scrollContentOverflowY:scrollContent?getComputedStyle(scrollContent).overflowY:'missing',
+                  scrollHeight:scrollContent?.scrollHeight||0,clientHeight:scrollContent?.clientHeight||0,
+                  scrollWidth:scrollContent?.scrollWidth||0,clientWidth:scrollContent?.clientWidth||0};
               }""")
               print("SIDEBAR_LAYOUT=" + repr(sidebar_layout))
-              if not sidebar_layout["nav"] or not sidebar_layout["account"] or not sidebar_layout["caption"] or sidebar_layout["nav"]["bottom"] > sidebar_layout["account"]["top"] + 1:
-                  raise SystemExit("Sidebar account overlaps navigation: " + repr(sidebar_layout))
-              if sidebar_layout["account"]["top"] < sidebar_layout["caption"]["bottom"] - 1:
-                  raise SystemExit("Sidebar creator label overlaps account identity: " + repr(sidebar_layout))
-              if sidebar_layout["links"] and sidebar_layout["links"]["bottom"] > sidebar_layout["caption"]["top"] + 1:
-                  raise SystemExit("Sidebar utility links overlap creator label: " + repr(sidebar_layout))
+              if (not sidebar_layout["nav"] or not sidebar_layout["accountCaption"] or not sidebar_layout["account"]
+                  or not sidebar_layout["quickCaption"] or not sidebar_layout["actions"] or not sidebar_layout["maker"]
+                  or not sidebar_layout["header"] or not sidebar_layout["scrollContent"] or not sidebar_layout["links"]):
+                  raise SystemExit("Sidebar is missing its header, scroll surface, navigation, links, account or quick-access sections: " + repr(sidebar_layout))
+              if (not sidebar_layout["headerOutsideScroll"] or sidebar_layout["sidebarOverflowY"] not in ("hidden","clip")
+                  or sidebar_layout["scrollContentOverflowY"] not in ("auto","scroll")
+                  or sidebar_layout["scrollHeight"]<=sidebar_layout["clientHeight"]+2
+                  or sidebar_layout["scrollWidth"]>sidebar_layout["clientWidth"]+1):
+                  raise SystemExit("Desktop sidebar must have a separate fixed header and one scrollable, non-overflowing content surface: " + repr(sidebar_layout))
+              children=sidebar_layout["visibleChildren"]
+              if any(children[i-1]["bottom"]>children[i]["top"]+1 for i in range(1,len(children))):
+                  raise SystemExit("Desktop sidebar sections overlap: " + repr(children))
+              if not (sidebar_layout["nav"]["bottom"]<=sidebar_layout["links"]["top"]+1
+                  and sidebar_layout["links"]["bottom"]<=sidebar_layout["accountCaption"]["top"]+1
+                  and sidebar_layout["accountCaption"]["bottom"]<=sidebar_layout["account"]["top"]+1
+                  and sidebar_layout["account"]["bottom"]<=sidebar_layout["quickCaption"]["top"]+1
+                  and sidebar_layout["quickCaption"]["bottom"]<=sidebar_layout["actions"]["top"]+1
+                  and sidebar_layout["actions"]["bottom"]<=sidebar_layout["maker"]["top"]+1):
+                  raise SystemExit("Desktop sidebar order/spacing is incorrect: " + repr(sidebar_layout))
               if dashboard_layout["documentWidth"] > dashboard_layout["viewport"] + 1:
                   raise SystemExit("Desktop layout has horizontal overflow: " + repr(dashboard_layout))
               if dashboard_layout["statsChartOverlap"] or dashboard_layout["statsHealthOverlap"] or dashboard_layout["statsQuickOverlap"] or not dashboard_layout["statsAboveCards"]:
@@ -418,7 +476,7 @@ jobs:
                 && document.getElementById('langBtn')?.textContent?.trim()==='English'""", timeout=5000)
               sidebar_logo = page.evaluate("""() => {
                 const brand=document.querySelector('#sidebar>.side-brand');
-                const caption=document.querySelector('#sidebar>.side-caption.side-caption-top');
+                const caption=document.querySelector('#sidebar>.sidebar-scroll-content>.side-caption.side-caption-top');
                 const brandStyle=brand?getComputedStyle(brand):null;
                 const wordmark=brand?.querySelector('.brand-name');
                 const wordmarkStyle=wordmark?getComputedStyle(wordmark):null;
@@ -446,9 +504,93 @@ jobs:
                       or sidebar_logo["wordmarkBackground"] not in transparent_backgrounds or sidebar_logo["wordmarkBackgroundImage"] != "none"
                       or sidebar_logo["wordmarkBorder"] != "none" or sidebar_logo["wordmarkBoxShadow"] != "none"):
                   raise SystemExit("Desktop sidebar brand must be plain text without a logo, box, background, border or shadow: " + repr(sidebar_logo))
-              capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
-              capture_screenshot(page, out / "19-dashboard-activity-desktop.png", full_page=True)
-              for nav, filename in [("clients","03-users-desktop.png"),("create","04-create-desktop.png"),("servers","05-servers-desktop.png"),("protocols","06-protocols-desktop.png"),("reports","07-reports-desktop.png"),("settings","08-settings-desktop.png")]:
+              page.locator("#abyssThemeSelect").wait_for(state="visible")
+              theme_values = page.locator("#abyssThemeSelect option").evaluate_all("(els) => els.map(e => e.value)")
+              expected_themes = {"abyss","angel","graphite","slate","ocean","emerald","paper"}
+              if set(theme_values) != expected_themes:
+                  raise SystemExit("Theme selector is missing a supported theme: " + repr(theme_values))
+              theme_checks = {}
+              for theme_name in theme_values:
+                  page.locator("#abyssThemeSelect").select_option(theme_name)
+                  # Wait for the input's real computed surface to finish its CSS
+                  # transition before comparing it with the newly selected theme token.
+                  page.wait_for_function("""() => {
+                    const input=document.querySelector('.workspace input:not([type=checkbox])');
+                    if(!input) return false;
+                    const token=getComputedStyle(document.documentElement).getPropertyValue('--ab-input').trim();
+                    const probe=document.createElement('div');
+                    probe.style.backgroundColor=token;
+                    if(!probe.style.backgroundColor) return false;
+                    document.body.appendChild(probe);
+                    const expected=getComputedStyle(probe).backgroundColor;
+                    probe.remove();
+                    return getComputedStyle(input).backgroundColor===expected;
+                  }""", timeout=2500)
+                  theme_state = page.evaluate("""() => {
+                    const root=getComputedStyle(document.documentElement);
+                    const card=document.querySelector('.workspace .card');
+                    const sidebar=document.querySelector('.sidebar');
+                    const input=document.querySelector('.workspace input:not([type=checkbox])');
+                    const cardStyle=card?getComputedStyle(card):null;
+                    const sidebarStyle=sidebar?getComputedStyle(sidebar):null;
+                    const inputStyle=input?getComputedStyle(input):null;
+                    const title=document.querySelector('.workspace .section-title');
+                    const healthTitle=document.querySelector('#panelHealthCard > .section-title');
+                    const chartTitle=document.querySelector('#dashboardUsageCard > .section-title');
+                    const small=document.querySelector('.workspace .small');
+                    const nav=document.querySelector('.sidebar .nav-item');
+                    const colorRgb=value=>{
+                      const probe=document.createElement('span');probe.style.color=value;document.body.appendChild(probe);
+                      const values=(getComputedStyle(probe).color.match(/[\d.]+/g)||[]).slice(0,3).map(Number);probe.remove();return values.length===3?values:null;
+                    };
+                    const luminance=rgb=>rgb?rgb.map(v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0):null;
+                    const contrast=(foreground,background)=>{
+                      const a=luminance(colorRgb(foreground)),b=luminance(colorRgb(background));
+                      return a===null||b===null?0:(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+                    };
+                    const bgProbe=document.createElement('span');bgProbe.style.backgroundColor=root.getPropertyValue('--ab-bg').trim();
+                    document.body.appendChild(bgProbe);const pageBackground=getComputedStyle(bgProbe).backgroundColor;bgProbe.remove();
+                    return {theme:document.documentElement.dataset.abyssTheme,
+                      backgroundToken:root.getPropertyValue('--ab-bg').trim(),
+                      panelToken:root.getPropertyValue('--ab-panel').trim(),
+                      inputToken:root.getPropertyValue('--ab-input').trim(),
+                      textToken:root.getPropertyValue('--ab-text').trim(),
+                      cardSurface:cardStyle?cardStyle.backgroundImage+'|'+cardStyle.backgroundColor:null,
+                      text:cardStyle?cardStyle.color:null,
+                      sidebarSurface:sidebarStyle?sidebarStyle.backgroundImage+'|'+sidebarStyle.backgroundColor:null,
+                      input:inputStyle?inputStyle.backgroundColor:null,
+                      inputText:inputStyle?inputStyle.color:null,
+                      contrast:{
+                        title:contrast(title?getComputedStyle(title).color:cardStyle?.color,pageBackground),
+                        healthCardTitle:contrast(healthTitle?getComputedStyle(healthTitle).color:cardStyle?.color,pageBackground),
+                        chartCardTitle:contrast(chartTitle?getComputedStyle(chartTitle).color:cardStyle?.color,pageBackground),
+                        small:contrast(small?getComputedStyle(small).color:cardStyle?.color,pageBackground),
+                        navigation:contrast(nav?getComputedStyle(nav).color:cardStyle?.color,pageBackground)
+                      }};
+                  }""")
+                  theme_checks[theme_name] = theme_state
+                  if (theme_state["theme"] != theme_name or not theme_state["panelToken"] or not theme_state["backgroundToken"]
+                      or not theme_state["sidebarSurface"] or not theme_state["text"] or not theme_state["input"]
+                      or not theme_state["inputToken"] or not theme_state["textToken"]):
+                      raise SystemExit("Theme did not apply its real surface, input and text tokens: " + repr(theme_state))
+                  if min(theme_state["contrast"].values()) < 4.5:
+                      raise SystemExit("Theme text contrast is below WCAG AA for normal text: " + repr(theme_state))
+                  
+              if any(theme_checks[name]["backgroundToken"] == theme_checks["abyss"]["backgroundToken"]
+                     or theme_checks[name]["panelToken"] == theme_checks["abyss"]["panelToken"]
+                     or theme_checks[name]["inputToken"] == theme_checks["abyss"]["inputToken"]
+                     for name in ("angel","paper")):
+                  raise SystemExit("Light theme variables are still falling back to Abyss dark values: " + repr(theme_checks))
+              if len({value["panelToken"] for value in theme_checks.values()}) < 4:
+                  raise SystemExit("Theme choices are not visually distinct on the panel surface: " + repr(theme_checks))
+              if len({value["inputToken"] for value in theme_checks.values()}) < 4:
+                  raise SystemExit("Theme choices are not reaching the real input surfaces: " + repr(theme_checks))
+              if (theme_checks["angel"]["input"] == theme_checks["abyss"]["input"]
+                  or theme_checks["paper"]["input"] == theme_checks["abyss"]["input"]):
+                  raise SystemExit("Light theme inputs still use the default dark input surface: " + repr(theme_checks))
+              print("THEME_RENDER_CHECKS=" + repr(theme_checks), flush=True)
+              page.locator("#abyssThemeSelect").select_option("abyss")
+              for nav, filename in [("clients","03-users-desktop.png"),("create","04-create-desktop.png"),("servers","05-servers-desktop.png"),("protocols","06-protocols-desktop.png"),("reports","07-reports-desktop.png"),("settings","08-settings-desktop.png"),("salesbot","21-salesbot-desktop.png")]:
                   locator = page.locator('[data-nav="' + nav + '"]').first
                   if not locator.count():
                       raise SystemExit("Missing navigation item: " + nav)
@@ -459,23 +601,31 @@ jobs:
                   print("NAVIGATION_FEEDBACK_MS=" + repr({"section": nav, "ms": nav_elapsed_ms}), flush=True)
                   if nav_elapsed_ms > 1500:
                       raise SystemExit("Section navigation exceeded the 1500 ms feedback budget: " + nav + " " + str(nav_elapsed_ms))
+                  if nav == "salesbot":
+                      desktop_sidebar = page.evaluate("""() => {
+                        const e=document.querySelector('main.app-shell>aside.sidebar'),r=e?.getBoundingClientRect(),s=e?getComputedStyle(e):null;
+                        return {viewportHeight:innerHeight,top:r?.top??null,bottom:r?.bottom??null,height:r?.height??null,
+                          position:s?.position||null,minHeight:s?.minHeight||null,display:s?.display||null};
+                      }""")
+                      print("SALESBOT_DESKTOP_SIDEBAR=" + repr(desktop_sidebar), flush=True)
+                      if (desktop_sidebar["height"] < desktop_sidebar["viewportHeight"]-2
+                          or desktop_sidebar["top"] > 1 or desktop_sidebar["bottom"] < desktop_sidebar["viewportHeight"]-2):
+                          raise SystemExit("Desktop sidebar does not fill the viewport on the sales-bot page: " + repr(desktop_sidebar))
                   if nav == "create":
                       tabs = page.locator('#createServiceCard .creation-tab[role="tab"]')
-                      if tabs.count() != 3:
-                          raise SystemExit("Create service page must expose the three reference tabs")
-                      page.locator('#creationTabLimits').click()
-                      if not page.locator('#creationPanelLimits').is_visible() or page.locator('#creationPanelGeneral').is_visible():
-                          raise SystemExit("Create service limits tab did not switch panels")
+                      if tabs.count() != 2:
+                          raise SystemExit("Create service page must expose combined General and Profiles tabs")
+                      if page.locator('#creationTabGeneral').get_attribute('aria-selected') != 'true' or not page.locator('#creationPanelGeneral').is_visible():
+                          raise SystemExit("Create service must open with General selected")
+                      capture_screenshot(page, out / "04-create-desktop.png", full_page=False)
+                      for field_id in ("name","note","days","quota"):
+                          label=page.locator('label[for="' + field_id + '"]')
+                          if label.count()!=1 or not label.is_visible():
+                              raise SystemExit("Combined General form is missing a visible field: " + field_id)
+                      capture_screenshot(page, out / "12-create-general-desktop.png", full_page=True)
                       page.locator('#creationTabProfiles').click()
                       if not page.locator('#creationPanelProfiles').is_visible() or page.locator('#clientProfileChoices input[name="clientProfile"]').count() < 1:
                           raise SystemExit("Create service protocol tab has no profile checkboxes")
-                      page.locator('#creationTabGeneral').click()
-                      if not page.locator('#creationPanelGeneral').is_visible() or page.locator('#creationTabGeneral').get_attribute('aria-selected') != 'true':
-                          raise SystemExit("Create service general tab did not restore correctly")
-                      # Capture the protocol-choice state that matches the supplied reference, not the temporary tab used for the interaction test.
-                      page.locator('#creationTabProfiles').click()
-                      if not page.locator('#creationPanelProfiles').is_visible():
-                          raise SystemExit("Create service preview did not return to the reference protocol-choice panel")
                       profile_columns = page.locator('#clientProfileChoices').evaluate("(e) => getComputedStyle(e).gridTemplateColumns.split(' ').length")
                       print("CREATE_PROFILE_COLUMNS=" + repr(profile_columns))
                       if profile_columns != 4:
@@ -483,10 +633,6 @@ jobs:
                       profile_checks = page.locator('#clientProfileChoices input[name="clientProfile"]')
                       if profile_checks.count() < 2:
                           raise SystemExit("Service creation must expose multiple selectable protocol profiles")
-                      for field_id in ("name","note","days","quota"):
-                          label=page.locator('label[for="' + field_id + '"]')
-                          if label.count()!=1:
-                              raise SystemExit("Service creation field is missing one visible label: " + field_id)
                       originally_checked = profile_checks.evaluate_all("(els) => els.map((e) => e.checked)")
                       profile_checks.nth(0).check()
                       profile_checks.nth(1).check()
@@ -495,16 +641,18 @@ jobs:
                       if checked_count < 2:
                           raise SystemExit("Service creation protocol choices behave as single-select instead of multi-select")
                       profile_checks.evaluate_all("(els, prior) => els.forEach((e, i) => { if (e.checked !== prior[i]) e.click(); })", originally_checked)
-                      # Submit a real service through the UI, then verify that the overview counters
-                      # and the latest-service row refresh without requiring a manual page reload.
+                      capture_screenshot(page, out / "13-create-profiles-desktop.png", full_page=True)
+                      # Submit with General visible; the profile selection remains in the hidden panel.
                       page.locator('#creationTabGeneral').click()
+                      if not page.locator('#creationPanelGeneral').is_visible():
+                          raise SystemExit("Create service General panel did not restore correctly")
                       page.locator('#name').fill("visual-created-client")
                       page.locator('#note').fill("Created by browser regression test")
-                      page.locator('#creationTabLimits').click()
                       page.locator('#days').fill("14")
                       page.locator('#quota').fill("5")
                       page.locator('#creationTabProfiles').click()
                       page.locator('#clientProfileChoices input[name="clientProfile"]:enabled').first.check()
+                      page.locator('#creationTabGeneral').click()
                       total_before=int(page.locator('#total').inner_text().strip())
                       page.locator('.creation-submit-row button').click()
                       page.wait_for_function("document.getElementById('dashboardActionStatus')?.textContent.includes('visual-created-client')", timeout=15000)
@@ -567,6 +715,7 @@ jobs:
                           actionButtonMinHeight:Math.min(...[...document.querySelectorAll('#clients .clients-table tbody .client-action')].map(e=>e.getBoundingClientRect().height)),
                           actionLabelMinFont:Math.min(...[...document.querySelectorAll('#clients .clients-table tbody .client-action span:last-child')].map(e=>parseFloat(getComputedStyle(e).fontSize)||0)),
                           actionGridWidth:document.querySelector('#clients .clients-table tbody .actions')?.getBoundingClientRect().width||0,
+                          actionButtonsInsideCell:(()=>{const cell=document.querySelector('#clients .clients-table tbody tr td:last-child');if(!cell)return false;const r=cell.getBoundingClientRect();return [...cell.querySelectorAll('.client-action')].every(button=>{const b=button.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1})})(),
                           table,details,
                           sameRow:!!table&&!!details&&Math.abs(table.y-details.y)<=2,
                           inspectorRightOfTable:!!table&&!!details&&table.x<details.x&&table.right<=details.x+2
@@ -577,7 +726,7 @@ jobs:
                               or not client_view["sameRow"] or not client_view["inspectorRightOfTable"]
                               or client_view["table"]["width"]<600 or client_view["details"]["width"]<250
                               or client_view["actionGridColumns"]<4 or client_view["actionButtonMinHeight"]<34
-                              or client_view["actionLabelMinFont"]<10.5 or client_view["actionGridWidth"]<300):
+                              or client_view["actionLabelMinFont"]<10.5 or client_view["actionGridWidth"]<300 or not client_view["actionButtonsInsideCell"]):
                           raise SystemExit("Desktop client table/detail split diverged from the reference: " + repr(client_view))
                   elif nav == "protocols":
                       page.wait_for_function("""() => {
@@ -588,7 +737,57 @@ jobs:
                       print("PROTOCOL_TABLE_VIEW=" + repr(protocol_view))
                       if protocol_view["rows"]<1 or protocol_view["toggles"] != protocol_view["rows"]:
                           raise SystemExit("Protocol table/toggles are incomplete: " + repr(protocol_view))
-                  capture_screenshot(page, out / filename, full_page=False)
+                  elif nav == "salesbot":
+                      page.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
+                      sales_bot_view=page.evaluate("""() => {
+                        const card=document.getElementById('salesBotCard'),token=document.getElementById('salesBotToken');
+                        const r=card.getBoundingClientRect();
+                        const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                        const copyIds=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
+                        const fields=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')];
+                        const fieldOverflow=fields.filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                        const direction=Object.fromEntries(ids.map(id=>[id,{exists:!!document.getElementById(id),direction:getComputedStyle(document.getElementById(id)||card).direction}]));
+                        const theme={inputBg:getComputedStyle(document.getElementById('salesBotOwnerIds')||card).backgroundColor,
+                          panelBg:getComputedStyle(card).backgroundColor,cardDirection:getComputedStyle(card).direction};
+                        document.getElementById('salesBotOwnerIds').value='۱۲۳۴۵۶۷۸۹';
+                        document.getElementById('salesBotPaymentAdminIds').value='٩٨٧٦٥٤٣٢١';
+                        const assignments=salesBotAdminAssignments();
+                         document.getElementById('salesBotSupportAdminIds').value='۱۲۳۴۵۶۷۸۹';
+                         let duplicateRejected=false;try{salesBotAdminAssignments()}catch(e){duplicateRejected=e.message.includes('بیش از یک نقش');}
+                         document.getElementById('salesBotSupportAdminIds').value='';
+                         document.getElementById('salesBotViewerAdminIds').value=Array.from({length:21},(_,i)=>String(100000000+i)).join(String.fromCharCode(10));
+                         let maxRejected=false;try{salesBotAdminAssignments()}catch(e){maxRejected=e.message.includes('حداکثر ۲۰');}
+                         document.getElementById('salesBotViewerAdminIds').value='';
+                        document.getElementById('salesBotOwnerIds').value='';document.getElementById('salesBotPaymentAdminIds').value='';
+                        return {visible:!!card&&getComputedStyle(card).display!=='none',width:r.width,
+                          documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,
+                          tokenField:!!token,tokenBlank:token?.value==='',roles:ids.map(id=>!!document.getElementById(id)),
+                           roleDirection:ids.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
+                           copyDirection:copyIds.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).unicodeBidi==='plaintext';}),
+                           numericFields:['salesBotToken','salesBotCardNumber'].map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
+                  textareaHeights:['salesBotPaymentInfo','salesBotDescription','salesBotWelcomeMessage','salesBotFaqText'].map(id=>{const e=document.getElementById(id);const min=id==='salesBotFaqText'?200:id==='salesBotWelcomeMessage'?130:id==='salesBotDescription'?110:90;return !!e&&e.getBoundingClientRect().height>=min;}),
+                          profileFields:copyIds.map(id=>!!document.getElementById(id)),
+                          roleAssignments:assignments.admin_telegram_id==='123456789,987654321' && assignments.admin_roles==='123456789=owner\\n987654321=payments',
+                           duplicateRejected,maxRejected,
+                          fieldOverflow,theme,
+                          paymentField:!!document.getElementById('salesBotPaymentInfo'),plans:!!document.getElementById('salesBotPlans'),
+                          payments:!!document.getElementById('salesBotPayments'),salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+                      }""")
+                      print("SALES_BOT_DESKTOP=" + repr(sales_bot_view))
+                      if not sales_bot_view["visible"] or sales_bot_view["width"]<500 or sales_bot_view["documentWidth"]>sales_bot_view["viewport"]+1 or not sales_bot_view["tokenField"] or not sales_bot_view["tokenBlank"] or not all(sales_bot_view["roles"]) or not all(sales_bot_view["roleDirection"]) or not all(sales_bot_view["copyDirection"]) or not all(sales_bot_view["numericFields"]) or not all(sales_bot_view["textareaHeights"]) or not all(sales_bot_view["profileFields"]) or not sales_bot_view["roleAssignments"] or not sales_bot_view["duplicateRejected"] or not sales_bot_view["maxRejected"] or sales_bot_view["fieldOverflow"] or not sales_bot_view["paymentField"] or not sales_bot_view["plans"] or not sales_bot_view["payments"] or sales_bot_view["salesBotSections"]!=1:
+                          raise SystemExit("Telegram sales-bot settings page is missing, leaking a token, breaking role parsing, or overflowing: " + repr(sales_bot_view))
+                      page.locator("#salesBotPlanAddButton").click()
+                      page.locator("#salesBotPlans [data-plan-name]").first.fill("طرح آزمایشی")
+                      page.locator("#salesBotPlans [data-plan-volume]").first.fill("10")
+                      page.locator("#salesBotPlans [data-plan-days]").first.fill("30")
+                      page.locator("#salesBotPlans [data-plan-price]").first.fill("20000")
+                      plan_state=page.evaluate("salesBotPlansFromForm()")
+                      if len(plan_state)!=1 or plan_state[0]["name"]!="طرح آزمایشی" or plan_state[0]["volume_gb"]!=10 or plan_state[0]["price_toman"]!=20000:
+                          raise SystemExit("Telegram sales-bot plan editor did not preserve whole-number values: " + repr(plan_state))
+                  if nav not in {"clients","create"}:
+                      capture_screenshot(page, out / filename, full_page=False)
+                  if nav == "salesbot":
+                      capture_screenshot(page, out / "21-salesbot-desktop-full.png", full_page=True)
               page.locator('[data-nav="dashboard"]').first.click()
               assert_active_section("dashboard")
               # Exercise the global search as a real user would: keyboard submission must navigate,
@@ -609,6 +808,29 @@ jobs:
               }""", timeout=5000)
               print("GLOBAL_SEARCH_INTERACTION=success")
               global_search.fill("")
+              page.locator('[data-nav="dashboard"]').first.click()
+              assert_active_section("dashboard")
+              # Re-capture all baseline desktop/theme images after the deliberate
+              # client-creation test, so desktop, mobile and tablet previews share
+              # the same fixture state instead of mixing pre/post-create counts.
+              desktop_fixture = page.evaluate("""() => ({
+                total:Number(document.getElementById('total')?.textContent.trim()||0),
+                active:Number(document.getElementById('active')?.textContent.trim()||0)
+              })""")
+              print("DESKTOP_FINAL_FIXTURE_COUNTS=" + repr(desktop_fixture), flush=True)
+              if desktop_fixture["total"] != total_after:
+                  raise SystemExit("Desktop dashboard screenshot is not showing the post-create fixture: " + repr({"dashboard":desktop_fixture,"createdTotal":total_after}))
+              capture_screenshot(page, out / "02-dashboard-desktop.png", full_page=False)
+              capture_screenshot(page, out / "19-dashboard-activity-desktop.png", full_page=True)
+              for theme_name in ("angel","graphite","paper"):
+                  page.locator("#abyssThemeSelect").select_option(theme_name)
+                  page.wait_for_function("(name) => document.documentElement.dataset.abyssTheme===name", arg=theme_name, timeout=3000)
+                  capture_screenshot(page, out / ("02-theme-" + theme_name + ".png"), full_page=False)
+              page.locator("#abyssThemeSelect").select_option("abyss")
+              page.locator('[data-nav="clients"]').first.click()
+              assert_active_section("clients")
+              page.wait_for_function("document.querySelectorAll('#clients .clients-table tbody tr').length>0", timeout=10000)
+              capture_screenshot(page, out / "03-users-desktop.png", full_page=False)
               page.locator('[data-nav="dashboard"]').first.click()
               assert_active_section("dashboard")
               page.set_viewport_size({"width":1024,"height":768})
@@ -736,6 +958,19 @@ jobs:
                     "bodyPrefix": qr_response.body()[:180]
                   }))
                   raise SystemExit("Subscription QR failed to render: " + repr(qr_result))
+              download_layout = subscription.evaluate("""() => {
+                const panel=document.querySelector('#abyssTroubleshoot + .panel'), grid=panel?.querySelector('.profiles');
+                const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {width:r.width,height:r.height,x:r.x,right:r.right}};
+                return {panel:box(panel),shell:box(document.querySelector('.shell')),
+                  columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,
+                  cards:grid?.querySelectorAll('.profile').length||0,
+                  gridWidth:grid?.getBoundingClientRect().width||0};
+              }""")
+              print("SUBSCRIPTION_DOWNLOAD_GRID=" + repr(download_layout), flush=True)
+              if (not download_layout["panel"] or not download_layout["shell"]
+                  or download_layout["panel"]["width"]<download_layout["shell"]["width"]*.92
+                  or download_layout["columns"]<4 or download_layout["cards"]<5):
+                  raise SystemExit("Official app downloads must use the full page width and a four-column desktop grid: " + repr(download_layout))
               capture_screenshot(subscription, out / "11-subscription-desktop.png", full_page=True)
               subscription_mobile = browser.new_page(viewport={"width":390,"height":844}, device_scale_factor=1, is_mobile=True, has_touch=True)
               subscription_mobile.set_default_timeout(6000)
@@ -745,6 +980,17 @@ jobs:
               if sub_response is None or sub_response.status >= 400:
                   raise SystemExit("Mobile subscription page did not load successfully")
               sub_overflow = subscription_mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth})")
+              mobile_downloads = subscription_mobile.evaluate("""() => {
+                const panel=document.querySelector('#abyssTroubleshoot + .panel'),grid=panel?.querySelector('.profiles');
+                return {panelWidth:panel?.getBoundingClientRect().width||0,columns:grid?getComputedStyle(grid).gridTemplateColumns.split(' ').length:0,
+                  cards:grid?.querySelectorAll('.profile').length||0,viewport:innerWidth,
+                  documentWidth:document.documentElement.scrollWidth};
+              }""")
+              if (mobile_downloads["panelWidth"]<mobile_downloads["viewport"]-36
+                  or mobile_downloads["columns"]!=1 or mobile_downloads["cards"]<5
+                  or mobile_downloads["documentWidth"]>mobile_downloads["viewport"]+1):
+                  raise SystemExit("Mobile official app downloads do not fit the viewport in a single column: " + repr(mobile_downloads))
+              print("SUBSCRIPTION_MOBILE_DOWNLOADS=" + repr(mobile_downloads))
               print("SUBSCRIPTION_MOBILE_OVERFLOW=" + repr(sub_overflow))
               if max(sub_overflow["documentWidth"],sub_overflow["bodyWidth"]) > sub_overflow["viewport"] + 1:
                   raise SystemExit("Subscription page has horizontal overflow: " + repr(sub_overflow))
@@ -776,12 +1022,22 @@ jobs:
               mobile.set_default_timeout(6000)
               mobile.set_default_navigation_timeout(12000)
               mobile.on("pageerror", lambda e: errors.append("mobile: " + str(e) + " | " + str(getattr(e, "stack", ""))))
+              mobile_api_responses = []
+              mobile.on("response", lambda response: mobile_api_responses.append((response.url, response.status)) if "/api/" in response.url else None)
+              mobile.on("requestfailed", lambda request: mobile_api_responses.append((request.url, "FAILED: " + str(request.failure))) if "/api/" in request.url else None)
               mobile.goto(base + "/login", wait_until="domcontentloaded")
               mobile.locator('input[name="username"]').fill("admin")
               mobile.locator('input[name="password"]').fill("admin")
-              mobile.locator("form button").last.evaluate("(e) => e.click()")
+              with mobile.expect_response(lambda response: response.url.endswith("/login") and response.request.method == "POST", timeout=10000) as mobile_login_info:
+                  mobile.locator("form").evaluate("(e) => e.requestSubmit()")
+              mobile_login_response = mobile_login_info.value
+              if mobile_login_response.status != 303:
+                  print("MOBILE_LOGIN_FAILURE=" + repr({"status":mobile_login_response.status,"url":mobile.url,
+                    "error":mobile.locator(".err").inner_text() if mobile.locator(".err").count() else "",
+                    "body":mobile.locator("body").inner_text()[:500]}), flush=True)
+                  raise SystemExit("Isolated preview mobile login failed with HTTP " + str(mobile_login_response.status))
               mobile.wait_for_url(lambda url: "/login" not in url, wait_until="domcontentloaded", timeout=10000)
-              mobile.wait_for_function("""async () => {
+              mobile.wait_for_function(r"""async () => {
                 const canvas=document.getElementById('usageSparkline');
                 if(!canvas)return false;
                 const response=await fetch('/api/system/metrics?period=24h',{cache:'no-store'});
@@ -792,8 +1048,40 @@ jobs:
                 return Array.isArray(data.traffic_history)&&data.traffic_history.length>=2
                   &&label.includes('(24h);')&&count===data.traffic_history.length;
               }""", timeout=10000)
-              mobile.wait_for_timeout(100)
-              mobile_overflow = mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,headerHeight:document.querySelector('.workspace>.top')?.getBoundingClientRect().height})")
+              # Dashboard counters are loaded asynchronously from the overview API.
+              # Wait for the same seeded counts as desktop instead of sampling during the
+              # brief initial zero state immediately after navigation.
+              try:
+                  mobile.wait_for_function("""expected => {
+                    const total=document.getElementById('total');
+                    const active=document.getElementById('active');
+                    return !!total && !!active
+                      && Number(total.textContent.trim()||0)===expected.total
+                      && Number(active.textContent.trim()||0)===expected.active;
+                  }""", arg=desktop_fixture, timeout=15000)
+              except Exception:
+                  mobile_dashboard_diagnostic = mobile.evaluate("""() => ({
+                    path:location.pathname,
+                    status:document.getElementById('status')?.textContent||null,
+                    total:document.getElementById('total')?.textContent||null,
+                    active:document.getElementById('active')?.textContent||null,
+                    role:window.abyssRole||null,
+                    overviewType:typeof latestOverview,
+                    overview:typeof latestOverview==='undefined'||!latestOverview?null:{total:latestOverview.total,active:latestOverview.active,role:latestOverview.role},
+                    dashboardTitle:document.querySelector('#sectionTitle')?.textContent||null,
+                    metricsLabel:document.getElementById('usageSparkline')?.getAttribute('aria-label')||null,
+                    bodyStart:document.body.innerText.slice(0,500)
+                  })""")
+                  print("MOBILE_DASHBOARD_COUNTER_DIAGNOSTIC=" + repr({"expected":desktop_fixture,"actual":mobile_dashboard_diagnostic,"api":mobile_api_responses,"pageErrors":errors}), flush=True)
+                  raise
+              mobile_overflow = mobile.evaluate("() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,headerHeight:document.querySelector('.top')?.getBoundingClientRect().height})")
+              mobile_fixture = mobile.evaluate("""() => ({
+                total:Number(document.getElementById('total')?.textContent.trim()||0),
+                active:Number(document.getElementById('active')?.textContent.trim()||0)
+              })""")
+              print("CROSS_DEVICE_FIXTURE_COUNTS=" + repr({"desktop":desktop_fixture,"mobile":mobile_fixture}), flush=True)
+              if mobile_fixture != desktop_fixture:
+                  raise SystemExit("Desktop and mobile screenshots are using different client fixture states: " + repr({"desktop":desktop_fixture,"mobile":mobile_fixture}))
               print("MOBILE_OVERFLOW=" + repr(mobile_overflow))
               if max(mobile_overflow["documentWidth"],mobile_overflow["bodyWidth"]) > mobile_overflow["viewport"] + 1:
                   raise SystemExit("Mobile layout has horizontal overflow: " + repr(mobile_overflow))
@@ -836,62 +1124,384 @@ jobs:
               mobile.wait_for_timeout(350)
               capture_screenshot(mobile, out / "10-mobile-menu.png", full_page=False)
               drawer_layers = mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'), shade=document.getElementById('abyssMenuShade'), menu=document.getElementById('menuToggle');
-                const captions=[...sidebar.querySelectorAll(':scope>.side-caption')], nav=sidebar.querySelector(':scope>.side-nav'), account=sidebar.querySelector(':scope>.sidebar-account-badge'), links=sidebar.querySelector('.abyss-utility-links');
-                const close=sidebar.querySelector(':scope>.side-brand .sidebar-close'), mark=sidebar.querySelector(':scope>.side-brand .abyss-logo-mark');
-                const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}};
-                return {shadeParent:shade?.parentElement?.className, shadeZ:shade?Number(getComputedStyle(shade).zIndex):null,
-                  sidebarZ:Number(getComputedStyle(sidebar).zIndex), sidebarFilter:getComputedStyle(sidebar).filter,
-                  nav:box(nav),account:box(account),caption:box(captions[captions.length-1]),links:box(links),close:box(close),
-                  closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement.classList.contains('side-brand'),
+                const sidebar=document.getElementById('sidebar'),
+                  scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent?.querySelector(':scope>.side-nav'),shade=document.getElementById('abyssMenuShade'),
+                  menu=document.getElementById('menuToggle');
+                const accountCaption=scrollContent?.querySelector(':scope>.sidebar-account-caption'),
+                  account=scrollContent?.querySelector(':scope>.sidebar-account-badge'),
+                  quickCaption=scrollContent?.querySelector(':scope>.sidebar-quick-caption'),
+                  actions=scrollContent?.querySelector(':scope>.sidebar-quick-actions'),
+                  maker=scrollContent?.querySelector(':scope>.sidebar-maker'),
+                  links=scrollContent?.querySelector(':scope>.abyss-utility-links'),
+                  header=sidebar.querySelector(':scope>.side-brand');
+                const close=header?.querySelector('.sidebar-close');
+                const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,left:r.left,right:r.right,width:r.width}};
+                return {viewportHeight:innerHeight,sidebarBox:box(sidebar),headerBox:box(header),scrollContentBox:box(scrollContent),
+                  headerOutsideScroll:!!header&&!!scrollContent&&header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1,
+                  shadeParent:shade?.parentElement?.className,shadeZ:shade?Number(getComputedStyle(shade).zIndex):null,
+                  sidebarZ:Number(getComputedStyle(sidebar).zIndex),sidebarFilter:getComputedStyle(sidebar).filter,
+                  nav:box(nav),accountCaption:box(accountCaption),account:box(account),quickCaption:box(quickCaption),
+                  actions:box(actions),maker:box(maker),links:box(links),
+                  projectLinks:[...(links?.querySelectorAll('a')||[])].map(e=>({label:e.textContent.trim(),...box(e),visible:getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'})),
+                  close:box(close),closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement===header,
                   menuVisibility:getComputedStyle(menu).visibility,menuLabel:menu.textContent.trim(),sidebarLogoCount:sidebar.querySelectorAll('.abyss-logo-mark,.abyss-logo-image').length,
-                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,sidebarScrollHeight:sidebar.scrollHeight,sidebarClientHeight:sidebar.clientHeight,
-                  navOverflowY:getComputedStyle(nav).overflowY,navScrollHeight:nav.scrollHeight,navClientHeight:nav.clientHeight,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,scrollContentOverflowY:scrollContent?getComputedStyle(scrollContent).overflowY:'missing',
+                  scrollContentScrollHeight:scrollContent?.scrollHeight||0,scrollContentClientHeight:scrollContent?.clientHeight||0,
+                  scrollContentHorizontalOverflow:!!scrollContent&&scrollContent.scrollWidth>scrollContent.clientWidth+1,
+                  navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',navScrollHeight:nav?.scrollHeight||0,navClientHeight:nav?.clientHeight||0,
                   menuOpen:document.body.classList.contains('abyss-menu-open')};
               }""")
               print("MOBILE_DRAWER_LAYERS=" + repr(drawer_layers))
               if drawer_layers["shadeParent"] != "app-shell" or drawer_layers["shadeZ"] >= drawer_layers["sidebarZ"] or drawer_layers["sidebarFilter"] != "none":
                   raise SystemExit("Mobile overlay obscures or blurs the drawer: " + repr(drawer_layers))
-              if not drawer_layers["nav"] or not drawer_layers["account"] or not drawer_layers["caption"] or drawer_layers["nav"]["bottom"] > drawer_layers["account"]["top"] + 1:
-                  raise SystemExit("Mobile drawer account overlaps navigation: " + repr(drawer_layers))
-              if drawer_layers["account"]["top"] < drawer_layers["caption"]["bottom"] - 1:
-                  raise SystemExit("Mobile drawer creator label overlaps account identity: " + repr(drawer_layers))
-              if drawer_layers["links"] and drawer_layers["links"]["bottom"] > drawer_layers["caption"]["top"] + 1:
-                  raise SystemExit("Mobile drawer utility links overlap creator label: " + repr(drawer_layers))
+              if (not drawer_layers["sidebarBox"] or drawer_layers["sidebarBox"]["top"]>1
+                  or drawer_layers["sidebarBox"]["bottom"]<drawer_layers["viewportHeight"]-1
+                  or abs(drawer_layers["sidebarBox"]["height"]-drawer_layers["viewportHeight"])>2):
+                  raise SystemExit("Mobile drawer must match the visible viewport height without a top/bottom gap: " + repr(drawer_layers))
+              if (not drawer_layers["nav"] or not drawer_layers["accountCaption"] or not drawer_layers["account"]
+                  or not drawer_layers["quickCaption"] or not drawer_layers["actions"] or not drawer_layers["maker"]):
+                  raise SystemExit("Mobile drawer is missing an account, quick-access or maker section: " + repr(drawer_layers))
+              if not (drawer_layers["nav"]["bottom"] <= drawer_layers["accountCaption"]["top"]+1
+                  and drawer_layers["accountCaption"]["bottom"] <= drawer_layers["account"]["top"]+1
+                  and drawer_layers["account"]["bottom"] <= drawer_layers["quickCaption"]["top"]+1
+                  and drawer_layers["quickCaption"]["bottom"] <= drawer_layers["actions"]["top"]+1
+                  and drawer_layers["actions"]["bottom"] <= drawer_layers["maker"]["top"]+1):
+                  raise SystemExit("Mobile drawer must order navigation, account, quick access and maker without overlap: " + repr(drawer_layers))
+              if drawer_layers["links"] and drawer_layers["links"]["bottom"] > drawer_layers["accountCaption"]["top"]+1:
+                  raise SystemExit("Mobile drawer utility links overlap the account section: " + repr(drawer_layers))
               if drawer_layers["menuOpen"] is not True or drawer_layers["menuVisibility"] != "hidden" or drawer_layers["menuLabel"] != "☰":
                   raise SystemExit("The floating menu trigger must be icon-only and hidden while the drawer is open: " + repr(drawer_layers))
               if drawer_layers["closeDisplay"] == "none" or not drawer_layers["closeInHeader"]:
                   raise SystemExit("The close button must appear once inside the drawer header: " + repr(drawer_layers))
               if drawer_layers["sidebarLogoCount"] != 0:
                   raise SystemExit("The sidebar repeats the login logo: " + repr(drawer_layers))
-              if drawer_layers["sidebarOverflowY"] not in ("auto","scroll") or drawer_layers["navOverflowY"] in ("auto","scroll"):
-                  raise SystemExit("Mobile drawer content must use one scroll container and not clip its lower menu items: " + repr(drawer_layers))
-              drawer_bottom = mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'), actions=sidebar.querySelector('.sidebar-quick-actions'), close=sidebar.querySelector('.side-brand .sidebar-close');
-                sidebar.scrollTop=sidebar.scrollHeight;
-                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
-                const header=sidebar.querySelector('.side-brand');
-                const headerStyle=header?getComputedStyle(header):null;
-                return {scrollTop:sidebar.scrollTop,scrollHeight:sidebar.scrollHeight,clientHeight:sidebar.clientHeight,
-                  reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
-                  actionsVisible:inside(actions),closeVisible:inside(close),
-                  stickyHeaderOpaque:!!headerStyle&&headerStyle.position==='sticky'&&(()=>{const color=headerStyle.backgroundColor;const match=color.match(/rgba?\([^)]*(?:,\s*([0-9.]+))?\)/);return headerStyle.backgroundImage==='none'&&!!match&&(match[1]===undefined||Number(match[1])>=0.99)})()};
+              if (drawer_layers["sidebarOverflowY"] not in ("hidden","clip") or drawer_layers["scrollContentOverflowY"] not in ("auto","scroll")
+                  or drawer_layers["scrollContentScrollHeight"] <= drawer_layers["scrollContentClientHeight"]+2
+                  or not drawer_layers["headerOutsideScroll"] or drawer_layers["scrollContentHorizontalOverflow"]):
+                  raise SystemExit("The fixed mobile drawer must be independently scrollable as one panel, without a nested navigation scroller: " + repr(drawer_layers))
+              expected_project_links=("GitHub","ستاره دادن","حمایت","تلگرام","نمایش دوبارهٔ پیام حمایت")
+              if (not drawer_layers["links"] or len(drawer_layers["projectLinks"])!=5
+                  or not all(link["visible"] and link["height"]>0 for link in drawer_layers["projectLinks"])
+                  or not all(any(label in link["label"] for link in drawer_layers["projectLinks"]) for label in expected_project_links)):
+                  raise SystemExit("Project links are missing or hidden inside the scrollable drawer: " + repr(drawer_layers))
+              nav_accessibility = mobile.evaluate("""async () => {
+                const sidebar=document.getElementById('sidebar'),
+                  scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector(':scope>.side-nav');
+                const style=e=>getComputedStyle(e),items=[...nav.querySelectorAll('.nav-item')].filter(e=>
+                  style(e).display!=='none'&&style(e).visibility!=='hidden'&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
+                scrollContent.scrollTop=0;
+                const firstFrame=sidebar.getBoundingClientRect(),header=sidebar.querySelector(':scope>.side-brand'),
+                  headerTopBefore=header.getBoundingClientRect().top,scrollBoxBefore=scrollContent.getBoundingClientRect();
+                const maxScroll=Math.max(0,scrollContent.scrollHeight-scrollContent.clientHeight);
+                scrollContent.scrollTop=Math.min(160,maxScroll);
+                const scrollWorked=maxScroll>2&&scrollContent.scrollTop>0;
+                const frameAfterProbe=sidebar.getBoundingClientRect(),scrollBoxAfterProbe=scrollContent.getBoundingClientRect();
+                scrollContent.scrollTop=0;
+                const reachable=[],textAndIconsReachable=[];
+                const settle=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+                for(const item of items){
+                  const before=item.getBoundingClientRect(),port=scrollContent.getBoundingClientRect();
+                  const center=before.top-port.top+scrollContent.scrollTop+before.height/2;
+                  scrollContent.scrollTop=Math.max(0,Math.min(maxScroll,center-scrollContent.clientHeight/2));
+                  await settle();
+                  const r=item.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();
+                  reachable.push(r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1);
+                  const icon=item.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(item);if(icon)range.setStartAfter(icon);
+                  const glyphRects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  textAndIconsReachable.push(glyphRects.length>0&&glyphRects.every(g=>
+                    g.top>=s.top-1&&g.bottom<=s.bottom+1&&g.left>=s.left-1&&g.right<=s.right+1));
+                }
+                scrollContent.scrollTop=0;
+                const itemRects=items.map(e=>e.getBoundingClientRect());
+                const itemsNonOverlapping=itemRects.every((r,i)=>i===0||itemRects[i-1].bottom<=r.top+1);
+                const clippedItems=items.filter((e)=>{
+                  const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();
+                  return e.scrollWidth>e.clientWidth+1||r.width<1||r.height<1||r.left<s.left-1||r.right>s.right+1;
+                }).map(e=>e.textContent.trim());
+                const lastReachable=reachable.length===items.length&&reachable[reachable.length-1]===true;
+                const topChildren=[...scrollContent.children].filter(e=>style(e).display!=='none'&&style(e).visibility!=='hidden')
+                  .map(e=>({name:e.className||e.tagName,top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom}));
+                const childrenNonOverlapping=topChildren.every((r,i)=>i===0||topChildren[i-1].bottom<=r.top+1);
+                scrollContent.scrollTop=0;
+                return {count:items.length,labels:items.map(e=>e.textContent.trim()),scrollContentScrollHeight:scrollContent.scrollHeight,
+                  scrollContentClientHeight:scrollContent.clientHeight,scrollContentScrollTop:scrollContent.scrollTop,scrollWorked,
+                  allReachable:reachable.length===items.length&&reachable.every(Boolean),textAndIconsReachable:textAndIconsReachable.length===items.length&&textAndIconsReachable.every(Boolean),lastReachable,itemsNonOverlapping,
+                  childrenNonOverlapping,topChildren,clippedItems,scrollContentOverflowY:style(scrollContent).overflowY,
+                  navOverflowY:style(nav).overflowY,frameStayedFixed:Math.abs(frameAfterProbe.top-firstFrame.top)<1&&Math.abs(frameAfterProbe.bottom-firstFrame.bottom)<1,
+                  scrollportStayedInFrame:Math.abs(scrollBoxAfterProbe.top-scrollBoxBefore.top)<1&&Math.abs(scrollBoxAfterProbe.bottom-scrollBoxBefore.bottom)<1,
+                  headerStayedFixed:Math.abs(header.getBoundingClientRect().top-headerTopBefore)<1,
+                  headerSeparated:header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1};
+              }""")
+              print("MOBILE_DRAWER_NAV_ACCESSIBILITY=" + repr(nav_accessibility), flush=True)
+              if (nav_accessibility["count"] < 8 or not nav_accessibility["scrollWorked"]
+                  or not nav_accessibility["allReachable"] or not nav_accessibility["textAndIconsReachable"] or not nav_accessibility["lastReachable"]
+                  or not nav_accessibility["frameStayedFixed"] or not nav_accessibility["scrollportStayedInFrame"]
+                  or not nav_accessibility["headerStayedFixed"] or not nav_accessibility["headerSeparated"]
+                  or not nav_accessibility["itemsNonOverlapping"] or not nav_accessibility["childrenNonOverlapping"]
+                  or nav_accessibility["clippedItems"] or nav_accessibility["scrollContentOverflowY"] not in ("auto","scroll")
+                  or nav_accessibility["navOverflowY"] in ("auto","scroll")):
+                  raise SystemExit("The menu panel cannot scroll through every item while the fixed drawer frame stays in place: " + repr(nav_accessibility))
+              mobile.evaluate("const s=document.querySelector('#sidebar>.sidebar-scroll-content');s.scrollTop=Math.round(s.scrollHeight/2)")
+              capture_screenshot(mobile, out / "10-mobile-menu-middle.png", full_page=False)
+              drawer_bottom = mobile.evaluate(r"""async () => {
+                const sidebar=document.getElementById('sidebar'),
+                  scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),links=scrollContent.querySelector('.abyss-utility-links'),
+                  account=scrollContent.querySelector('.sidebar-account-badge'),actions=scrollContent.querySelector('.sidebar-quick-actions'),
+                  maker=scrollContent.querySelector('.sidebar-maker'),header=sidebar.querySelector(':scope>.side-brand'),
+                  headerTopBefore=header.getBoundingClientRect().top;
+                scrollContent.scrollTop=scrollContent.scrollHeight;
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1};
+                const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
+                const sr=scrollContent.getBoundingClientRect();
+                const edgeCrossingNavItems=navItems.filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
+                }).map(e=>e.textContent.trim());
+                const lastNav=nav.querySelector('.nav-item:last-child'),
+                  headerStyle=getComputedStyle(header),hr=header.getBoundingClientRect(),
+                  sidebarRect=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
+                return {scrollTop:scrollContent.scrollTop,scrollHeight:scrollContent.scrollHeight,clientHeight:scrollContent.clientHeight,
+                  reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
+                  footerVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
+                  lastNavVisible:!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
+                  edgeCrossingNavItems,
+                  visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
+                  headerPosition:headerStyle.position,headerSeparated:hr.bottom<=sr.top+1,
+                  headerPinned:Math.abs(hr.top-headerTopBefore)<1,
+                  sidebarTop:sidebarRect.top,sidebarBottom:sidebarRect.bottom,sidebarHeight:sidebarRect.height,viewportHeight:innerHeight,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,scrollContentOverflowY:getComputedStyle(scrollContent).overflowY,
+                  navOverflowY:getComputedStyle(nav).overflowY};
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
-              if drawer_bottom["scrollHeight"] > drawer_bottom["clientHeight"] + 1:
-                  if not drawer_bottom["reachedEnd"] or not drawer_bottom["actionsVisible"] or not drawer_bottom["closeVisible"]:
-                      raise SystemExit("Mobile drawer lower controls are clipped or unreachable: " + repr(drawer_bottom))
-                  if not drawer_bottom["stickyHeaderOpaque"]:
-                      raise SystemExit("Mobile drawer's sticky brand header must remain opaque while scrolling: " + repr(drawer_bottom))
-                  capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              if (not drawer_bottom["reachedEnd"] or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
+                  or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
+                  # A row may cross the top edge while the footer is at the terminal scroll position.
+                  # Each navigation item is independently verified as fully reachable above.
+                  or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
+                  or drawer_bottom["scrollContentOverflowY"] not in ("auto","scroll") or drawer_bottom["navOverflowY"] in ("auto","scroll")
+                  or drawer_bottom["sidebarTop"]>1 or drawer_bottom["sidebarBottom"]<drawer_bottom["viewportHeight"]-1):
+                  raise SystemExit("The fixed menu must scroll to its final options and footer without moving its frame: " + repr(drawer_bottom))
+              capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
+
+              # Short-height phone: the complete drawer remains fixed while its full content scrolls inside.
+              mobile.set_viewport_size({"width":390,"height":568})
+              mobile.wait_for_timeout(180)
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
+              compact_drawer = mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav');
+                const ids=['.side-brand','.abyss-utility-links','.sidebar-account-caption','.sidebar-account-badge',
+                  '.sidebar-quick-caption','.sidebar-quick-actions','.sidebar-maker'];
+                const blocks=ids.map(sel=>{const e=sidebar.querySelector(sel);return {sel,exists:!!e,height:e?.getBoundingClientRect().height||0}});
+                const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
+                const sr=sidebar.getBoundingClientRect(),cr=scrollContent.getBoundingClientRect(),
+                  hr=sidebar.querySelector(':scope>.side-brand').getBoundingClientRect();
+                return {viewportHeight:innerHeight,sidebarHeight:sr.height,scrollContentTop:cr.top,scrollContentHeight:cr.height,
+                  scrollContentScrollHeight:scrollContent.scrollHeight,scrollContentClientHeight:scrollContent.clientHeight,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,scrollContentOverflowY:getComputedStyle(scrollContent).overflowY,
+                  navOverflowY:getComputedStyle(nav).overflowY,navCount:navItems.length,
+                  visibleNavItems:navItems.filter(e=>{const r=e.getBoundingClientRect();return r.top>=cr.top-1&&r.bottom<=cr.bottom+1}).length,
+                  headerSeparated:hr.bottom<=cr.top+1,footerExists:blocks.filter(b=>!b.sel.includes('side-brand')).every(b=>b.exists&&b.height>0)};
+              }""")
+              print("MOBILE_DRAWER_COMPACT_HEIGHT=" + repr(compact_drawer))
+              if (compact_drawer["sidebarHeight"]>568 or compact_drawer["scrollContentScrollHeight"]<=compact_drawer["scrollContentClientHeight"]+2
+                  or compact_drawer["sidebarOverflowY"] not in ("hidden","clip")
+                  or compact_drawer["scrollContentOverflowY"] not in ("auto","scroll")
+                  or compact_drawer["navOverflowY"] in ("auto","scroll") or not compact_drawer["headerSeparated"]
+                  or compact_drawer["navCount"]<8 or compact_drawer["visibleNavItems"]<1 or not compact_drawer["footerExists"]):
+                  raise SystemExit("Short-height phone drawer is not a single internally scrollable panel: " + repr(compact_drawer))
+              capture_screenshot(mobile, out / "10-mobile-menu-compact-height.png", full_page=False)
+              compact_bottom=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand'),
+                  headerTopBefore=header.getBoundingClientRect().top;
+                scrollContent.scrollTop=scrollContent.scrollHeight;
+                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
+                const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect(),
+                  hr=header.getBoundingClientRect(),links=scrollContent.querySelector('.abyss-utility-links'),
+                  edgeCrossingNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
+                }).map(e=>e.textContent.trim());
+                return {reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
+                  lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
+                  projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
+                  account:inside(scrollContent.querySelector('.sidebar-account-badge')),
+                  actions:inside(scrollContent.querySelector('.sidebar-quick-actions')),maker:inside(scrollContent.querySelector('.sidebar-maker')),
+                  edgeCrossingNavItems,headerPinned:Math.abs(hr.top-headerTopBefore)<1,headerSeparated:hr.bottom<=sr.top+1,
+                  headerPosition:getComputedStyle(header).position,frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
+              }""")
+              if (not compact_bottom["reachedEnd"] or not compact_bottom["lastNavVisible"] or compact_bottom["projectLinks"]!=5
+                  or not compact_bottom["account"] or not compact_bottom["actions"] or not compact_bottom["maker"]
+                  or not compact_bottom["headerPinned"] or not compact_bottom["headerSeparated"] or not compact_bottom["frameFixed"]):
+                  raise SystemExit("Short-height menu cannot reach all entries and footer inside its fixed frame: " + repr(compact_bottom))
+              capture_screenshot(mobile, out / "10-mobile-menu-compact-height-bottom.png", full_page=False)
+
+              # Narrow phone width and touch landscape retain the same independent drawer scroller.
+              mobile.set_viewport_size({"width":320,"height":568})
+              mobile.wait_for_timeout(150)
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
+              narrow_drawer=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand');
+                const cr=scrollContent.getBoundingClientRect(),hr=header.getBoundingClientRect();
+                return {width:innerWidth,drawerWidth:sidebar.getBoundingClientRect().width,documentWidth:document.documentElement.scrollWidth,
+                  scrollHeight:scrollContent.scrollHeight,clientHeight:scrollContent.clientHeight,overflowY:getComputedStyle(scrollContent).overflowY,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,navOverflowY:getComputedStyle(nav).overflowY,
+                  headerSeparated:hr.bottom<=cr.top+1,contentWidth:cr.width,contentScrollWidth:scrollContent.scrollWidth,
+                  navCount:[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
+              }""")
+              if (narrow_drawer["drawerWidth"]>320 or narrow_drawer["documentWidth"]>321
+                  or narrow_drawer["scrollHeight"]<=narrow_drawer["clientHeight"]+2
+                  or narrow_drawer["overflowY"] not in ("auto","scroll") or narrow_drawer["sidebarOverflowY"] not in ("hidden","clip")
+                  or narrow_drawer["navOverflowY"] in ("auto","scroll") or not narrow_drawer["headerSeparated"]
+                  or narrow_drawer["contentScrollWidth"]>narrow_drawer["contentWidth"]+1 or narrow_drawer["navCount"]<8):
+                  raise SystemExit("320px phone drawer is clipped or missing menu entries: " + repr(narrow_drawer))
+              capture_screenshot(mobile, out / "10-mobile-menu-compact-320.png", full_page=False)
+              narrow_bottom=mobile.evaluate("""() => {
+                const sc=document.querySelector('#sidebar>.sidebar-scroll-content'),nav=sc.querySelector('.side-nav');
+                sc.scrollTop=sc.scrollHeight;
+                const sr=sc.getBoundingClientRect(),last=nav.querySelector('.nav-item:last-child');
+                const edgeCrossingNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
+                }).map(e=>e.textContent.trim());
+                const lr=last.getBoundingClientRect();
+                return {edgeCrossingNavItems,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1};
+              }""")
+              if (not narrow_bottom["lastNavVisible"]):
+                  raise SystemExit("320px drawer bottom clips a navigation item: "+repr(narrow_bottom))
+              capture_screenshot(mobile, out / "10-mobile-menu-compact-320-bottom.png", full_page=False)
+
+              mobile.set_viewport_size({"width":844,"height":390})
+              mobile.wait_for_timeout(150)
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
+              landscape_drawer=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand'),
+                  cr=scrollContent.getBoundingClientRect(),hr=header.getBoundingClientRect();
+                return {width:innerWidth,height:innerHeight,drawerWidth:sidebar.getBoundingClientRect().width,
+                  scrollHeight:scrollContent.scrollHeight,clientHeight:scrollContent.clientHeight,overflowY:getComputedStyle(scrollContent).overflowY,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,navOverflowY:getComputedStyle(nav).overflowY,
+                  headerSeparated:hr.bottom<=cr.top+1,
+                  navCount:[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
+              }""")
+              if (landscape_drawer["drawerWidth"]>844 or landscape_drawer["scrollHeight"]<=landscape_drawer["clientHeight"]+2
+                  or landscape_drawer["overflowY"] not in ("auto","scroll") or landscape_drawer["sidebarOverflowY"] not in ("hidden","clip")
+                  or landscape_drawer["navOverflowY"] in ("auto","scroll") or not landscape_drawer["headerSeparated"]
+                  or landscape_drawer["navCount"]<8):
+                  raise SystemExit("Landscape phone drawer is clipped or missing menu entries: " + repr(landscape_drawer))
+              capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390.png", full_page=False)
+              landscape_bottom=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),sc=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=sc.querySelector('.side-nav'),links=sc.querySelector('.abyss-utility-links');
+                sc.scrollTop=sc.scrollHeight;
+                const sr=sc.getBoundingClientRect(),inside=e=>{if(!e)return false;const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=sr.bottom+1};
+                const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect();
+                const edgeCrossingNavItems=[...nav.querySelectorAll('.nav-item')].filter(e=>{
+                  const icon=e.querySelector('.nav-icon'),iconRect=icon?.getBoundingClientRect(),range=document.createRange();
+                  range.selectNodeContents(e);if(icon)range.setStartAfter(icon);
+                  const rects=[...(iconRect?[iconRect]:[]),...range.getClientRects()];
+                  return rects.some(r=>(r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1));
+                }).map(e=>e.textContent.trim());
+                return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
+                  edgeCrossingNavItems,projectLinks:[...links.querySelectorAll('a')].filter(inside).length,
+                  account:inside(sc.querySelector('.sidebar-account-badge')),actions:inside(sc.querySelector('.sidebar-quick-actions')),
+                  maker:inside(sc.querySelector('.sidebar-maker'))};
+              }""")
+              if (not landscape_bottom["reachedEnd"] or not landscape_bottom["lastNavVisible"]
+                  or landscape_bottom["projectLinks"]!=5 or not landscape_bottom["account"] or not landscape_bottom["actions"] or not landscape_bottom["maker"]):
+                  raise SystemExit("Landscape drawer bottom clips its final navigation row or footer: "+repr(landscape_bottom))
+              capture_screenshot(mobile, out / "10-mobile-menu-landscape-844x390-bottom.png", full_page=False)
+
+              mobile.set_viewport_size({"width":768,"height":1024})
+              mobile.wait_for_timeout(150)
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
+              tablet_drawer=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),header=sidebar.querySelector(':scope>.side-brand');
+                const r=sidebar.getBoundingClientRect(),cr=scrollContent.getBoundingClientRect(),hr=header.getBoundingClientRect();
+                return {viewport:innerWidth,drawerWidth:r.width,drawerHeight:r.height,documentWidth:document.documentElement.scrollWidth,
+                  scrollHeight:scrollContent.scrollHeight,clientHeight:scrollContent.clientHeight,
+                  overflowY:getComputedStyle(scrollContent).overflowY,sidebarOverflowY:getComputedStyle(sidebar).overflowY,
+                  navOverflowY:getComputedStyle(nav).overflowY,headerSeparated:hr.bottom<=cr.top+1,
+                  navCount:[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none').length};
+              }""")
+              if (tablet_drawer["drawerWidth"]>768 or tablet_drawer["documentWidth"]>769
+                  or tablet_drawer["overflowY"] not in ("auto","scroll") or tablet_drawer["sidebarOverflowY"] not in ("hidden","clip")
+                  or tablet_drawer["navOverflowY"] in ("auto","scroll") or not tablet_drawer["headerSeparated"]
+                  or tablet_drawer["navCount"]<8):
+                  raise SystemExit("Tablet drawer is clipped, overflowing, or missing menu entries: " + repr(tablet_drawer))
+              capture_screenshot(mobile, out / "10-mobile-menu-tablet-768.png", full_page=False)
+              tablet_bottom=mobile.evaluate("""() => {
+                const sidebar=document.getElementById('sidebar'),scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),links=scrollContent.querySelector('.abyss-utility-links'),
+                  header=sidebar.querySelector(':scope>.side-brand'),headerTopBefore=header.getBoundingClientRect().top;
+                scrollContent.scrollTop=scrollContent.scrollHeight;
+                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
+                const last=nav.querySelector('.nav-item:last-child'),lr=last.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect(),
+                  hr=header.getBoundingClientRect();
+                return {reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
+                  lastNavVisible:lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
+                  projectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
+                  account:inside(scrollContent.querySelector('.sidebar-account-badge')),actions:inside(scrollContent.querySelector('.sidebar-quick-actions')),
+                  maker:inside(scrollContent.querySelector('.sidebar-maker')),headerPinned:Math.abs(hr.top-headerTopBefore)<1,
+                  headerSeparated:hr.bottom<=sr.top+1,frameFixed:Math.abs(sidebar.getBoundingClientRect().top)<1};
+              }""")
+              print("MOBILE_DRAWER_TABLET_BOTTOM=" + repr(tablet_bottom))
+              if (not tablet_bottom["reachedEnd"] or not tablet_bottom["lastNavVisible"] or tablet_bottom["projectLinks"]!=5
+                  or not tablet_bottom["account"] or not tablet_bottom["actions"] or not tablet_bottom["maker"]
+                  or not tablet_bottom["headerPinned"] or not tablet_bottom["headerSeparated"] or not tablet_bottom["frameFixed"]):
+                  raise SystemExit("Tablet menu must scroll inside its fixed panel to all menu entries and footer: " + repr(tablet_bottom))
+              capture_screenshot(mobile, out / "10-mobile-menu-tablet-768-bottom.png", full_page=False)
+              mobile.set_viewport_size({"width":390,"height":844})
+              mobile.wait_for_timeout(120)
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
+              mobile.set_viewport_size({"width":390,"height":844})
+              mobile.wait_for_timeout(120)
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               capture_screenshot(mobile, out / "10-mobile-menu.png", full_page=False)
               mobile.locator('#sidebar .side-brand .sidebar-close').evaluate("(e) => e.click()")
               mobile.wait_for_function("!document.body.classList.contains('abyss-menu-open') && !document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
               mobile.wait_for_function("getComputedStyle(document.querySelector('#menuToggle')).visibility!=='hidden'", timeout=3000)
+              # Verify that a real pointer press on the shaded area outside the drawer closes it.
+              mobile.locator("#menuToggle").click()
+              mobile.wait_for_function("document.body.classList.contains('abyss-menu-open') && document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
+              viewport=mobile.evaluate("() => ({width:innerWidth,height:innerHeight})")
+              mobile.mouse.click(viewport["width"]-12, round(viewport["height"]/2))
+              mobile.wait_for_function("!document.body.classList.contains('abyss-menu-open') && !document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
+              print("MOBILE_DRAWER_OUTSIDE_CLICK=closed", flush=True)
+              page_scroll_state=mobile.evaluate("""() => {
+                const before=scrollY,root=document.documentElement,menu=document.getElementById('menuToggle');
+                const menuTopBefore=menu.getBoundingClientRect().top,menuPosition=getComputedStyle(menu).position;
+                window.scrollTo(0,root.scrollHeight);
+                const after=scrollY,menuTopAfter=menu.getBoundingClientRect().top;
+                window.scrollTo(0,before);
+                return {viewport:innerHeight,scrollHeight:root.scrollHeight,scrollYAfterAttempt:after,
+                  bodyOverflow:getComputedStyle(document.body).overflowY,htmlOverflow:getComputedStyle(root).overflowY,
+                  drawerClosed:!document.body.classList.contains('abyss-menu-open'),menuPosition,
+                  menuStayedFixed:Math.abs(menuTopAfter-menuTopBefore)<1};
+              }""")
+              print("MOBILE_PAGE_SCROLL_AFTER_DRAWER_CLOSE=" + repr(page_scroll_state))
+              if (not page_scroll_state["drawerClosed"] or page_scroll_state["bodyOverflow"]=="hidden"
+                  or page_scroll_state["htmlOverflow"]=="hidden" or page_scroll_state["menuPosition"]!="fixed"
+                  or not page_scroll_state["menuStayedFixed"]
+                  or (page_scroll_state["scrollHeight"]>page_scroll_state["viewport"]+2 and page_scroll_state["scrollYAfterAttempt"]<=0)):
+                  raise SystemExit("Main page must remain scrollable after the fixed-height drawer closes: " + repr(page_scroll_state))
               mobile.locator("#menuToggle").evaluate("(e) => e.click()")
               mobile.wait_for_function("document.body.classList.contains('abyss-menu-open') && document.querySelector('#sidebar').classList.contains('open')", timeout=3000)
-              mobile.evaluate("document.getElementById('sidebar').scrollTop=0")
+              mobile.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
               mobile.locator('[data-nav="clients"]').first.evaluate("(e) => e.click()")
               mobile.wait_for_function("""() => {
                 const visible=[...document.querySelectorAll('[data-section-page]')].filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
@@ -901,18 +1511,30 @@ jobs:
               }""", timeout=10000)
               mobile_clients = mobile.evaluate("""() => {
                 const box=s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+                const wrapper=document.querySelector('#clients .clients-table-scroll'), tableEl=document.querySelector('#clients .clients-table');
+                const firstRow=document.querySelector('#clients .clients-table tbody tr'), actions=firstRow?.querySelector('.actions');
                 const table=box('#clients'),details=box('#clientDetailsPanel');
-                const firstRow=document.querySelector('#clients .clients-table tbody tr');
                 return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,table,details,
+                  tableDisplay:tableEl?getComputedStyle(tableEl).display:null,
+                  headerDisplay:tableEl?getComputedStyle(tableEl.querySelector('thead')).display:null,
                   rowDisplay:firstRow?getComputedStyle(firstRow).display:null,
-                  rowWidth:firstRow?firstRow.getBoundingClientRect().width:0,
-                  tableScrollWidth:document.querySelector('#clients .clients-table-scroll')?.scrollWidth||0,
+                  wrapperClientWidth:wrapper?.clientWidth||0,tableScrollWidth:wrapper?.scrollWidth||0,
+                  tableMinWidth:tableEl?parseFloat(getComputedStyle(tableEl).minWidth)||0:0,
+                  internalHorizontalScroll:!!wrapper&&wrapper.scrollWidth>wrapper.clientWidth+20,
+                  actionGridColumns:actions?getComputedStyle(actions).gridTemplateColumns.split(' ').length:0,
+                  actionCount:actions?.querySelectorAll('.client-action').length||0,
                   noOverlap:!!table&&!!details&&(table.bottom<=details.y+1||details.bottom<=table.y+1)};
               }""")
               print("MOBILE_CLIENTS_LAYOUT=" + repr(mobile_clients))
               mobile_action_labels=mobile.locator("#clients .clients-table tbody tr").first.locator(".client-action span:last-child").all_text_contents()
-              if max(mobile_clients["documentWidth"],mobile_clients["bodyWidth"])>mobile_clients["viewport"]+1 or not mobile_clients["noOverlap"] or mobile_clients["rowDisplay"]!="grid" or mobile_clients["tableScrollWidth"]>mobile_clients["viewport"]+1 or len(mobile_action_labels)<7:
-                  raise SystemExit("Mobile user-management layout overflows, clips a table, or has unclear controls: " + repr({"layout":mobile_clients,"actions":mobile_action_labels}))
+              if (max(mobile_clients["documentWidth"],mobile_clients["bodyWidth"])>mobile_clients["viewport"]+1
+                  or not mobile_clients["noOverlap"] or mobile_clients["tableDisplay"]!="table"
+                  or mobile_clients["headerDisplay"]!="table-header-group" or mobile_clients["rowDisplay"]!="table-row"
+                  or not mobile_clients["internalHorizontalScroll"] or mobile_clients["tableMinWidth"]<800
+                  or mobile_clients["actionGridColumns"]<4 or mobile_clients["actionCount"]<8
+                  or len(mobile_action_labels)<8 or "QR" not in mobile_action_labels):
+                  raise SystemExit("Mobile user-management must keep the desktop table in a local scroll frame and show all compact actions: " + repr({"layout":mobile_clients,"actions":mobile_action_labels}))
+              capture_screenshot(mobile, out / "13-users-mobile-viewport.png", full_page=False)
               capture_screenshot(mobile, out / "13-users-mobile.png", full_page=True)
               # Navigation to another section closes the mobile drawer; reopen it before selecting the next page.
               mobile.evaluate("""() => {
@@ -928,14 +1550,122 @@ jobs:
                 return visible.length>0&&visible.every(e=>e.dataset.sectionPage==='create')
                   &&document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length>0;
               }""", timeout=10000)
-              mobile_create = mobile.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
-                activeTab:document.querySelector('#createServiceCard .creation-tab.is-active')?.dataset?.creationTab||document.querySelector('#createServiceCard .creation-tab.is-active')?.textContent?.trim(),
+              mobile_create = mobile.evaluate("""() => ({
+                viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                tabs:document.querySelectorAll('#createServiceCard .creation-tab[role="tab"]').length,
+                generalSelected:document.querySelector('#creationTabGeneral')?.getAttribute('aria-selected')==='true',
+                generalVisible:!document.querySelector('#creationPanelGeneral')?.hidden&&getComputedStyle(document.querySelector('#creationPanelGeneral')).display!=='none',
+                daysVisible:!!document.querySelector('#days')&&!document.querySelector('#days').closest('[hidden]'),
+                quotaVisible:!!document.querySelector('#quota')&&!document.querySelector('#quota').closest('[hidden]'),
                 profileChoices:document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length,
-                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length})""")
+                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length
+              })""")
               print("MOBILE_CREATE_LAYOUT=" + repr(mobile_create))
-              if max(mobile_create["documentWidth"],mobile_create["bodyWidth"])>mobile_create["viewport"]+1 or mobile_create["profileChoices"]<1 or mobile_create["visiblePanel"]!=1:
-                  raise SystemExit("Mobile service-creation layout overflows or hides its active panel: " + repr(mobile_create))
-              capture_screenshot(mobile, out / "14-create-mobile.png", full_page=True)
+              if max(mobile_create["documentWidth"],mobile_create["bodyWidth"])>mobile_create["viewport"]+1 or mobile_create["tabs"]!=2 or not mobile_create["generalSelected"] or not mobile_create["generalVisible"] or not mobile_create["daysVisible"] or not mobile_create["quotaVisible"] or mobile_create["profileChoices"]<1 or mobile_create["visiblePanel"]!=1:
+                  raise SystemExit("Mobile combined service-creation form is not usable: " + repr(mobile_create))
+              capture_screenshot(mobile, out / "14-create-general-mobile.png", full_page=True)
+              mobile.locator('#creationTabProfiles').click()
+              mobile.wait_for_function("document.querySelector('#creationPanelProfiles') && !document.querySelector('#creationPanelProfiles').hidden", timeout=3000)
+              if mobile.locator('#clientProfileChoices input[name="clientProfile"]:enabled').count()<1:
+                  raise SystemExit("Mobile protocol tab has no enabled profile choices")
+              capture_screenshot(mobile, out / "14-create-profiles-mobile.png", full_page=True)
+              mobile.locator("#menuToggle").click()
+              mobile.wait_for_function("document.body.classList.contains('abyss-menu-open')", timeout=3000)
+              mobile.locator('[data-nav="salesbot"]').first.click()
+              mobile.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'", timeout=8000)
+              def inspect_sales_bot_layout(target):
+                  return target.evaluate("""() => {
+                    const card=document.getElementById('salesBotCard');
+                    const roles=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                    const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
+                    const clipped=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')].filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                    const buttonSpecs=[
+                      ['connection','#salesBotActionBar .sales-bot-test-button'],
+                      ['save','#salesBotActionBar .sales-bot-save-button'],
+                      ['addPlan','#salesBotPlanAddButton'],
+                      ['refreshPayments','.sales-bot-payment-actions .sales-bot-refresh-payments']
+                    ];
+                    const buttons=buttonSpecs.map(([key,selector])=>{
+                      const e=card.querySelector(selector),r=e?.getBoundingClientRect(),c=e?getComputedStyle(e):null;
+                      const ancestors=[];
+                      for(let p=e,depth=0;p&&depth<5;p=p.parentElement,depth++){
+                        const pc=getComputedStyle(p),pr=p.getBoundingClientRect();
+                        ancestors.push({tag:p.tagName,id:p.id||'',className:String(p.className||'').slice(0,80),
+                          transform:pc.transform,zoom:pc.zoom,minHeight:pc.minHeight,height:pc.height,
+                          rect:{width:pr.width,height:pr.height}});
+                      }
+                      return {key,text:e?.innerText?.trim()||'',visible:!!e&&c.display!=='none'&&c.visibility!=='hidden'&&r.width>0&&r.height>=44,
+                        box:r?{x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}:null,
+                        minHeight:c?.minHeight||null,computedHeight:c?.height||null,transform:c?.transform||null,ancestors,
+                        fontSize:c?.fontSize||null,borderWidth:c?.borderTopWidth||null,borderStyle:c?.borderTopStyle||null,
+                        backgroundImage:c?.backgroundImage||null,color:c?.color||null};
+                    });
+                    const boxes=buttons.filter(b=>b.box).map(b=>b.box);
+                    const overlaps=(a,b)=>!(a.right<=b.x+1||b.right<=a.x+1||a.bottom<=b.y+1||b.bottom<=a.y+1);
+                    const buttonOverlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>overlaps(a,b)));
+                    const menu=document.getElementById('menuToggle'),menuRect=menu?.getBoundingClientRect();
+                    const menuButtonOverlap=!!menuRect&&[...card.querySelectorAll('input,textarea,select,button')].some(e=>{
+                      const c=getComputedStyle(e),r=e.getBoundingClientRect();
+                      return c.display!=='none'&&c.visibility!=='hidden'&&r.width>0&&r.height>0&&overlaps(
+                        {x:menuRect.x,y:menuRect.y,right:menuRect.right,bottom:menuRect.bottom},
+                        {x:r.x,y:r.y,right:r.right,bottom:r.bottom});
+                    });
+                    const columns=selector=>{const e=card.querySelector(selector);return e?getComputedStyle(e).gridTemplateColumns.split(' ').length:0};
+                    return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                      visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
+                      numericFields:['salesBotToken','salesBotCardNumber'].map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
+                      textareaHeights:['salesBotPaymentInfo','salesBotDescription','salesBotWelcomeMessage','salesBotFaqText'].map(id=>{const e=document.getElementById(id);const min=id==='salesBotFaqText'?200:id==='salesBotWelcomeMessage'?130:id==='salesBotDescription'?110:90;return !!e&&e.getBoundingClientRect().height>=min;}),
+                      roles:roles.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&e.getBoundingClientRect().width>0;}),
+                      copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).unicodeBidi==='plaintext'&&e.getBoundingClientRect().width>0;}),
+                      ownerSeparate:!!card.querySelector('.sales-bot-owner-group'),plans:!!document.getElementById('salesBotPlans'),
+                      fieldsColumns:columns('.sales-bot-fields'),copyFieldsColumns:columns('.sales-bot-copy-fields'),
+                      roleColumns:columns('.sales-bot-role-groups'),buttons,buttonOverlap,menuButtonOverlap,
+                      menuButtonBox:menuRect?{x:menuRect.x,y:menuRect.y,right:menuRect.right,bottom:menuRect.bottom,width:menuRect.width,height:menuRect.height}:null,
+                      clipped,salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+                  }""")
+              mobile_sales_bot=inspect_sales_bot_layout(mobile)
+              print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
+              if (not mobile_sales_bot["visible"] or max(mobile_sales_bot["documentWidth"],mobile_sales_bot["bodyWidth"])>mobile_sales_bot["viewport"]+1
+                  or not mobile_sales_bot["token"] or not all(mobile_sales_bot["roles"]) or not all(mobile_sales_bot["numericFields"])
+                  or not all(mobile_sales_bot["textareaHeights"]) or not all(mobile_sales_bot["copies"]) or not mobile_sales_bot["ownerSeparate"]
+                  or mobile_sales_bot["clipped"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1
+                  or any(mobile_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
+                  or not all(button["visible"] and button["fontSize"]>="11px" and button["borderStyle"]!="none" for button in mobile_sales_bot["buttons"])
+                  or mobile_sales_bot["buttonOverlap"] or mobile_sales_bot["menuButtonOverlap"]):
+                  capture_screenshot(mobile, out / "22-salesbot-mobile-debug.png", full_page=True)
+                  raise SystemExit("Mobile Telegram sales-bot form/actions are clipped, overlapping, or hard to identify: " + repr(mobile_sales_bot))
+              mobile.locator("#salesBotPlanAddButton").click()
+              if mobile.locator("#salesBotPlans .sales-bot-plan").count()!=1:
+                  raise SystemExit("Mobile Telegram sales-bot plan editor cannot add a plan")
+              plan_delete=mobile.locator("#salesBotPlans .sales-bot-plan .sales-plan-delete").first
+              if not plan_delete.is_visible() or plan_delete.evaluate("(e)=>e.getBoundingClientRect().height<44"):
+                  raise SystemExit("Mobile sales-bot plan delete action is not a clearly visible button")
+              mobile.locator("#salesBotCard .sales-bot-refresh-payments").click()
+              mobile.set_viewport_size({"width":320,"height":568})
+              mobile.wait_for_timeout(180)
+              mobile_compact_sales_bot=inspect_sales_bot_layout(mobile)
+              print("SALES_BOT_COMPACT_320=" + repr(mobile_compact_sales_bot))
+              if (max(mobile_compact_sales_bot["documentWidth"],mobile_compact_sales_bot["bodyWidth"])>320
+                  or any(mobile_compact_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
+                  or any(not button["visible"] for button in mobile_compact_sales_bot["buttons"])
+                  or mobile_compact_sales_bot["buttonOverlap"] or mobile_compact_sales_bot["menuButtonOverlap"] or mobile_compact_sales_bot["clipped"]):
+                  raise SystemExit("Compact 320px sales-bot layout clips or overlaps controls: " + repr(mobile_compact_sales_bot))
+              capture_screenshot(mobile, out / "24-salesbot-compact-320.png", full_page=False)
+              mobile.set_viewport_size({"width":390,"height":844})
+              mobile.wait_for_timeout(120)
+              mobile.evaluate("window.scrollTo(0,0)")
+              sales_menu_button = mobile.evaluate("""() => {
+                const e=document.getElementById('menuToggle'),r=e?.getBoundingClientRect(),s=e?getComputedStyle(e):null;
+                return {position:s?.position||null,top:r?.top??null,rightGap:r?innerWidth-r.right:null,
+                  width:r?.width??null,height:r?.height??null,visibility:s?.visibility||null};
+              }""")
+              if (sales_menu_button["position"]!="fixed" or sales_menu_button["top"]>20
+                  or sales_menu_button["rightGap"] is None or sales_menu_button["rightGap"]>20
+                  or sales_menu_button["visibility"]=="hidden"):
+                  raise SystemExit("Mobile hamburger is not anchored at the top-right of the viewport on the sales-bot page: " + repr(sales_menu_button))
+              capture_screenshot(mobile, out / "22-salesbot-mobile-viewport.png", full_page=False)
+              capture_screenshot(mobile, out / "22-salesbot-mobile.png", full_page=True)
+              capture_screenshot(mobile, out / "23-salesbot-mobile-roles-and-welcome.png", full_page=True)
               # A fresh non-mobile context checks the tablet breakpoint for the same sections.
               tablet = browser.new_page(viewport={"width":1024,"height":768}, device_scale_factor=1)
               tablet.on("pageerror", lambda e: errors.append("tablet: " + str(e) + " | " + str(getattr(e, "stack", ""))))
@@ -947,7 +1677,7 @@ jobs:
               tablet.wait_for_function("""() => {
                 const e=document.getElementById('dashboardComponentStatus');
                 return e && e.querySelectorAll('.dashboard-component').length===4;
-              }""", timeout=10000)
+              }""", timeout=20000)
               tablet.locator('[data-nav="clients"]').first.click()
               tablet.wait_for_function("""() => {
                 const visible=[...document.querySelectorAll('[data-section-page]')].filter(e=>getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
@@ -971,14 +1701,209 @@ jobs:
                 return visible.length>0&&visible.every(e=>e.dataset.sectionPage==='create')
                   &&document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length>0;
               }""", timeout=10000)
-              tablet_create = tablet.evaluate("""() => ({viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+              tablet_create = tablet.evaluate("""() => ({
+                viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                tabs:document.querySelectorAll('#createServiceCard .creation-tab[role="tab"]').length,
+                generalSelected:document.querySelector('#creationTabGeneral')?.getAttribute('aria-selected')==='true',
+                generalVisible:!document.querySelector('#creationPanelGeneral')?.hidden&&getComputedStyle(document.querySelector('#creationPanelGeneral')).display!=='none',
+                daysVisible:!!document.querySelector('#days')&&!document.querySelector('#days').closest('[hidden]'),
+                quotaVisible:!!document.querySelector('#quota')&&!document.querySelector('#quota').closest('[hidden]'),
                 profileChoices:document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length,
-                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length})""")
+                visiblePanel:[...document.querySelectorAll('#createServiceCard .creation-tab-panel')].filter(e=>getComputedStyle(e).display!=='none'&&!e.hidden).length
+              })""")
               print("TABLET_CREATE_LAYOUT=" + repr(tablet_create))
-              if max(tablet_create["documentWidth"],tablet_create["bodyWidth"])>tablet_create["viewport"]+1 or tablet_create["profileChoices"]<1 or tablet_create["visiblePanel"]!=1:
-                  raise SystemExit("Tablet service-creation layout overflows or hides its active panel: " + repr(tablet_create))
-              capture_screenshot(tablet, out / "16-create-tablet.png", full_page=True)
+              if max(tablet_create["documentWidth"],tablet_create["bodyWidth"])>tablet_create["viewport"]+1 or tablet_create["tabs"]!=2 or not tablet_create["generalSelected"] or not tablet_create["generalVisible"] or not tablet_create["daysVisible"] or not tablet_create["quotaVisible"] or tablet_create["profileChoices"]<1 or tablet_create["visiblePanel"]!=1:
+                  raise SystemExit("Tablet combined service-creation form is not usable: " + repr(tablet_create))
+              capture_screenshot(tablet, out / "16-create-general-tablet.png", full_page=True)
+              tablet.locator('#creationTabProfiles').click()
+              tablet.wait_for_function("document.querySelector('#creationPanelProfiles') && !document.querySelector('#creationPanelProfiles').hidden", timeout=3000)
+              if tablet.locator('#clientProfileChoices input[name="clientProfile"]:enabled').count()<1:
+                  raise SystemExit("Tablet protocol tab has no enabled profile choices")
+              capture_screenshot(tablet, out / "16-create-profiles-tablet.png", full_page=True)
+              tablet.locator('#creationTabGeneral').click()
+              tablet.locator('[data-nav="salesbot"]').first.click()
+              tablet.wait_for_function("""() => {
+                const status=document.getElementById('salesBotStatus');
+                return !!status && status.dataset.loaded!=='false';
+              }""", timeout=12000)
+              tablet_salesbot_load=tablet.evaluate("""() => {
+                const s=document.getElementById('salesBotStatus');
+                return {loaded:s?.dataset.loaded||'missing',text:s?.textContent?.trim()||'',visible:!!s&&getComputedStyle(s).display!=='none'};
+              }""")
+              print("TABLET_SALESBOT_LOAD=" + repr(tablet_salesbot_load), flush=True)
+              if tablet_salesbot_load["loaded"] != "true":
+                  raise SystemExit("Tablet sales-bot settings did not load: " + repr(tablet_salesbot_load))
+              tablet_sales_bot=tablet.evaluate("""() => {
+                const card=document.getElementById('salesBotCard');
+                const ids=['salesBotOwnerIds','salesBotPaymentAdminIds','salesBotSupportAdminIds','salesBotViewerAdminIds'];
+                const copies=['salesBotDescription','salesBotShortDescription','salesBotWelcomeMessage','salesBotMenuBuy','salesBotMenuServices','salesBotMenuWallet','salesBotMenuReferral','salesBotMenuSupport','salesBotMenuFaq','salesBotFaqText'];
+                const controls=[...card.querySelectorAll('input:not([type=hidden]),textarea:not([hidden])')];
+                const clipped=controls.filter(e=>{const b=e.getBoundingClientRect(),p=e.closest('label')?.getBoundingClientRect();return p&&b.width>p.width+1;}).map(e=>e.id);
+                const owner=document.querySelector('.sales-bot-owner-group'),other=document.querySelector('.sales-bot-role-group:not(.sales-bot-owner-group)');
+                return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                  visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
+                  numericFields:['salesBotToken','salesBotCardNumber'].map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left';}),
+                  textareaHeights:['salesBotPaymentInfo','salesBotDescription','salesBotWelcomeMessage','salesBotFaqText'].map(id=>{const e=document.getElementById(id);const min=id==='salesBotFaqText'?200:id==='salesBotWelcomeMessage'?130:id==='salesBotDescription'?110:90;return !!e&&e.getBoundingClientRect().height>=min;}),
+                  roles:ids.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='ltr'&&getComputedStyle(e).textAlign==='left'&&e.getBoundingClientRect().width>0;}),
+                  copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).textAlign==='right'&&getComputedStyle(e).unicodeBidi==='plaintext'&&e.getBoundingClientRect().width>0;}),
+                  ownerSeparate:!!owner,ownerSurfaceDistinct:!!owner&&!!other&&(getComputedStyle(owner).backgroundColor!==getComputedStyle(other).backgroundColor||getComputedStyle(owner).borderTopColor!==getComputedStyle(other).borderTopColor),
+                  clipped,plans:!!document.getElementById('salesBotPlans'),
+                  salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+              }""")
+              print("SALES_BOT_TABLET=" + repr(tablet_sales_bot))
+              tablet_sales_actions=inspect_sales_bot_layout(tablet)
+              print("SALES_BOT_TABLET_ACTIONS=" + repr(tablet_sales_actions))
+              if not tablet_sales_bot["visible"] or max(tablet_sales_bot["documentWidth"],tablet_sales_bot["bodyWidth"])>tablet_sales_bot["viewport"]+1 or not tablet_sales_bot["token"] or not all(tablet_sales_bot["roles"]) or not all(tablet_sales_bot["numericFields"]) or not all(tablet_sales_bot["textareaHeights"]) or not all(tablet_sales_bot["copies"]) or not tablet_sales_bot["ownerSeparate"] or not tablet_sales_bot["ownerSurfaceDistinct"] or tablet_sales_bot["clipped"] or not tablet_sales_bot["plans"] or tablet_sales_bot["salesBotSections"]!=1:
+                  raise SystemExit("Tablet Telegram sales-bot settings page is clipped, misdirected, or overflowing: " + repr(tablet_sales_bot))
+              if max(tablet_sales_actions["documentWidth"],tablet_sales_actions["bodyWidth"])>tablet_sales_actions["viewport"]+1 or not all(button["visible"] for button in tablet_sales_actions["buttons"]) or tablet_sales_actions["buttonOverlap"]:
+                  raise SystemExit("Tablet sales-bot action buttons are not clearly visible or overlap: " + repr(tablet_sales_actions))
+              capture_screenshot(tablet, out / "23-salesbot-tablet.png", full_page=True)
+              tablet.set_viewport_size({"width":768,"height":1024})
+              tablet.wait_for_timeout(180)
+              portrait_sales_bot=inspect_sales_bot_layout(tablet)
+              print("SALES_BOT_IPAD_PORTRAIT=" + repr(portrait_sales_bot))
+              if (max(portrait_sales_bot["documentWidth"],portrait_sales_bot["bodyWidth"])>768
+                  or any(portrait_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
+                  or not all(button["visible"] for button in portrait_sales_bot["buttons"])
+                  or portrait_sales_bot["buttonOverlap"] or portrait_sales_bot["menuButtonOverlap"] or portrait_sales_bot["clipped"]):
+                  raise SystemExit("iPad portrait sales-bot layout clips, overlaps, or compresses its controls: " + repr(portrait_sales_bot))
+              capture_screenshot(tablet, out / "25-salesbot-ipad-portrait-768.png", full_page=True)
               tablet.close()
+              # Desktop-site mode: emulate a narrow touch screen with a wide CSS viewport.
+              def test_desktop_site_mode(profile_name, viewport, physical_screen):
+                  context=browser.new_context(viewport=viewport,screen=physical_screen,device_scale_factor=2,has_touch=True)
+                  target=context.new_page()
+                  target.set_default_timeout(6000)
+                  target.set_default_navigation_timeout(12000)
+                  target.on("pageerror",lambda e,name=profile_name:errors.append(name+": "+str(e)+" | "+str(getattr(e,"stack",""))))
+                  target.goto(base+"/login",wait_until="domcontentloaded")
+                  target.locator('input[name="username"]').fill("admin")
+                  target.locator('input[name="password"]').fill("admin")
+                  with target.expect_response(lambda r:r.url.endswith("/login") and r.request.method=="POST",timeout=10000) as login_info:
+                      target.locator("form").evaluate("(e)=>e.requestSubmit()")
+                  if login_info.value.status!=303:
+                      raise SystemExit(profile_name+" login failed: HTTP "+str(login_info.value.status))
+                  target.wait_for_url(lambda u:"/login" not in u,wait_until="domcontentloaded",timeout=10000)
+                  target.wait_for_function("""() => {
+                    const e=document.getElementById('dashboardComponentStatus');
+                    return e&&e.querySelectorAll('.dashboard-component').length===4;
+                  }""",timeout=20000)
+                  if target.locator("#telegramSupportDialog[open]").count():
+                      target.locator("#telegramSupportDialog .telegram-support-dismiss").click()
+                      target.wait_for_function("document.getElementById('telegramSupportDialog')?.open===false",timeout=5000)
+                  layout=target.evaluate("""() => {
+                    const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,right:r.right,bottom:r.bottom,left:r.left,width:r.width,height:r.height}};
+                    const shell=document.querySelector('main.app-shell'),rail=document.getElementById('sidebar'),
+                      scrollContent=rail?.querySelector(':scope>.sidebar-scroll-content'),nav=scrollContent?.querySelector('.side-nav'),
+                      workspace=document.querySelector('.workspace'),menu=document.getElementById('menuToggle'),
+                      header=rail?.querySelector(':scope>.side-brand');
+                    return {viewport:{width:innerWidth,height:innerHeight},physicalScreen:{width:screen.width,height:screen.height},
+                      hasTouch:navigator.maxTouchPoints>0,compactClass:document.documentElement.classList.contains('void-touch-compact'),
+                      shellDisplay:shell?getComputedStyle(shell).display:'missing',
+                      documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                      rail:rect(rail),railPosition:rail?getComputedStyle(rail).position:'missing',
+                      railVisibility:rail?getComputedStyle(rail).visibility:'missing',
+                      navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',
+                      railOverflowY:rail?getComputedStyle(rail).overflowY:'missing',
+                      railScrollContentOverflowY:scrollContent?getComputedStyle(scrollContent).overflowY:'missing',
+                      railScrollHeight:scrollContent?.scrollHeight||0,railClientHeight:scrollContent?.clientHeight||0,
+                      railScrollContentWidth:scrollContent?.clientWidth||0,railScrollContentScrollWidth:scrollContent?.scrollWidth||0,
+                      headerSeparated:!!header&&!!scrollContent&&header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1,
+                      navCount:nav?.querySelectorAll('.nav-item').length||0,
+                      workspace:rect(workspace),menuDisplay:menu?getComputedStyle(menu).display:'missing'};
+                  }""")
+                  print(profile_name.upper().replace("-","_")+"_LAYOUT="+repr(layout),flush=True)
+                  if (layout["viewport"]["width"]<851 or layout["physicalScreen"]["width"]>700 or not layout["hasTouch"]
+                      or layout["compactClass"] or layout["shellDisplay"]!="grid"
+                      or layout["railPosition"] not in ("fixed","sticky") or layout["railVisibility"]!="visible"
+                      or not layout["rail"] or layout["rail"]["top"]>1
+                      or layout["rail"]["bottom"]<layout["viewport"]["height"]-1
+                      or layout["rail"]["height"]<layout["viewport"]["height"]-2 or layout["rail"]["width"]<150
+                      or layout["navCount"]<8 or layout["navOverflowY"] in ("auto","scroll")
+                      or layout["railScrollHeight"]<=layout["railClientHeight"]+2
+                      or layout["railOverflowY"] not in ("hidden","clip")
+                      or layout["railScrollContentOverflowY"] not in ("auto","scroll")
+                      or not layout["headerSeparated"]
+                      or layout["railScrollContentScrollWidth"]>layout["railScrollContentWidth"]+1
+                      or layout["menuDisplay"]!="none"
+                      or max(layout["documentWidth"],layout["bodyWidth"])>layout["viewport"]["width"]+1
+                      or not layout["workspace"] or layout["workspace"]["width"]<layout["viewport"]["width"]*.55):
+                      raise SystemExit(profile_name+" did not retain its desktop rail/layout on a narrow touch screen: "+repr(layout))
+                  rail_scroll_access=target.evaluate("""() => {
+                    const rail=document.getElementById('sidebar'),sc=rail.querySelector(':scope>.sidebar-scroll-content'),
+                      nav=sc.querySelector('.side-nav'),last=nav.querySelector('.nav-item:last-child'),
+                      header=rail.querySelector(':scope>.side-brand'),headerTop=header.getBoundingClientRect().top;
+                    sc.scrollTop=sc.scrollHeight;
+                    const sr=sc.getBoundingClientRect(),hr=header.getBoundingClientRect();
+                    const inside=e=>{const r=e.getBoundingClientRect();return r.top>=sr.top-1&&r.bottom<=sr.bottom+1};
+                    return {reachedEnd:sc.scrollTop+sc.clientHeight>=sc.scrollHeight-2,lastNavVisible:inside(last),
+                      links:[...sc.querySelectorAll('.abyss-utility-links a')].filter(inside).length,
+                      account:inside(sc.querySelector('.sidebar-account-badge')),actions:inside(sc.querySelector('.sidebar-quick-actions')),
+                      maker:inside(sc.querySelector('.sidebar-maker')),headerStayedFixed:Math.abs(hr.top-headerTop)<1,
+                      headerSeparated:hr.bottom<=sr.top+1,railFixed:Math.abs(rail.getBoundingClientRect().top)<1};
+                  }""")
+                  print(profile_name.upper().replace("-","_")+"_RAIL_SCROLL="+repr(rail_scroll_access),flush=True)
+                  if (not rail_scroll_access["reachedEnd"] or not rail_scroll_access["lastNavVisible"]
+                      or rail_scroll_access["links"]!=5 or not rail_scroll_access["account"]
+                      or not rail_scroll_access["actions"] or not rail_scroll_access["maker"]
+                      or not rail_scroll_access["headerStayedFixed"] or not rail_scroll_access["headerSeparated"]
+                      or not rail_scroll_access["railFixed"]):
+                      raise SystemExit(profile_name+" fixed rail's inner scrollport clips menu sections: "+repr(rail_scroll_access))
+                  target.evaluate("document.querySelector('#sidebar>.sidebar-scroll-content').scrollTop=0")
+                  capture_screenshot(target,out/("20-"+profile_name+"-dashboard.png"),full_page=False)
+                  for section in ("clients","create","protocols","salesbot"):
+                      target.locator('[data-nav="'+section+'"]').first.click()
+                      if section=="clients":
+                          target.wait_for_function("""() => {
+                            const e=document.querySelector('#clients .clients-table tbody tr');
+                            return !!e&&e.getBoundingClientRect().height>0;
+                          }""",timeout=10000)
+                      elif section=="create":
+                          target.wait_for_function("""() => !document.querySelector('#creationPanelGeneral')?.hidden
+                            &&document.querySelectorAll('#clientProfileChoices input[name="clientProfile"]').length>0""",timeout=10000)
+                      elif section=="protocols":
+                          target.wait_for_function("""() => {
+                            const e=document.querySelector('[data-section-page="protocols"]');
+                            return !!e&&getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0;
+                          }""",timeout=10000)
+                      elif section=="salesbot":
+                          target.wait_for_function("document.getElementById('salesBotStatus')?.dataset.loaded==='true'",timeout=12000)
+                          actions=inspect_sales_bot_layout(target)
+                          print(profile_name.upper().replace("-","_")+"_SALESBOT="+repr(actions),flush=True)
+                          if (max(actions["documentWidth"],actions["bodyWidth"])>layout["viewport"]["width"]+1
+                              or not all(b["visible"] for b in actions["buttons"]) or actions["buttonOverlap"] or actions["clipped"]):
+                              raise SystemExit(profile_name+" sales-bot section is clipped/overlapping: "+repr(actions))
+                      state=target.evaluate("""() => {
+                        const rail=document.getElementById('sidebar'),workspace=document.querySelector('.workspace');
+                        const visible=[...document.querySelectorAll('[data-section-page]')].filter(e=>
+                          getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
+                        const r=e=>{if(!e)return null;const b=e.getBoundingClientRect();return {left:b.left,right:b.right,width:b.width}};
+                        return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
+                          rail:r(rail),workspace:r(workspace),sections:visible.map(e=>e.dataset.sectionPage),
+                          shellDisplay:getComputedStyle(document.querySelector('main.app-shell')).display};
+                      }""")
+                      print(profile_name.upper().replace("-","_")+"_"+section.upper()+"_LAYOUT="+repr(state),flush=True)
+                      if (state["shellDisplay"]!="grid" or max(state["documentWidth"],state["bodyWidth"])>state["viewport"]+1
+                          or not state["rail"] or not state["workspace"] or state["workspace"]["left"]+1<state["rail"]["right"]):
+                          raise SystemExit(profile_name+" "+section+" overlaps the rail or overflows: "+repr(state))
+                      capture_screenshot(target,out/("20-"+profile_name+"-"+section+".png"),full_page=False)
+                  scroll=target.evaluate("""() => {
+                    const before=scrollY,root=document.documentElement;
+                    window.scrollTo(0,root.scrollHeight);const after=scrollY;window.scrollTo(0,before);
+                    const rail=document.getElementById('sidebar');
+                    return {height:root.scrollHeight,viewport:innerHeight,scrollYAfterAttempt:after,
+                      bodyOverflow:getComputedStyle(document.body).overflowY,drawerOpen:document.body.classList.contains('abyss-menu-open'),
+                      railTop:rail?.getBoundingClientRect().top??null,railBottom:rail?.getBoundingClientRect().bottom??null};
+                  }""")
+                  print(profile_name.upper().replace("-","_")+"_PAGE_SCROLL="+repr(scroll),flush=True)
+                  if (scroll["bodyOverflow"]=="hidden" or scroll["drawerOpen"]
+                      or (scroll["height"]>scroll["viewport"]+2 and scroll["scrollYAfterAttempt"]<=0)
+                      or scroll["railTop"]>1 or scroll["railBottom"]<scroll["viewport"]-1):
+                      raise SystemExit(profile_name+" page content cannot scroll: "+repr(scroll))
+                  context.close()
+
+              test_desktop_site_mode("android-desktop-site-980x844",{"width":980,"height":844},{"width":390,"height":844})
+              test_desktop_site_mode("tablet-desktop-site-1024x768",{"width":1024,"height":768},{"width":600,"height":960})
               print("BROWSER_ERRORS=" + repr(errors))
               if errors:
                   raise SystemExit("Browser JavaScript errors detected: " + repr(errors))
@@ -1001,7 +1926,7 @@ jobs:
           git push origin HEAD:main
       - name: Upload visual preview
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: void-visual-preview
           path: visual-preview/

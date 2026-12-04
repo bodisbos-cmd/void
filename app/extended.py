@@ -1,6 +1,8 @@
 from __future__ import annotations
 import asyncio
-import hashlib, hmac, io, json, os, shutil, sqlite3, tempfile, time, zipfile, secrets, uuid, http.client, socket, subprocess
+import hashlib, hmac, io, json, os, shutil, sqlite3, tempfile, time, zipfile, secrets, uuid, http.client, socket
+import subprocess  # nosec B404
+import statistics
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -18,6 +20,37 @@ def _global(panel, name):
     namespace=getattr(panel,"_globals",None)
     if isinstance(namespace,dict) and name in namespace: return namespace[name]
     return getattr(panel,name,None)
+
+def _validated_origin(value):
+    value=str(value or "").strip().rstrip("/")
+    if not value:
+        return None
+    try:
+        parsed=urlsplit(value)
+        port=parsed.port
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http","https"} or not parsed.hostname:
+        return None
+    if parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
+        return None
+    if port is not None and not 1 <= port <= 65535:
+        return None
+    if any(char.isspace() for char in value):
+        return None
+    return value
+
+
+def _diagnostic_base_url(panel):
+    """Use only server-configured public origins; never trust a request Host header."""
+    configured=_validated_origin(_global(panel,"BASE_URL"))
+    if configured:
+        return configured
+    domain=str(_global(panel,"PUBLIC_DOMAIN") or "").strip()
+    if not domain:
+        return None
+    candidate=domain if "://" in domain else "https://"+domain
+    return _validated_origin(candidate)
 
 def _db_path(panel):
     return Path(_global(panel, "DB_PATH"))
@@ -106,108 +139,132 @@ def _metrics(p):
       "traffic_bytes_per_second":speed,"recorded_traffic_bytes":total_bytes,
       "clients_total":len(rows),"clients_active":sum(bool(x["enabled"]) for x in rows),
       "xray_installed":Path(_global(p,"XRAY_BIN")).exists(),"xray_running":bool(_global(p,"xray_proc") and _global(p,"xray_proc").poll() is None),
-      "metrics_scope":"container"}
+      "metrics_scope":"container","server_location":_global(p,"SERVER_LOCATION") or {"country":"نامشخص","flag":"🌐","source":"unavailable"},"server_location_flag":_global(p,"ABYSS_LOCATION_FLAG") or "🌐"}
     _HISTORY.append({k:snap[k] for k in ("at","cpu_percent","memory_used_percent","traffic_bytes_per_second")})
     del _HISTORY[:-60]
     return snap
 
-def _probe_profile(profile):
+def _probe_profile_once(profile, base_url=None):
     started=time.monotonic()
     result={"key":profile["key"],"label":profile["label"],"path":profile["path"],
       "port":profile["port"],"network":profile["network"],"mode":profile.get("mode"),
       "protocol":profile.get("protocol","vless"),"enabled":profile.get("enabled",True),"experimental":bool(profile.get("experimental",False)),
       "latency_ms":None,"listener_latency_ms":None,"route_latency_ms":None,"probe_duration_ms":None,
       "http_status":None,"route_ok":False,"listener_ok":False,"handshake_ok":None,
-      "tunnel_tested":False,"error":None}
+      "tunnel_tested":False,"error":None,"measurement_type":"server_local_route_response"}
     if not result["enabled"]:
-        result["status"]="disabled"
-        result["hint"]="این پروفایل در تنظیمات داشبورد غیرفعال است."
+        result["status"]="disabled"; result["hint"]="این پروفایل در تنظیمات داشبورد غیرفعال است."
         result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
-        result["latency_ms"]=result["probe_duration_ms"]
         return result
-
     listener_started=time.monotonic()
     try:
-        with socket.create_connection(("127.0.0.1",int(profile["port"])),timeout=0.5):
-            result["listener_ok"]=True
+        with socket.create_connection(("127.0.0.1",int(profile["port"])),timeout=0.6): result["listener_ok"]=True
     except (TimeoutError,OSError) as exc:
         result["listener_error"]=str(exc)[:100]
-    finally:
-        result["listener_latency_ms"]=round((time.monotonic()-listener_started)*1000,1)
-
-    if profile["network"]=="raw":
-        result["route_latency_ms"]=result["listener_latency_ms"]
-        result["route_ok"]=bool(result["listener_ok"])
-        result["status"]="listener_reachable_tunnel_unverified" if result["listener_ok"] else "listener_missing"
-        result["hint"]="Listener TCP مستقیم در دسترس است؛ این بررسی handshake REALITY یا سرعت تونل از دستگاه کاربر را آزمایش نمی‌کند."
+    result["listener_latency_ms"]=round((time.monotonic()-listener_started)*1000,1)
+    if not result["listener_ok"]:
+        result["status"]="listener_missing"; result["hint"]="پورت داخلی Xray پاسخ نمی‌دهد؛ وضعیت هسته و پروفایل را بررسی کن."
         result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
-        result["latency_ms"]=result["route_latency_ms"]
         return result
-
-    connection=None
+    if profile["network"]=="raw":
+        proxy_host=str(profile.get("tcp_proxy_domain") or "").strip()
+        try: proxy_port=int(profile.get("tcp_proxy_port") or 0)
+        except (TypeError,ValueError): proxy_port=0
+        if not proxy_host or not 1<=proxy_port<=65535:
+            result["status"]="latency_unavailable"
+            result["hint"]="listener داخلی در دسترس است، اما نشانی عمومی TCP Proxy برای تخمین تأخیر ثبت نشده است؛ عدد محلی به‌عنوان پینگ نمایش داده نمی‌شود."
+            result["measurement_type"]="server_local_listener_tcp"
+            result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
+            return result
+        public_started=time.monotonic()
+        try:
+            with socket.create_connection((proxy_host,proxy_port),timeout=2.5):
+                result["route_ok"]=True
+            result["route_latency_ms"]=round((time.monotonic()-public_started)*1000,1)
+            result["status"]="route_reachable_tunnel_unverified"
+            result["measurement_type"]="server_public_tcp_proxy_connect"
+            result["hint"]="زمان اتصال TCP از سمت سرور به دامنه و پورت عمومی Railway اندازه‌گیری شده؛ این handshake REALITY یا پینگ گوشی نیست."
+        except (TimeoutError,OSError) as exc:
+            result["route_latency_ms"]=round((time.monotonic()-public_started)*1000,1)
+            result["error"]="TCP Proxy did not respond: "+str(exc)[:120]
+            result["status"]="gateway_error"
+            result["hint"]="TCP Proxy عمومی از سمت سرور پاسخ نداد؛ دامنه، پورت و وضعیت Railway TCP Proxy را بررسی کن."
+        result["latency_ms"]=result["route_latency_ms"]
+        result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
+        return result
+    parsed=urlsplit(str(base_url or ""))
+    host=parsed.hostname
+    use_public=bool(host and host not in {"testserver","localhost","127.0.0.1","::1"} and parsed.scheme in {"http","https"})
+    if use_public:
+        port=parsed.port or (443 if parsed.scheme=="https" else 80)
+        connection=http.client.HTTPSConnection(host,port=port,timeout=2.0) if parsed.scheme=="https" else http.client.HTTPConnection(host,port=port,timeout=2.0)
+        route_path=(parsed.path.rstrip("/") if parsed.path else "")+profile["path"]
+        request_headers={"Host":parsed.netloc,"Connection":"close"}
+        result["measurement_type"]="server_public_endpoint_round_trip"
+    else:
+        connection=http.client.HTTPConnection("127.0.0.1",8080,timeout=1.2)
+        route_path=profile["path"]; request_headers={"Host":"localhost","Connection":"close"}
+        result["measurement_type"]="server_local_route_response"
     route_started=time.monotonic()
     try:
-        connection=http.client.HTTPConnection("127.0.0.1",8080,timeout=1.0)
-        request_headers={"Host":"localhost","Connection":"close"}
-        # Exercise a real HTTP/1.1 upgrade handshake. Merely sending Upgrade
-        # without the required WebSocket key/version can produce an error that
-        # the old probe incorrectly counted as a healthy route.
         if profile["network"] in {"ws","httpupgrade"}:
-            request_headers.update({
-                "Connection":"Upgrade",
-                "Upgrade":"websocket",
-                "Sec-WebSocket-Key":"dGhlIHNhbXBsZSBub25jZQ==",
-                "Sec-WebSocket-Version":"13",
-            })
-        connection.request("GET",profile["path"],headers=request_headers)
-        response=connection.getresponse()
-        result["http_status"]=response.status
+            request_headers.update({"Connection":"Upgrade","Upgrade":"websocket","Sec-WebSocket-Key":"dGhlIHNhbXBsZSBub25jZQ==","Sec-WebSocket-Version":"13"})
+        connection.request("GET",route_path,headers=request_headers)
+        response=connection.getresponse(); result["http_status"]=response.status
         result["route_latency_ms"]=round((time.monotonic()-route_started)*1000,1)
-
         if profile["network"] in {"ws","httpupgrade"}:
-            result["handshake_ok"]=response.status==101
-            result["route_ok"]=result["handshake_ok"]
+            result["handshake_ok"]=response.status==101; result["route_ok"]=result["handshake_ok"]
         else:
-            # XHTTP needs a protocol-aware client/body to prove a tunnel. Here
-            # only reject server/gateway errors; any success remains explicitly
-            # a local route check, never a real tunnel or carrier ping.
-            result["route_ok"]=200 <= response.status < 500
+            result["route_ok"]=200<=response.status<500
     except (http.client.HTTPException,TimeoutError,OSError) as exc:
         result["error"]="Gateway/route did not respond: "+str(exc)[:120]
+        result["route_latency_ms"]=round((time.monotonic()-route_started)*1000,1)
     finally:
-        if result["route_latency_ms"] is None:
-            result["route_latency_ms"]=round((time.monotonic()-route_started)*1000,1)
-        if connection:
-            connection.close()
-
+        connection.close()
     status=result["http_status"]
-    if not result["listener_ok"]:
-        result["status"]="listener_missing"
-        result["hint"]="پورت داخلی Xray پاسخ نمی‌دهد؛ وضعیت اجرای Xray و تنظیمات این پروفایل را بررسی کن."
-    elif status is None or status>=500:
-        result["status"]="gateway_error"
-        result["hint"]="مسیر Nginx یا listener پاسخ سالم نداد؛ خطای مسیر و لاگ Xray را بررسی کن."
-    elif profile["network"] in {"ws","httpupgrade"} and not result["handshake_ok"]:
-        result["status"]="upgrade_handshake_failed"
-        result["hint"]=f"مسیر پاسخ HTTP {status} داد، اما handshake موردنیاز {profile['network']} با پاسخ 101 کامل نشد؛ مسیر Nginx، path و transport را بررسی کن."
-    elif not result["route_ok"]:
-        result["status"]="gateway_error"
-        result["hint"]="مسیر Nginx به این پروفایل پاسخ معتبر نداد؛ مسیر و proxy_pass را بررسی کن."
+    if not result["route_ok"]:
+        if status is None or status>=500:
+            result["status"]="gateway_error"; result["hint"]="مسیر عمومی یا داخلی به listener پاسخ سالم نداد؛ مسیر و لاگ Xray را بررسی کن."
+        else:
+            result["status"]="upgrade_handshake_failed"; result["hint"]=f"مسیر پاسخ HTTP {status} داد، اما handshake با پاسخ 101 کامل نشد."
     else:
         result["status"]="route_reachable_tunnel_unverified"
-        if result["network"]=="xhttp" and result["mode"] in {"stream-one","stream-up"}:
-            result["hint"]="مسیر و پورت داخلی در دسترس‌اند؛ اتصال واقعی را با کلاینت و شبکهٔ مقصد آزمایش کن. stream-up معمولاً سازگارتر از stream-one است."
-        elif result["protocol"]=="shadowsocks":
-            result["hint"]="باز بودن مسیر، سازگاری Shadowsocks 2022 و پلاگین WebSocket را اثبات نمی‌کند؛ با کلاینتی که v2ray-plugin و روش رمزنگاری را پشتیبانی کند تست کن."
-        else:
-            result["hint"]="مسیر وب و پورت داخلی پاسخ می‌دهند؛ تونل واقعی هنوز از اینجا تأیید نشده است."
-
-    result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
-    # Keep the existing field for API consumers, but define it as HTTP route
-    # response time rather than the combined listener + route probe duration.
+        result["hint"]="مسیر اتصال پاسخ داد؛ این نتیجه، عبور کامل تونل یا تجربهٔ شبکه از سمت گوشی را تضمین نمی‌کند."
     result["latency_ms"]=result["route_latency_ms"]
+    result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
     return result
 
+def _probe_profile(profile, base_url=None, sample_count=3):
+    """Three server-originated samples; median is a route estimate, never a device ping."""
+    started=time.monotonic(); samples=[]; successful=[]; results=[]
+    count=max(3,min(5,int(sample_count or 3)))
+    for _ in range(count):
+        current=_probe_profile_once(profile,base_url)
+        results.append(current)
+        latency=current.get("route_latency_ms")
+        if current.get("enabled") and isinstance(latency,(int,float)) and current.get("route_ok"):
+            samples.append(float(latency)); successful.append(current)
+    if not results: return {"key":profile.get("key"),"status":"probe_unavailable","route_ok":False}
+    best=successful[-1] if successful else results[-1]
+    result=dict(best)
+    ordered=sorted(samples)
+    median=round(statistics.median(ordered),1) if ordered else None
+    result["latency_ms"]=median; result["route_latency_ms"]=median
+    result["average_latency_ms"]=round(sum(samples)/len(samples),1) if samples else None
+    result["min_latency_ms"]=round(min(samples),1) if samples else None
+    result["max_latency_ms"]=round(max(samples),1) if samples else None
+    result["jitter_ms"]=round(sum(abs(b-a) for a,b in zip(samples,samples[1:]))/(len(samples)-1),1) if len(samples)>1 else None
+    result["sample_count"]=count; result["successful_samples"]=len(samples)
+    result["sample_loss_percent"]=round(100*(count-len(samples))/count,1)
+    result["route_ok"]=len(samples)>=2
+    result["probe_duration_ms"]=round((time.monotonic()-started)*1000,1)
+    result["measurement_type"]=best.get("measurement_type","server_local_route_response")
+    result["measurement_label"]="تخمین تأخیر مسیر از سمت سرور"
+    if 0 < len(samples) < 2 and result.get("enabled"):
+        result["status"]="insufficient_samples"
+        result["hint"]="کمتر از دو نمونهٔ موفق دریافت شد؛ این مقدار برای ارزیابی پایداری کافی نیست."
+    result["tunnel_tested"]=False
+    return result
 def _xray_config_test(panel):
     binary=Path(str(_global(panel,"XRAY_BIN") or ""))
     config=Path(str(_global(panel,"XRAY_CONFIG") or ""))
@@ -216,8 +273,9 @@ def _xray_config_test(panel):
     if not config.is_file():
         return {"ok":False,"status":"config_missing","detail":"فایل تنظیمات Xray هنوز ساخته نشده است."}
     try:
+        # Uses the configured Xray binary with literal arguments; no shell is invoked.
         result=subprocess.run([str(binary),"run","-test","-config",str(config)],
-          capture_output=True,text=True,timeout=15)
+          capture_output=True,text=True,timeout=15)  # nosec B603
         detail=(result.stderr or result.stdout or "").strip()[-600:]
         return {"ok":result.returncode==0,"status":"valid" if result.returncode==0 else "invalid",
           "detail":detail or ("تنظیمات معتبر است." if result.returncode==0 else "Xray تنظیمات را رد کرد.")}
@@ -226,7 +284,8 @@ def _xray_config_test(panel):
 
 def _nginx_config_test():
     """Validate Nginx without writing to the live root-owned pid file."""
-    if not shutil.which("nginx"):
+    nginx_binary=shutil.which("nginx")
+    if not nginx_binary:
         return {"installed":False,"ok":None,"error":None}
     try:
         live_config=Path("/etc/nginx/nginx.conf")
@@ -244,9 +303,10 @@ def _nginx_config_test():
             probe_config.write_text(
                 "pid "+str(temp_path/"nginx-diagnostics.pid")+";\n"+"\n".join(lines)+"\n",
                 encoding="utf-8")
+            # nginx_binary is the resolved executable path; arguments are fixed.
             result=subprocess.run(
-                ["nginx","-t","-c",str(probe_config)],
-                capture_output=True,text=True,timeout=8)
+                [nginx_binary,"-t","-c",str(probe_config)],
+                capture_output=True,text=True,timeout=8)  # nosec B603
             output="\n".join(part.strip() for part in (result.stdout,result.stderr) if part and part.strip())
             ok=result.returncode==0
             return {"installed":True,"ok":ok,
@@ -256,17 +316,41 @@ def _nginx_config_test():
 
 def _download_items():
     return [
-      ("Hiddify · Google Play (Android)","https://play.google.com/store/apps/details?id=app.hiddify.com"),
-      ("Hiddify · App Store (iPhone/iPad)","https://apps.apple.com/app/hiddify-proxy-vpn/id6596777532"),
-      ("v2rayNG · GitHub (Android)","https://github.com/2dust/v2rayNG/releases"),
-      ("Hiddify · GitHub (Android/Desktop)","https://github.com/hiddify/hiddify-app/releases"),
-      ("NekoBox · GitHub (Android)","https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"),
-      ("v2rayN · GitHub (Windows)","https://github.com/2dust/v2rayN/releases")]
+      ("Hiddify · Android / Google Play","https://play.google.com/store/apps/details?id=app.hiddify.com"),
+      ("Hiddify · iPhone / iPad App Store","https://apps.apple.com/app/hiddify-proxy-vpn/id6596777532"),
+      ("Hiddify · Windows / macOS / Linux · Official releases","https://github.com/hiddify/hiddify-app/releases"),
+      ("Hiddify · راهنمای رسمی نصب برای همه سیستم‌عامل‌ها","https://hiddify.com/app/How-to-install-Hiddify-app/"),
+      ("Happ · Android · APK پایدار رسمی","https://github.com/Happ-proxy/happ-android/releases/latest/download/Happ.apk"),
+      ("Happ · iPhone / iPad · App Store","https://apps.apple.com/us/app/happ-proxy-utility/id6504287215"),
+      ("Happ · Windows / macOS / Linux · دانلود رسمی","https://www.happ.su/main"),
+      ("V2BOX · Android / iOS · سایت رسمی و لینک فروشگاه‌ها","https://v2box.app/"),
+      ("V2BOX · iPhone / iPad · App Store","https://apps.apple.com/us/app/v2box-v2ray-client/id6446814690"),
+      ("v2rayNG · Android · GitHub رسمی","https://github.com/2dust/v2rayNG/releases"),
+      ("NekoBox · Android · GitHub رسمی","https://github.com/MatsuriDayo/NekoBoxForAndroid/releases"),
+      ("v2rayN · Windows / macOS / Linux · GitHub رسمی","https://github.com/2dust/v2rayN/releases"),
+      ("NapsternetV / NPV Tunnel · Android و iOS · سایت رسمی","https://npvtunnel.net/"),
+      ("NapsternetV · iPhone / iPad · App Store","https://apps.apple.com/us/app/napsternetv/id1629465476"),
+      ("DNSChanger · Android · Google Play","https://play.google.com/store/apps/details?id=com.frostnerd.dnschanger"),
+      ("Cisco Secure Client · صفحه دانلود رسمی Cisco (اشتراک Void را وارد نمی‌کند)","https://www.cisco.com/c/en/us/support/security/secure-client/series.html"),
+    ]
 
 def install_extended(app, namespace):
     p=type("PanelNamespace",(),namespace)
     p._globals=namespace
     _init(p)
+    try:
+        from app.sales_bot import install_sales_bot
+    except ModuleNotFoundError as import_error:
+        if import_error.name != "app":
+            raise
+        import importlib.util
+        sales_bot_spec=importlib.util.spec_from_file_location("void_sales_bot",Path(__file__).with_name("sales_bot.py"))
+        if sales_bot_spec is None or sales_bot_spec.loader is None:
+            raise RuntimeError("Could not load Telegram sales bot module")
+        sales_bot_module=importlib.util.module_from_spec(sales_bot_spec)
+        sales_bot_spec.loader.exec_module(sales_bot_module)
+        install_sales_bot=sales_bot_module.install_sales_bot
+    install_sales_bot(app,p)
 
     @app.get("/api/admin/users")
     async def list_admin_users(request:Request):
@@ -382,8 +466,30 @@ def install_extended(app, namespace):
         _admin(request,p)
         flags=p.get_profile_flags()
         profiles=[dict(profile,enabled=bool(flags.get(profile["key"],False))) for profile in p.PROFILES]
-        results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile) for profile in profiles))
-        return {"checks":results,"note":"این بررسی فقط پورت داخلی و پاسخ مسیر وب را می‌سنجد؛ پینگ یا تونل واقعی کاربر از اینجا قابل تأیید نیست."}
+        diagnostic_base_url=_diagnostic_base_url(p)
+        results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in profiles))
+        return {"checks":results,"note":"سه نمونه از سمت سرور اندازه‌گیری می‌شود. مقدار میانه، تخمین تأخیر مسیر عمومی همین سرور است؛ پینگ دستگاه یا سرعت کامل تونل نیست."}
+
+    @app.get("/api/system/health")
+    async def system_health(request:Request):
+        """Fast dashboard status: do not run the full multi-profile route diagnostics here."""
+        _admin(request,p)
+        proc=_global(p,"xray_proc")
+        installed=Path(str(_global(p,"XRAY_BIN") or "")).is_file()
+        running=bool(proc and proc.poll() is None)
+        nginx_probe=await asyncio.to_thread(_nginx_config_test)
+        # A successful authenticated request plus SELECT 1 verifies the dashboard DB path.
+        with p.db() as c:
+            c.execute("SELECT 1").fetchone()
+        return {
+            "nginx_installed":bool(nginx_probe["installed"]),
+            "nginx_ok":nginx_probe["ok"],
+            "nginx_error":nginx_probe["error"],
+            "xray_installed":installed,
+            "xray_running":running,
+            "database_ok":True,
+            "panel_ok":True,
+        }
 
     @app.get("/api/system/diagnostics")
     async def system_diagnostics(request:Request, carrier:str="mci"):
@@ -392,7 +498,8 @@ def install_extended(app, namespace):
             raise HTTPException(422,"Unsupported carrier")
         flags=p.get_profile_flags()
         profiles=[dict(profile,enabled=bool(flags.get(profile["key"],False))) for profile in p.PROFILES]
-        checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile) for profile in profiles))
+        diagnostic_base_url=_diagnostic_base_url(p)
+        checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in profiles))
         installed=Path(str(_global(p,"XRAY_BIN") or "")).is_file()
         proc=_global(p,"xray_proc")
         running=bool(proc and proc.poll() is None)
@@ -742,7 +849,8 @@ def install_extended(app, namespace):
         subscription_keys={item["key"] for item in links}
         enabled_profiles=[x["key"] for x in p.PROFILES if flags[x["key"]]]
         selected=[x for x in p.PROFILES if flags[x["key"]] and x["key"] in subscription_keys]
-        route_checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile) for profile in selected))
+        diagnostic_base_url=_diagnostic_base_url(p)
+        route_checks=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in selected))
         return {"ok":not expired and (remaining is None or remaining>0) and bool(links),
           "service_enabled":bool(client["enabled"]),"expiry_ok":not expired,"quota_ok":remaining is None or remaining>0,
           "xray_installed":Path(p.XRAY_BIN).exists(),"xray_running":bool(p.xray_proc and p.xray_proc.poll() is None),
@@ -750,7 +858,7 @@ def install_extended(app, namespace):
           "profile_count":len(links),"used_bytes":used,"remaining_bytes":remaining,"expires_at":expires,
           "route_checks":route_checks,
           "measurement_type":"server_route_response","is_device_ping":False,"is_speed_test":False,
-          "note":"These are approximate HTTP route-response times measured from the server. They cannot prove a working tunnel and are not device-side ping or download/upload speed measurements."}
+          "note":"Three server-originated samples are taken for each route; the median estimates the server-to-public-endpoint path when available, otherwise the local server route. This is not device-side ping or a full tunnel/speed test."}
 
     @app.get("/s/{token}/help",response_class=HTMLResponse)
     async def subscription_help(token:str):
@@ -779,18 +887,27 @@ def install_extended(app, namespace):
         try: body=b"".join([part async for part in response.body_iterator]).decode("utf-8")
         except Exception: return response
         if path=="/" and request.session.get("admin") is True:
-            css="""<style id="abyss-extra-css">#abyssMenuButton{position:fixed;z-index:1200;top:14px;left:14px;width:44px;height:44px;border:1px solid #2a4651;border-radius:13px;background:#101923;color:#8de8d6;font-size:23px;box-shadow:0 8px 28px #0006}#abyssDrawer{position:fixed;z-index:1199;inset:0 auto 0 0;width:min(290px,86vw);padding:76px 15px 20px;background:#0d131e;border-right:1px solid #2b3a4d;box-shadow:25px 0 90px #0008;transform:translateX(-105%);transition:transform .22s ease;overflow:auto}#abyssDrawer.open{transform:translateX(0)}#abyssDrawer h3{color:#8de8d6;letter-spacing:.12em;font-size:12px;padding:0 10px}#abyssDrawer button{display:block;width:100%;text-align:right;margin:5px 0;padding:12px;border-radius:10px;background:#111c28;border:1px solid #263749;color:#e6eef8}#abyssShade{display:none;position:fixed;inset:0;z-index:1198;background:#02050bc7;backdrop-filter:blur(3px)}#abyssShade.open{display:block}.extra-grid{display:contents}.extra-box{background:#101622;border:1px solid #273749;border-radius:14px;padding:15px;min-width:0}.extra-box h3{font-size:15px;margin:0 0 10px}.extra-box p{color:#94a6ba;font-size:12px;line-height:1.8}.extra-box input,.extra-box select{width:100%;margin:5px 0;background:#090e17;color:#eef4ff;border:1px solid #2a3548;border-radius:8px;padding:10px}.extra-box button{margin:5px 3px 0 0}.metric-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.metric-pill{padding:10px;border:1px solid #273749;border-radius:10px;background:#0b111b}.metric-pill small{display:block;color:#91a3b4}.metric-pill b{font-size:18px}.gauge-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;justify-items:center;margin:18px 0}.gauge-item{display:grid;justify-items:center;gap:8px;min-width:0;text-align:center}.gauge-item small{color:#9aabc0;font-size:11px}.gauge{--value:0;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#76e4d1 calc(var(--value)*1%),#263748 0);position:relative;transition:background .45s ease}.gauge:before{content:'';position:absolute;inset:7px;border-radius:50%;background:#101622;border:1px solid #263749}.gauge span{position:relative;z-index:1;font-size:12px;font-weight:800;color:#e8f6f4}@media(max-width:600px){.gauge-row{grid-template-columns:repeat(2,minmax(0,1fr))}}#apiKeyList{overflow-wrap:anywhere}.api-key-row{border-top:1px solid #273749;padding:9px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}@media(max-width:600px){#abyssMenuButton{top:10px;left:10px}.wrap{padding-top:62px}.metric-row{grid-template-columns:1fr 1fr}}@media(prefers-reduced-motion:reduce){#abyssDrawer{transition:none}}#abyssMenuButton,#abyssDrawer,#abyssShade{display:none!important}</style>"""
-            nav="""<button id="abyssMenuButton" aria-label="باز کردن منو" aria-expanded="false">☰</button><div id="abyssShade"></div><nav id="abyssDrawer" aria-label="منوی اصلی"><h3>◈ ABYSS TUNNEL</h3><button data-jump="0">نمای کلی</button><button data-jump="1">مدیریت کاربران</button><button data-jump="2">پروفایل‌های اتصال</button><button data-jump="metricsPanel">پایش منابع و سرعت</button><button data-jump="apiPanel" data-owner-only>API و اتصال بات</button><button data-jump="backupPanel" data-owner-only>پشتیبان‌گیری و بازیابی</button><button data-jump="adminPanel" data-owner-only>مدیریت مدیران</button><button data-jump="eventsPanel">رویدادها</button><button onclick="changePassword()">امنیت و رمز عبور</button><button onclick="location.href='/logout'">خروج از داشبورد</button></nav>"""
-            js="""<script id="abyss-extra-js">(()=>{const drawer=document.getElementById('abyssDrawer'),shade=document.getElementById('abyssShade'),btn=document.getElementById('abyssMenuButton');function close(){drawer.classList.remove('open');shade.classList.remove('open');btn.setAttribute('aria-expanded','false')}btn.onclick=()=>{drawer.classList.toggle('open');shade.classList.toggle('open');btn.setAttribute('aria-expanded',drawer.classList.contains('open')?'true':'false')};shade.onclick=close;drawer.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{const v=b.dataset.jump;let t=/^\\d+$/.test(v)?document.querySelectorAll('main.wrap > section')[Number(v)]:document.getElementById(v);if(t)t.scrollIntoView({behavior:'smooth',block:'start'});close()});const main=document.querySelector('.workspace');if(!main)return;['metricsCard','apiKeysCard','backupCard','adminUsersCard'].forEach(id=>{const el=document.getElementById(id);if(el){el.dataset.sectionPage='legacy-hidden';el.classList.add('nav-hidden')}});const eventsSection=main.querySelector('[data-section-page="events"]');if(eventsSection)eventsSection.id='eventsPanel';const metrics=document.createElement('section');metrics.className='extra-box';metrics.id='metricsPanel';metrics.dataset.sectionPage='metrics';metrics.innerHTML='<h3>پایش زنده سرویس</h3><p>شاخص‌های حلقه‌ای وضعیت کانتینر را نشان می‌دهند. سرعت بر اساس مصرف ثبت‌شده است؛ پینگ واقعی کاربر یا سرعت‌سنج اینترنت نیست.</p><div class=\"gauge-row\"><div class=\"gauge-item\"><div class=\"gauge\" id=\"gCpu\" style=\"--value:0\"><span id=\"gCpuValue\">—</span></div><small>CPU</small></div><div class=\"gauge-item\"><div class=\"gauge\" id=\"gRam\" style=\"--value:0\"><span id=\"gRamValue\">—</span></div><small>RAM</small></div><div class=\"gauge-item\"><div class=\"gauge\" id=\"gDisk\" style=\"--value:0\"><span id=\"gDiskValue\">—</span></div><small>دیسک</small></div><div class=\"gauge-item\"><div class=\"gauge\" id=\"gSpeed\" style=\"--value:0\"><span id=\"gSpeedValue\">—</span></div><small>سرعت · مقیاس ۰–۱۰ MB/s</small></div></div><div class=\"metric-row\"><div class=\"metric-pill\"><small>کاربران فعال</small><b id=\"mActive\">—</b></div><div class=\"metric-pill\"><small>Load</small><b id=\"mLoad\">—</b></div><div class=\"metric-pill\"><small>سرعت ثبت‌شده</small><b id=\"mSpeed\">—</b></div></div><p id=\"mAt\">در حال دریافت…</p>';const api=document.createElement('section');api.className='extra-box';api.id='apiPanel';api.dataset.sectionPage='apikeys';api.innerHTML='<h3>API و اتصال ربات</h3><p>کلید کامل فقط یک بار نشان داده می‌شود. آن را در متغیر امن ربات نگه دار و داخل GitHub نگذار.</p><a class=\"button-link\" href=\"/api-docs\" target=\"_blank\" rel=\"noopener\">مستندات تعاملی API ↗</a><input id=\"apiName\" maxlength=\"48\" placeholder=\"نام اتصال ربات\"><select id=\"apiExpiry\"><option value=\"\">بدون انقضا</option><option value=\"30\">انقضا پس از ۳۰ روز</option><option value=\"90\">انقضا پس از ۹۰ روز</option><option value=\"365\">انقضا پس از یک سال</option></select><label><input id=\"scopeRead\" type=\"checkbox\" checked> مشاهده کاربران</label><label><input id=\"scopeWrite\" type=\"checkbox\" checked> مدیریت کاربران</label><label><input id=\"scopeSub\" type=\"checkbox\" checked> لینک اشتراک</label><label><input id=\"scopeMetrics\" type=\"checkbox\"> پایش و آمار</label><button class=\"primary\" id=\"createApiKey\">ساخت کلید API</button><div id=\"newApiToken\"></div><div id=\"apiKeyList\">در حال بارگذاری…</div><p>API: GET/POST /api/v1/clients، PATCH/DELETE /api/v1/clients/{id}، POST /api/v1/clients/{id}/reset-usage، GET /api/v1/clients/{id}/subscription و با مجوز جدا GET /api/v1/system/metrics. احراز هویت با Bearer token.</p>';const backup=document.createElement('section');backup.className='extra-box';backup.id='backupPanel';backup.dataset.sectionPage='backup';backup.innerHTML='<h3>پشتیبان‌گیری و بازیابی</h3><p>بکاپ شامل دیتابیس کاربران، تنظیمات و هش رمزهاست؛ خصوصی نگهش دار. بازیابی جایگزین اطلاعات فعلی می‌شود.</p><button class=\"primary\" id=\"downloadBackup\">دریافت بکاپ</button><div style=\"margin-top:12px\"><input type=\"file\" id=\"restoreFileAdvanced\" accept=\".zip,application/zip\"><button class=\"danger\" id=\"restoreBackup\">بازیابی از فایل</button></div><p id=\"backupStatus\"></p>';const admins=document.createElement('section');admins.className='extra-box';admins.id='adminPanel';admins.dataset.sectionPage='admins';admins.innerHTML='<h3>مدیریت حساب‌های مدیر</h3><p>برای همکاران حساب جدا بساز. نقش مشاهده‌گر فقط برای دیدن اطلاعات است؛ مدیر می‌تواند کاربران و پروفایل‌ها را تغییر دهد. فقط مالک می‌تواند مدیران، کلیدهای API و بکاپ را مدیریت کند.</p><div class="metric-row"><input id="adminUsernameAdvanced" maxlength="32" placeholder="نام کاربری جدید"><input id="adminPasswordAdvanced" type="password" maxlength="256" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRoleAdvanced"><option value="admin">مدیر</option><option value="viewer">فقط مشاهده</option></select><button class="primary" id="createAdmin">ساخت حساب</button></div><div id="adminUserList">در حال بارگذاری حساب‌ها…</div>';const extras=document.createElement('div');extras.className='extra-grid';extras.append(metrics,api,backup,admins);const status=main.querySelector('#status')?.closest('section');if(status)status.before(extras);else main.append(extras);const call=async(u,o={})=>{let r=await fetch(u,{...o,headers:{...(o.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf}}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Request failed');return d};const fmt=n=>n==null?'—':n<1024?n+' B/s':n<1048576?(n/1024).toFixed(1)+' KB/s':(n/1048576).toFixed(2)+' MB/s';async function mt(){try{const d=await call('/api/system/metrics'),m=d.current;const setGauge=(id,value,label)=>{const n=value==null?0:Math.max(0,Math.min(100,value));document.getElementById(id).style.setProperty('--value',n);document.getElementById(id+'Value').textContent=label};setGauge('gCpu',m.cpu_percent,m.cpu_percent==null?'—':m.cpu_percent+'%');setGauge('gRam',m.memory_used_percent,m.memory_used_percent==null?'—':m.memory_used_percent+'%');setGauge('gDisk',m.disk_used_percent,m.disk_used_percent==null?'—':m.disk_used_percent+'%');const speed=Math.max(0,Number(m.traffic_bytes_per_second)||0);setGauge('gSpeed',speed/(10*1024*1024)*100,speed<1048576?(speed/1024).toFixed(1)+'K':(speed/1048576).toFixed(1)+'M');document.getElementById('mSpeed').textContent=fmt(speed);document.getElementById('mActive').textContent=m.clients_active+'/'+m.clients_total;document.getElementById('mLoad').textContent=(m.load_average||[]).join(' / ')||'—';document.getElementById('mAt').textContent='آخرین به‌روزرسانی: '+m.at+' · Xray: '+(m.xray_running?'فعال':'غیرفعال')}catch(e){document.getElementById('mAt').textContent='خطا: '+e.message}}async function kt(){try{const d=await call('/api/admin/api-keys');document.getElementById('apiKeyList').innerHTML=d.keys.length?d.keys.map(k=>'<div class=\"api-key-row\"><span><b>'+esc(k.name)+'</b><br><small>'+esc(k.token_prefix)+' · '+(k.enabled?'فعال':'لغوشده')+' · '+esc(k.scopes.join(', '))+' · '+(k.expires_at?'انقضا: '+esc(k.expires_at):'بدون انقضا')+'</small></span>'+(k.enabled?'<button class=\"danger\" data-revoke=\"'+esc(k.id)+'\">لغو</button>':'')+'</div>').join(''):'<p>هنوز کلیدی ساخته نشده.</p>';document.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(confirm('این کلید فوراً باطل شود؟'))try{await call('/api/admin/api-keys/'+b.dataset.revoke,{method:'DELETE'});await kt()}catch(e){alert(e.message)}})}catch(e){document.getElementById('apiKeyList').textContent='خطا: '+e.message}}document.getElementById('createApiKey').onclick=async()=>{const scopes=[];if(document.getElementById('scopeRead').checked)scopes.push('clients:read');if(document.getElementById('scopeWrite').checked)scopes.push('clients:write');if(document.getElementById('scopeSub').checked)scopes.push('subscriptions:read');if(document.getElementById('scopeMetrics').checked)scopes.push('metrics:read');try{const d=await call('/api/admin/api-keys',{method:'POST',body:JSON.stringify({name:document.getElementById('apiName').value.trim(),scopes,expires_in_days:document.getElementById('apiExpiry').value?Number(document.getElementById('apiExpiry').value):null})});document.getElementById('newApiToken').innerHTML='<p>کلید فقط همین بار نمایش داده می‌شود.</p><input id=\"rawNewApiToken\" readonly><button id=\"copyNewApiToken\">کپی کلید</button>';document.getElementById('rawNewApiToken').value=d.token;document.getElementById('copyNewApiToken').onclick=()=>navigator.clipboard.writeText(d.token).then(()=>alert('کپی شد')).catch(()=>alert(d.token));document.getElementById('apiName').value='';await kt()}catch(e){alert(e.message)}};async function usersTick(){try{const d=await call('/api/admin/users');document.getElementById('adminUserList').innerHTML=d.users.map(u=>'<div class="api-key-row"><span><b>'+esc(u.username)+'</b><br><small>'+esc(u.role)+' · '+(u.enabled?'فعال':'غیرفعال')+'</small></span><span><select data-user-role="'+u.id+'"><option value="admin" '+(u.role==='admin'?'selected':'')+'>مدیر</option><option value="viewer" '+(u.role==='viewer'?'selected':'')+'>فقط مشاهده</option></select><button data-user-save="'+u.id+'">ذخیره</button><button data-user-reset="'+u.id+'">تغییر رمز</button><button data-user-toggle="'+u.id+'" data-enabled="'+(!u.enabled)+'">'+(u.enabled?'غیرفعال‌کردن':'فعال‌کردن')+'</button></span></div>').join('');document.querySelectorAll('[data-user-save]').forEach(b=>b.onclick=async()=>{try{await call('/api/admin/users/'+b.dataset.userSave,{method:'PATCH',body:JSON.stringify({role:document.querySelector('[data-user-role="'+b.dataset.userSave+'"]').value})});await usersTick()}catch(e){alert(e.message)}});document.querySelectorAll('[data-user-reset]').forEach(b=>b.onclick=async()=>{const password=prompt('رمز جدید، حداقل ۱۴ نویسه با حروف و عدد:');if(!password)return;try{await call('/api/admin/users/'+b.dataset.userReset+'/reset-password',{method:'POST',body:JSON.stringify({password})});alert('رمز جدید ذخیره شد؛ نشست‌های قبلی آن حساب باطل می‌شوند.')}catch(e){alert(e.message)}});document.querySelectorAll('[data-user-toggle]').forEach(b=>b.onclick=async()=>{try{await call('/api/admin/users/'+b.dataset.userToggle,{method:'PATCH',body:JSON.stringify({enabled:b.dataset.enabled==='true'})});await usersTick()}catch(e){alert(e.message)}})}catch(e){document.getElementById('adminUserList').textContent='خطا: '+e.message}}document.getElementById('createAdmin').onclick=async()=>{try{await call('/api/admin/users',{method:'POST',body:JSON.stringify({username:document.getElementById('adminUsernameAdvanced').value.trim(),password:document.getElementById('adminPasswordAdvanced').value,role:document.getElementById('adminRoleAdvanced').value})});document.getElementById('adminUsernameAdvanced').value='';document.getElementById('adminPasswordAdvanced').value='';await usersTick();alert('حساب ساخته شد. رمز را به‌صورت امن به صاحب حساب بده.')}catch(e){alert(e.message)}};document.getElementById('downloadBackup').onclick=async()=>{try{const r=await fetch('/api/backup');if(!r.ok)throw Error('دانلود بکاپ ناموفق بود');const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download='void-backup.zip';a.click();URL.revokeObjectURL(u);document.getElementById('backupStatus').textContent='بکاپ آماده شد.'}catch(e){document.getElementById('backupStatus').textContent=e.message}};const restoreBackupButton=document.getElementById('restoreBackup');if(restoreBackupButton)restoreBackupButton.onclick=async()=>{const restoreFile=document.getElementById('restoreFileAdvanced'),f=restoreFile?.files?.[0];if(!f){alert('اول فایل را انتخاب کن.');return}if(!confirm('اطلاعات فعلی با بکاپ جایگزین می‌شود. ادامه می‌دهی؟'))return;const fd=new FormData();fd.append('backup',f);try{const r=await fetch('/api/backup/restore',{method:'POST',headers:{'X-CSRF-Token':csrf},body:fd}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'بازیابی ناموفق');document.getElementById('backupStatus').textContent='بازیابی شد؛ صفحه دوباره بارگذاری می‌شود.';setTimeout(()=>location.reload(),800)}catch(e){document.getElementById('backupStatus').textContent=e.message}};const checkProfilesButton=document.getElementById('checkProfiles'),profileCheckOutput=document.getElementById('profileCheckResult');if(checkProfilesButton&&profileCheckOutput)checkProfilesButton.onclick=async()=>{const b=checkProfilesButton,out=profileCheckOutput;b.disabled=true;b.textContent='در حال بررسی…';try{const d=await call('/api/system/profiles/check');out.innerHTML=d.checks.map(x=>'<div style="padding:6px 0;border-bottom:1px solid #273749"><b>'+esc(x.label)+'</b> · '+(x.route_ok?'دروازه پاسخ داد':'خطای دروازه')+' · HTTP '+esc(String(x.http_status??'—'))+' · '+esc(String(x.latency_ms??'—'))+' ms'+(x.error?' · '+esc(x.error):'')+'</div>').join('')+'<p>'+esc(d.note)+'</p>'}catch(e){out.textContent='خطا: '+e.message}finally{b.disabled=false;b.textContent='تست مسیرهای پروفایل'}};function applyRoleVisibility(){const owner=window.abyssRole==='root';document.querySelectorAll('[data-owner-only]').forEach(el=>el.classList.toggle('hidden',!owner));['apiPanel','backupPanel','adminPanel'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',!owner));if(owner){kt();usersTick()}}window.addEventListener('load',()=>{const boot=()=>{if(!csrf){setTimeout(boot,200);return}mt();applyRoleVisibility();setInterval(mt,5000)};boot()})})();</script>"""
+            css="""<style id="abyss-extra-css">#abyssMenuButton{position:fixed;z-index:1200;top:14px;left:14px;width:44px;height:44px;border:1px solid #2a4651;border-radius:13px;background:#101923;color:#8de8d6;font-size:23px;box-shadow:0 8px 28px #0006}#abyssDrawer{position:fixed;z-index:1199;inset:0 auto 0 0;width:min(290px,86vw);padding:76px 15px 20px;background:#0d131e;border-right:1px solid #2b3a4d;box-shadow:25px 0 90px #0008;transform:translateX(-105%);transition:transform .22s ease;overflow:auto}#abyssDrawer.open{transform:translateX(0)}#abyssDrawer h3{color:#8de8d6;letter-spacing:.12em;font-size:12px;padding:0 10px}#abyssDrawer button{display:block;width:100%;text-align:right;margin:5px 0;padding:12px;border-radius:10px;background:#111c28;border:1px solid #263749;color:#e6eef8}#abyssShade{display:none;position:fixed;inset:0;z-index:1198;background:#02050bc7;backdrop-filter:blur(3px)}#abyssShade.open{display:block}.extra-grid{display:contents}.extra-box{background:#101622;border:1px solid #273749;border-radius:14px;padding:15px;min-width:0}.extra-box h3{font-size:15px;margin:0 0 10px}.extra-box p{color:#94a6ba;font-size:12px;line-height:1.8}.extra-box input,.extra-box select{width:100%;margin:5px 0;background:#090e17;color:#eef4ff;border:1px solid #2a3548;border-radius:8px;padding:10px}.extra-box button{margin:5px 3px 0 0}.metric-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.metric-pill{padding:10px;border:1px solid #273749;border-radius:10px;background:#0b111b}.metric-pill small{display:block;color:#91a3b4}.metric-pill b{font-size:18px}.gauge-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;justify-items:center;margin:18px 0}.gauge-item{display:grid;justify-items:center;gap:8px;min-width:0;text-align:center}.gauge-item small{color:#9aabc0;font-size:11px}.gauge{--value:0;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#76e4d1 calc(var(--value)*1%),#263748 0);position:relative;transition:background .45s ease}.gauge:before{content:'';position:absolute;inset:7px;border-radius:50%;background:#101622;border:1px solid #263749}.gauge span{position:relative;z-index:1;font-size:12px;font-weight:800;color:#e8f6f4}@media(max-width:600px){.gauge-row{grid-template-columns:repeat(2,minmax(0,1fr))}}.sales-bot-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sales-bot-fields label{display:grid;gap:5px;color:var(--ab-text,#edf2ff);font-size:12px}.sales-bot-payment{grid-column:1/-1}.sales-bot-fields textarea{width:100%;resize:vertical;min-height:84px;padding:10px;border:1px solid var(--ab-line,#273749);border-radius:10px;background:var(--ab-input,#090e17);color:var(--ab-text,#eef4ff);font:inherit}.sales-bot-plan-head,.sales-bot-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px;flex-wrap:wrap}.sales-bot-plan{display:grid;grid-template-columns:minmax(130px,2fr) repeat(3,minmax(80px,1fr)) auto;gap:7px;align-items:center;padding:8px 0;border-top:1px solid var(--ab-line,#273749)}.sales-bot-plan input{min-width:0}.sales-bot-plan button{white-space:nowrap}@media(max-width:620px){.sales-bot-fields{grid-template-columns:1fr}.sales-bot-payment{grid-column:auto}.sales-bot-plan{grid-template-columns:1fr 1fr}.sales-bot-plan input:first-child{grid-column:1/-1}.sales-bot-plan button{grid-column:1/-1}}#apiKeyList{overflow-wrap:anywhere}.api-key-row{border-top:1px solid #273749;padding:9px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}@media(max-width:600px){#abyssMenuButton{top:10px;left:10px}.wrap{padding-top:62px}.metric-row{grid-template-columns:1fr 1fr}}@media(prefers-reduced-motion:reduce){#abyssDrawer{transition:none}}#abyssMenuButton,#abyssDrawer,#abyssShade{display:none!important}</style>"""
+            nav="""<button id="abyssMenuButton" aria-label="باز کردن منو" aria-expanded="false">☰</button><div id="abyssShade"></div><nav id="abyssDrawer" aria-label="منوی اصلی"><h3>◈ ABYSS TUNNEL</h3><button data-jump="0">نمای کلی</button><button data-jump="1">مدیریت کاربران</button><button data-jump="2">پروفایل‌های اتصال</button><button data-jump="metricsPanel">پایش منابع و سرعت</button><button data-jump="apiPanel" data-owner-only>کلیدهای API پنل</button><button data-jump="backupPanel" data-owner-only>پشتیبان‌گیری و بازیابی</button><button data-jump="adminPanel" data-owner-only>مدیریت مدیران</button><button data-jump="eventsPanel">رویدادها</button><button onclick="changePassword()">امنیت و رمز عبور</button><button onclick="location.href='/logout'">خروج از داشبورد</button></nav>"""
+            js="""<script id="abyss-extra-js">(()=>{const drawer=document.getElementById('abyssDrawer'),shade=document.getElementById('abyssShade'),btn=document.getElementById('abyssMenuButton');function close(){drawer.classList.remove('open');shade.classList.remove('open');btn.setAttribute('aria-expanded','false')}btn.onclick=()=>{drawer.classList.toggle('open');shade.classList.toggle('open');btn.setAttribute('aria-expanded',drawer.classList.contains('open')?'true':'false')};shade.onclick=close;document.addEventListener('pointerdown',event=>{if(!document.body.classList.contains('abyss-menu-open'))return;const sidebar=document.getElementById('sidebar'),toggle=document.getElementById('menuToggle');if(sidebar&&!sidebar.contains(event.target)&&!toggle?.contains(event.target)){const closeButton=sidebar.querySelector('.sidebar-close');if(closeButton)closeButton.click();}});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('abyss-menu-open'))document.querySelector('#sidebar .sidebar-close')?.click()});drawer.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{const v=b.dataset.jump;let t=/^\\d+$/.test(v)?document.querySelectorAll('main.wrap > section')[Number(v)]:document.getElementById(v);if(t)t.scrollIntoView({behavior:'smooth',block:'start'});close()});const main=document.querySelector('.workspace');if(!main)return;const dashboardGauges=document.createElement('section');dashboardGauges.className='extra-box dashboard-resource-gauges';dashboardGauges.id='dashboardResourceGauges';dashboardGauges.dataset.sectionPage='dashboard';dashboardGauges.innerHTML='<div class="section-head"><h2>منابع زنده سرور</h2><span id="dashLocation" class="muted">🌐 موقعیت نامشخص</span></div><p>همان داده‌های بخش پایش زنده؛ سرعت ثبت‌شده از مصرف سرویس‌ها محاسبه می‌شود و پینگ یا سرعت‌سنج گوشی نیست.</p><div class="gauge-row"><div class="gauge-item"><div class="gauge" id="dashCpuGauge" style="--value:0"><span id="dashCpuGaugeValue">—</span></div><small>CPU</small></div><div class="gauge-item"><div class="gauge" id="dashRamGauge" style="--value:0"><span id="dashRamGaugeValue">—</span></div><small>RAM</small></div><div class="gauge-item"><div class="gauge" id="dashDiskGauge" style="--value:0"><span id="dashDiskGaugeValue">—</span></div><small>دیسک</small></div><div class="gauge-item"><div class="gauge" id="dashSpeedGauge" style="--value:0"><span id="dashSpeedGaugeValue">—</span></div><small>سرعت ثبت‌شده</small></div></div>';const overviewStats=document.getElementById('overviewStats');if(overviewStats)overviewStats.after(dashboardGauges);['metricsCard','apiKeysCard','backupCard','adminUsersCard'].forEach(id=>{const el=document.getElementById(id);if(el){el.dataset.sectionPage='legacy-hidden';el.classList.add('nav-hidden')}});const eventsSection=main.querySelector('[data-section-page="events"]');if(eventsSection)eventsSection.id='eventsPanel';const metrics=document.createElement('section');metrics.className='extra-box';metrics.id='metricsPanel';metrics.dataset.sectionPage='metrics';metrics.innerHTML='<h3>پایش زنده سرویس</h3><p>شاخص‌های حلقه‌ای وضعیت کانتینر را نشان می‌دهند. سرعت بر اساس مصرف ثبت‌شده است؛ پینگ واقعی کاربر یا سرعت‌سنج اینترنت نیست.</p><div class=\"gauge-row\"><div class=\"gauge-item\"><div class=\"gauge\" id=\"gCpu\" style=\"--value:0\"><span id=\"gCpuValue\">—</span></div><small>CPU</small></div><div class=\"gauge-item\"><div class=\"gauge\" id=\"gRam\" style=\"--value:0\"><span id=\"gRamValue\">—</span></div><small>RAM</small></div><div class=\"gauge-item\"><div class=\"gauge\" id=\"gDisk\" style=\"--value:0\"><span id=\"gDiskValue\">—</span></div><small>دیسک</small></div><div class=\"gauge-item\"><div class=\"gauge\" id=\"gSpeed\" style=\"--value:0\"><span id=\"gSpeedValue\">—</span></div><small>سرعت · مقیاس ۰–۱۰ MB/s</small></div></div><div class=\"metric-row\"><div class=\"metric-pill\"><small>کاربران فعال</small><b id=\"mActive\">—</b></div><div class=\"metric-pill\"><small>Load</small><b id=\"mLoad\">—</b></div><div class=\"metric-pill\"><small>موقعیت سرور</small><b id=\"mLocation\">🌐 نامشخص</b></div><div class=\"metric-pill\"><small>سرعت ثبت‌شده</small><b id=\"mSpeed\">—</b></div></div><p id=\"mAt\">در حال دریافت…</p>';const api=document.createElement('section');api.className='extra-box';api.id='apiPanel';api.dataset.sectionPage='apikeys';api.innerHTML='<h3>کلیدهای API پنل</h3><p>این کلیدها برای اتصال امن برنامه‌های خارجی به API خود Void هستند و با توکن ربات تلگرام از BotFather فرق دارند. کلید کامل فقط یک بار نشان داده می‌شود؛ آن را امن نگه دار و در GitHub قرار نده.</p><a class=\"button-link\" href=\"/api-docs\" target=\"_blank\" rel=\"noopener\">مستندات تعاملی API ↗</a><input id=\"apiName\" maxlength=\"48\" placeholder=\"نام برنامه یا اتصال\"><select id=\"apiExpiry\"><option value=\"\">بدون انقضا</option><option value=\"30\">انقضا پس از ۳۰ روز</option><option value=\"90\">انقضا پس از ۹۰ روز</option><option value=\"365\">انقضا پس از یک سال</option></select><label><input id=\"scopeRead\" type=\"checkbox\" checked> مشاهده کاربران</label><label><input id=\"scopeWrite\" type=\"checkbox\" checked> مدیریت کاربران</label><label><input id=\"scopeSub\" type=\"checkbox\" checked> لینک اشتراک</label><label><input id=\"scopeMetrics\" type=\"checkbox\"> پایش و آمار</label><button class=\"primary\" id=\"createApiKey\">ساخت کلید API</button><div id=\"newApiToken\"></div><div id=\"apiKeyList\">در حال بارگذاری…</div><p>API: GET/POST /api/v1/clients، PATCH/DELETE /api/v1/clients/{id}، POST /api/v1/clients/{id}/reset-usage، GET /api/v1/clients/{id}/subscription و با مجوز جدا GET /api/v1/system/metrics. احراز هویت با Bearer token.</p>';const backup=document.createElement('section');backup.className='extra-box';backup.id='backupPanel';backup.dataset.sectionPage='backup';backup.innerHTML='<h3>پشتیبان‌گیری و بازیابی</h3><p>بکاپ شامل دیتابیس کاربران، تنظیمات و هش رمزهاست؛ خصوصی نگهش دار. بازیابی جایگزین اطلاعات فعلی می‌شود.</p><button class=\"primary\" id=\"downloadBackup\">دریافت بکاپ</button><div style=\"margin-top:12px\"><input type=\"file\" id=\"restoreFileAdvanced\" accept=\".zip,application/zip\"><button class=\"danger\" id=\"restoreBackup\">بازیابی از فایل</button></div><p id=\"backupStatus\"></p>';const admins=document.createElement('section');admins.className='extra-box';admins.id='adminPanel';admins.dataset.sectionPage='admins';admins.innerHTML='<h3>مدیریت حساب‌های مدیر</h3><p>برای همکاران حساب جدا بساز. نقش مشاهده‌گر فقط برای دیدن اطلاعات است؛ مدیر می‌تواند کاربران و پروفایل‌ها را تغییر دهد. فقط مالک می‌تواند مدیران، کلیدهای API و بکاپ را مدیریت کند.</p><div class="metric-row"><input id="adminUsernameAdvanced" maxlength="32" placeholder="نام کاربری جدید"><input id="adminPasswordAdvanced" type="password" maxlength="256" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRoleAdvanced"><option value="admin">مدیر</option><option value="viewer">فقط مشاهده</option></select><button class="primary" id="createAdmin">ساخت حساب</button></div><div id="adminUserList">در حال بارگذاری حساب‌ها…</div>';const extras=document.createElement('div');extras.className='extra-grid';extras.append(metrics,api,backup,admins);const status=main.querySelector('#status')?.closest('section');if(status)status.before(extras);else main.append(extras);const call=async(u,o={})=>{let r=await fetch(u,{...o,headers:{...(o.headers||{}),'Content-Type':'application/json','X-CSRF-Token':csrf}}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Request failed');return d};const fmt=n=>n==null?'—':n<1024?n+' B/s':n<1048576?(n/1024).toFixed(1)+' KB/s':(n/1048576).toFixed(2)+' MB/s';async function mt(){try{const d=await call('/api/system/metrics'),m=d.current;const setGauge=(id,value,label)=>{const n=value==null?0:Math.max(0,Math.min(100,value));document.getElementById(id).style.setProperty('--value',n);document.getElementById(id+'Value').textContent=label};setGauge('gCpu',m.cpu_percent,m.cpu_percent==null?'—':m.cpu_percent+'%');setGauge('gRam',m.memory_used_percent,m.memory_used_percent==null?'—':m.memory_used_percent+'%');setGauge('gDisk',m.disk_used_percent,m.disk_used_percent==null?'—':m.disk_used_percent+'%');const speed=Math.max(0,Number(m.traffic_bytes_per_second)||0);setGauge('gSpeed',speed/(10*1024*1024)*100,speed<1048576?(speed/1024).toFixed(1)+'K':(speed/1048576).toFixed(1)+'M');const setDash=(id,value,label)=>{const el=document.getElementById(id),txt=document.getElementById(id+'Value');if(el)el.style.setProperty('--value',value==null?0:Math.max(0,Math.min(100,value)));if(txt)txt.textContent=label};setDash('dashCpuGauge',m.cpu_percent,m.cpu_percent==null?'—':m.cpu_percent+'%');setDash('dashRamGauge',m.memory_used_percent,m.memory_used_percent==null?'—':m.memory_used_percent+'%');setDash('dashDiskGauge',m.disk_used_percent,m.disk_used_percent==null?'—':m.disk_used_percent+'%');setDash('dashSpeedGauge',speed/(10*1024*1024)*100,speed<1048576?(speed/1024).toFixed(1)+'K':(speed/1048576).toFixed(1)+'M');const dashLocation=document.getElementById('dashLocation');if(dashLocation)dashLocation.textContent=(m.server_location_flag||'🌐')+' '+(m.server_location?.country||'نامشخص');document.getElementById('mSpeed').textContent=fmt(speed);document.getElementById('mActive').textContent=m.clients_active+'/'+m.clients_total;document.getElementById('mLoad').textContent=(m.load_average||[]).join(' / ')||'—';document.getElementById('mLocation').textContent=(m.server_location_flag||'🌐')+' '+(m.server_location?.country||'نامشخص');document.getElementById('mAt').textContent='آخرین به‌روزرسانی: '+m.at+' · Xray: '+(m.xray_running?'فعال':'غیرفعال')}catch(e){document.getElementById('mAt').textContent='خطا: '+e.message}}async function kt(){try{const d=await call('/api/admin/api-keys');document.getElementById('apiKeyList').innerHTML=d.keys.length?d.keys.map(k=>'<div class=\"api-key-row\"><span><b>'+esc(k.name)+'</b><br><small>'+esc(k.token_prefix)+' · '+(k.enabled?'فعال':'لغوشده')+' · '+esc(k.scopes.join(', '))+' · '+(k.expires_at?'انقضا: '+esc(k.expires_at):'بدون انقضا')+'</small></span>'+(k.enabled?'<button class=\"danger\" data-revoke=\"'+esc(k.id)+'\">لغو</button>':'')+'</div>').join(''):'<p>هنوز کلیدی ساخته نشده.</p>';document.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{if(confirm('این کلید فوراً باطل شود؟'))try{await call('/api/admin/api-keys/'+b.dataset.revoke,{method:'DELETE'});await kt()}catch(e){alert(e.message)}})}catch(e){document.getElementById('apiKeyList').textContent='خطا: '+e.message}}document.getElementById('createApiKey').onclick=async()=>{const scopes=[];if(document.getElementById('scopeRead').checked)scopes.push('clients:read');if(document.getElementById('scopeWrite').checked)scopes.push('clients:write');if(document.getElementById('scopeSub').checked)scopes.push('subscriptions:read');if(document.getElementById('scopeMetrics').checked)scopes.push('metrics:read');try{const d=await call('/api/admin/api-keys',{method:'POST',body:JSON.stringify({name:document.getElementById('apiName').value.trim(),scopes,expires_in_days:document.getElementById('apiExpiry').value?Number(document.getElementById('apiExpiry').value):null})});document.getElementById('newApiToken').innerHTML='<p>کلید فقط همین بار نمایش داده می‌شود.</p><input id=\"rawNewApiToken\" readonly><button id=\"copyNewApiToken\">کپی کلید</button>';document.getElementById('rawNewApiToken').value=d.token;document.getElementById('copyNewApiToken').onclick=()=>navigator.clipboard.writeText(d.token).then(()=>alert('کپی شد')).catch(()=>alert(d.token));document.getElementById('apiName').value='';await kt()}catch(e){alert(e.message)}};async function usersTick(){try{const d=await call('/api/admin/users');document.getElementById('adminUserList').innerHTML=d.users.map(u=>'<div class="api-key-row"><span><b>'+esc(u.username)+'</b><br><small>'+esc(u.role)+' · '+(u.enabled?'فعال':'غیرفعال')+'</small></span><span><select data-user-role="'+u.id+'"><option value="admin" '+(u.role==='admin'?'selected':'')+'>مدیر</option><option value="viewer" '+(u.role==='viewer'?'selected':'')+'>فقط مشاهده</option></select><button data-user-save="'+u.id+'">ذخیره</button><button data-user-reset="'+u.id+'">تغییر رمز</button><button data-user-toggle="'+u.id+'" data-enabled="'+(!u.enabled)+'">'+(u.enabled?'غیرفعال‌کردن':'فعال‌کردن')+'</button></span></div>').join('');document.querySelectorAll('[data-user-save]').forEach(b=>b.onclick=async()=>{try{await call('/api/admin/users/'+b.dataset.userSave,{method:'PATCH',body:JSON.stringify({role:document.querySelector('[data-user-role="'+b.dataset.userSave+'"]').value})});await usersTick()}catch(e){alert(e.message)}});document.querySelectorAll('[data-user-reset]').forEach(b=>b.onclick=async()=>{const password=prompt('رمز جدید، حداقل ۱۴ نویسه با حروف و عدد:');if(!password)return;try{await call('/api/admin/users/'+b.dataset.userReset+'/reset-password',{method:'POST',body:JSON.stringify({password})});alert('رمز جدید ذخیره شد؛ نشست‌های قبلی آن حساب باطل می‌شوند.')}catch(e){alert(e.message)}});document.querySelectorAll('[data-user-toggle]').forEach(b=>b.onclick=async()=>{try{await call('/api/admin/users/'+b.dataset.userToggle,{method:'PATCH',body:JSON.stringify({enabled:b.dataset.enabled==='true'})});await usersTick()}catch(e){alert(e.message)}})}catch(e){document.getElementById('adminUserList').textContent='خطا: '+e.message}}document.getElementById('createAdmin').onclick=async()=>{try{await call('/api/admin/users',{method:'POST',body:JSON.stringify({username:document.getElementById('adminUsernameAdvanced').value.trim(),password:document.getElementById('adminPasswordAdvanced').value,role:document.getElementById('adminRoleAdvanced').value})});document.getElementById('adminUsernameAdvanced').value='';document.getElementById('adminPasswordAdvanced').value='';await usersTick();alert('حساب ساخته شد. رمز را به‌صورت امن به صاحب حساب بده.')}catch(e){alert(e.message)}};document.getElementById('downloadBackup').onclick=async()=>{try{const r=await fetch('/api/backup');if(!r.ok)throw Error('دانلود بکاپ ناموفق بود');const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download='void-backup.zip';a.click();URL.revokeObjectURL(u);document.getElementById('backupStatus').textContent='بکاپ آماده شد.'}catch(e){document.getElementById('backupStatus').textContent=e.message}};const restoreBackupButton=document.getElementById('restoreBackup');if(restoreBackupButton)restoreBackupButton.onclick=async()=>{const restoreFile=document.getElementById('restoreFileAdvanced'),f=restoreFile?.files?.[0];if(!f){alert('اول فایل را انتخاب کن.');return}if(!confirm('اطلاعات فعلی با بکاپ جایگزین می‌شود. ادامه می‌دهی؟'))return;const fd=new FormData();fd.append('backup',f);try{const r=await fetch('/api/backup/restore',{method:'POST',headers:{'X-CSRF-Token':csrf},body:fd}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'بازیابی ناموفق');document.getElementById('backupStatus').textContent='بازیابی شد؛ صفحه دوباره بارگذاری می‌شود.';setTimeout(()=>location.reload(),800)}catch(e){document.getElementById('backupStatus').textContent=e.message}};const checkProfilesButton=document.getElementById('checkProfiles'),profileCheckOutput=document.getElementById('profileCheckResult');if(checkProfilesButton&&profileCheckOutput)checkProfilesButton.onclick=async()=>{const b=checkProfilesButton,out=profileCheckOutput;b.disabled=true;b.textContent='در حال بررسی…';try{const d=await call('/api/system/profiles/check');out.innerHTML=d.checks.map(x=>'<div style="padding:6px 0;border-bottom:1px solid #273749"><b>'+esc(x.label)+'</b> · '+(x.route_ok?'دروازه پاسخ داد':'خطای دروازه')+' · HTTP '+esc(String(x.http_status??'—'))+' · '+esc(String(x.latency_ms??'—'))+' ms'+(x.error?' · '+esc(x.error):'')+'</div>').join('')+'<p>'+esc(d.note)+'</p>'}catch(e){out.textContent='خطا: '+e.message}finally{b.disabled=false;b.textContent='تست مسیرهای پروفایل'}};function applyRoleVisibility(){const owner=window.abyssRole==='root';document.querySelectorAll('[data-owner-only]').forEach(el=>el.classList.toggle('hidden',!owner));['apiPanel','backupPanel','adminPanel'].forEach(id=>document.getElementById(id)?.classList.toggle('hidden',!owner));if(owner){kt();usersTick()}}window.addEventListener('load',()=>{const boot=()=>{if(!csrf){setTimeout(boot,200);return}mt();applyRoleVisibility();setInterval(mt,5000)};boot()})})();</script>"""
             body=body.replace("</head>",css+p.ABYSS_THEME_POLISH_CSS+"</head>",1).replace("<body>","<body>"+nav,1).replace("</body>",js+"</body>",1)
         else:
             token=path.split("/")[2] if path.count("/")>=2 and path.split("/")[2] else ""
-            diagnostic="""<section class="panel" id="abyssTroubleshoot" style="margin-top:14px"><div class="section-head"><h2>بررسی اتصال و عیب‌یابی</h2><span class="badge">SELF CHECK</span></div><p class="muted">این بررسی لینک و وضعیت سرویس را می‌سنجد؛ به‌تنهایی عبور واقعی تونل یا پینگ شبکه شما را تضمین نمی‌کند.</p><div class="row"><button class="btn primary" id="runAbyssDiagnostics">بررسی اتصال</button><a class="btn" href="/s/"""+token+"""/help">راهنمای اتصال گوشی و کامپیوتر</a></div><div id="abyssDiagnosticResult" class="muted" style="margin-top:12px" aria-live="polite">برای شروع دکمه را بزن.</div></section><section class="panel" style="margin-top:14px"><div class="section-head"><h2>دانلود برنامه‌های رسمی</h2><span class="badge">OFFICIAL SOURCES</span></div><div class="profiles"><a class="profile" href="https://play.google.com/store/apps/details?id=app.hiddify.com" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>Hiddify · Google Play</b><small>فروشگاه رسمی اندروید</small></span><span class="profile-open">نصب</span></a><a class="profile" href="https://github.com/2dust/v2rayNG/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>v2rayNG · Android</b><small>GitHub رسمی پروژه</small></span><span class="profile-open">دانلود</span></a><a class="profile" href="https://github.com/hiddify/hiddify-app/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>Hiddify · Android / Desktop</b><small>انتشارهای رسمی چند سیستم‌عامل</small></span><span class="profile-open">دانلود</span></a><a class="profile" href="https://github.com/MatsuriDayo/NekoBoxForAndroid/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>NekoBox · Android</b><small>GitHub رسمی</small></span><span class="profile-open">دانلود</span></a><a class="profile" href="https://github.com/2dust/v2rayN/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>v2rayN · Windows / macOS / Linux</b><small>GitHub رسمی پروژه</small></span><span class="profile-open">دانلود</span></a></div></section><script>(()=>{const b=document.getElementById('runAbyssDiagnostics'),out=document.getElementById('abyssDiagnosticResult');b.onclick=async()=>{b.disabled=true;b.textContent='در حال بررسی…';try{const t0=performance.now();const r=await fetch('/s/"""+token+"""/diagnostics',{cache:'no-store'});const httpMs=Math.round(performance.now()-t0);const d=await r.json();if(!r.ok)throw Error(d.detail||'اشتراک در دسترس نیست');const a=[['زمان پاسخ صفحه (پینگ تونل نیست)',true,httpMs+' ms'],['دسترسی به صفحه',true],['سرویس فعال',d.service_enabled],['اعتبار زمانی',d.expiry_ok],['حجم باقی‌مانده',d.quota_ok],['هسته Xray',d.xray_running],['پروفایل فعال',d.profile_count>0]];const routes=(d.route_checks||[]).map(x=>'<div style="padding:7px 0;border-bottom:1px solid #243345">'+(x.route_ok?'✓':'⚠')+' '+x.label+' — '+(x.route_ok?'دروازه پاسخ داد':'خطای دروازه')+' · HTTP '+(x.http_status??'—')+' · '+(x.latency_ms??'—')+' ms</div>').join('');out.innerHTML=a.map(x=>'<div style="padding:7px 0;border-bottom:1px solid #243345">'+(x[1]?'✓':'⚠')+' '+x[0]+' — '+(x[2]|| (x[1]?'مناسب':'نیاز به بررسی'))+'</div>').join('')+'<h3 style="margin-top:14px">بررسی مسیرهای وب از داخل سرور</h3>'+routes+'<p class="muted">'+d.note+'</p>'}catch(e){out.textContent='بررسی ناموفق: '+e.message}finally{b.disabled=false;b.textContent='بررسی اتصال'}}})();</script>"""
+            diagnostic="""<section class="panel" id="abyssTroubleshoot" style="margin-top:14px"><div class="section-head"><h2>بررسی اتصال و عیب‌یابی</h2><span class="badge">SELF CHECK</span></div><p class="muted">این بررسی لینک و وضعیت سرویس را می‌سنجد؛ به‌تنهایی عبور واقعی تونل یا پینگ شبکه شما را تضمین نمی‌کند.</p><div class="row"><button class="btn primary" id="runAbyssDiagnostics">بررسی اتصال</button><a class="btn" href="/s/"""+token+"""/help">راهنمای اتصال گوشی و کامپیوتر</a></div><div id="abyssDiagnosticResult" class="muted" style="margin-top:12px" aria-live="polite">برای شروع دکمه را بزن.</div></section><section class="panel" style="margin-top:14px"><div class="section-head"><h2>دانلود برنامه‌های رسمی</h2><span class="badge">OFFICIAL SOURCES</span></div><div class="profiles"><a class="profile" href="https://play.google.com/store/apps/details?id=app.hiddify.com" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>Hiddify · Google Play</b><small>فروشگاه رسمی اندروید</small></span><span class="profile-open">نصب</span></a><a class="profile" href="https://github.com/2dust/v2rayNG/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>v2rayNG · Android</b><small>GitHub رسمی پروژه</small></span><span class="profile-open">دانلود</span></a><a class="profile" href="https://github.com/hiddify/hiddify-app/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>Hiddify · Android / Desktop</b><small>انتشارهای رسمی چند سیستم‌عامل</small></span><span class="profile-open">دانلود</span></a><a class="profile" href="https://github.com/MatsuriDayo/NekoBoxForAndroid/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>NekoBox · Android</b><small>GitHub رسمی</small></span><span class="profile-open">دانلود</span></a><a class="profile" href="https://github.com/2dust/v2rayN/releases" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>v2rayN · Windows / macOS / Linux</b><small>GitHub رسمی پروژه</small></span><span class="profile-open">دانلود</span></a></div></section><script>(()=>{const b=document.getElementById('runAbyssDiagnostics'),out=document.getElementById('abyssDiagnosticResult');b.onclick=async()=>{b.disabled=true;b.textContent='در حال بررسی…';try{const r=await fetch('/s/"""+token+"""/diagnostics',{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.detail||'اشتراک در دسترس نیست');const a=[['سرویس فعال',d.service_enabled],['اعتبار زمانی',d.expiry_ok],['حجم باقی‌مانده',d.quota_ok],['هسته Xray',d.xray_running],['پروفایل فعال',d.profile_count>0]];const routes=[...(d.route_checks||[])].sort((x,y)=>(x.latency_ms??Infinity)-(y.latency_ms??Infinity)).map(x=>{const ms=x.latency_ms;const tone=ms==null?'#94a3b8':ms<=80?'#4ade80':ms<=150?'#facc15':ms<=250?'#fb923c':'#f87171';const value=ms==null?'—':Number(ms).toFixed(1)+' ms';const avg=x.average_latency_ms==null?'—':Number(x.average_latency_ms).toFixed(1)+' ms';const jitter=x.jitter_ms==null?'—':Number(x.jitter_ms).toFixed(1)+' ms';return '<div style="padding:10px 0;border-bottom:1px solid #243345"><b>'+x.label+'</b><div style="color:'+tone+';font-weight:800;margin-top:4px">'+(x.route_ok?'✓':'⚠')+' تخمین تأخیر مسیر: '+value+'</div><small class="muted">میانگین: '+avg+' · نوسان: '+jitter+' · نمونه موفق: '+x.successful_samples+'/'+x.sample_count+' · HTTP '+(x.http_status??'—')+'</small></div>'}).join('');out.innerHTML=a.map(x=>'<div style="padding:7px 0;border-bottom:1px solid #243345">'+(x[1]?'✓':'⚠')+' '+x[0]+' — '+(x[1]?'مناسب':'نیاز به بررسی')+'</div>').join('')+'<h3 style="margin-top:14px">تخمین تأخیر مسیرها (اندازه‌گیری از سمت سرور)</h3>'+routes+'<p class="muted">'+d.note+'</p>'}catch(e){out.textContent='بررسی ناموفق: '+e.message}finally{b.disabled=false;b.textContent='بررسی اتصال'}}})();</script>"""
+            download_title='<section class="panel" style="margin-top:14px"><div class="section-head"><h2>دانلود برنامه‌های رسمی</h2><span class="badge">OFFICIAL SOURCES</span></div><div class="profiles">'
+            download_start=diagnostic.find(download_title)
+            download_end=diagnostic.find('</section><script>(()=>',download_start)
+            if download_start>=0 and download_end>=0:
+                download_cards="".join('<a class="profile" href="'+p.html_escape(url,quote=True)+'" target="_blank" rel="noopener noreferrer"><span class="profile-icon">↗</span><span><b>'+p.html_escape(name)+'</b><small>صفحه رسمی دانلود</small></span><span class="profile-open">دانلود</span></a>' for name,url in _download_items())
+                diagnostic=diagnostic[:download_start]+download_title+download_cards+'</div></section>'+diagnostic[download_end+len('</section>'):]
             body=body.replace("</main>",diagnostic+"</main>",1)
             channel=os.getenv("ABYSS_CHANNEL_URL","").strip(); label=os.getenv("ABYSS_CHANNEL_TEXT","کانال رسمی Abyss Tunnel").strip()[:80]
             parsed=urlsplit(channel) if channel else None
             if parsed and parsed.scheme=="https" and parsed.hostname in {"t.me","www.t.me","telegram.me"}:
                 ad='<section class="panel" style="margin-top:14px"><div class="section-head"><h2>'+p.html_escape(label)+'</h2><span class="badge">OFFICIAL</span></div><a class="btn" href="'+p.html_escape(channel,quote=True)+'" target="_blank" rel="noopener noreferrer">ورود به کانال ↗</a></section>'
                 body=body.replace("</main>",ad+"</main>",1)
+        pwa_head='<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
+        pwa_boot='<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
+        body=body.replace("</head>",pwa_head+"</head>",1).replace("</body>",pwa_boot+"</body>",1)
         headers=dict(response.headers); headers.pop("content-length",None); headers.pop("content-encoding",None)
         return Response(content=body,status_code=response.status_code,headers=headers,media_type="text/html",background=response.background)

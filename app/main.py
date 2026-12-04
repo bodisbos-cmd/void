@@ -1,5 +1,7 @@
 from __future__ import annotations
-import asyncio, base64, hashlib, hmac, io, json, logging, os, secrets, shutil, socket, sqlite3, subprocess, time, uuid
+import asyncio, base64, hashlib, hmac, io, json, logging, os, secrets, shutil, socket, sqlite3, time, uuid
+import subprocess  # nosec B404
+import re
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timezone, timedelta
 from html import escape as html_escape
@@ -14,10 +16,23 @@ from itsdangerous import BadSignature
 from starlette.background import BackgroundTask
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.sessions import SessionMiddleware
+try:
+    from app.location import lookup_server_location
+except ModuleNotFoundError as import_error:
+    if import_error.name != "app":
+        raise
+    import importlib.util
+    _location_spec=importlib.util.spec_from_file_location("void_location",Path(__file__).with_name("location.py"))
+    if _location_spec is None or _location_spec.loader is None:
+        raise RuntimeError("Could not load server location helper")
+    _location_module=importlib.util.module_from_spec(_location_spec)
+    _location_spec.loader.exec_module(_location_module)
+    lookup_server_location=_location_module.lookup_server_location
 
 APP_NAME="Void"
-# Short location marker shown in client names. Override when deploying outside the Netherlands.
-ABYSS_LOCATION_FLAG=os.getenv("ABYSS_LOCATION_FLAG","🇳🇱").strip() or "🌐"
+# Server country is resolved from the server public egress IP (cached locally). No subscriber IP is used.
+ABYSS_LOCATION_FLAG=os.getenv("ABYSS_LOCATION_FLAG","").strip() or "🌐"
+SERVER_LOCATION={"country":"نامشخص","country_code":"","flag":ABYSS_LOCATION_FLAG,"source":"unavailable"}
 def _random_asset_path(prefix):
     """A stable-per-install, unguessable path segment for a transport endpoint."""
     return "/" + prefix + "/" + secrets.token_hex(12)
@@ -62,7 +77,8 @@ def railway_tcp_reality_profile():
         return None
     return {"key":"vless_reality_tcp","label":"VLESS · REALITY · TCP مستقیم",
         "protocol":"vless","network":"raw","path":"","port":TCP_REALITY_INTERNAL_PORT,
-        "mode":None,"security":"reality","listen":"0.0.0.0","flow":"xtls-rprx-vision", # nosec B104: listener is appended only for an explicit Railway TCP Proxy mapping
+        "mode":None,"security":"reality","listen":"0.0.0.0", # nosec B104
+        "flow":"xtls-rprx-vision",
         "tcp_proxy_domain":domain,"tcp_proxy_port":port}
 _tcp_reality_profile=railway_tcp_reality_profile()
 if _tcp_reality_profile:
@@ -147,6 +163,8 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_profile_feedback_carrier ON profile_feedback(carrier,profile_key,created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_clients_created ON clients(created_at DESC);
         """)
+        # Remove persisted values from the retired per-profile account-capacity feature.
+        c.execute("DELETE FROM settings WHERE key LIKE 'profile_max_clients:%' OR key='profile_max_clients'")
         feedback_columns={row["name"] for row in c.execute("PRAGMA table_info(profile_feedback)")}
         if "latency_ms" not in feedback_columns:
             c.execute("ALTER TABLE profile_feedback ADD COLUMN latency_ms INTEGER")
@@ -180,19 +198,29 @@ def init_db():
         c.execute("CREATE INDEX IF NOT EXISTS idx_resellers_parent ON resellers(parent_id)")
         c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('created_at',?)",(utc_now(),))
 def _resolve_asset_paths():
-    """Load persisted random paths, generating them only for profiles that lack one."""
+    """Load persisted random paths, rejecting malformed or duplicate Nginx locations."""
     with db() as c:
         saved={row["key"]:row["value"] for row in c.execute(
             "SELECT key,value FROM settings WHERE key LIKE 'asset_path:%'")}
+        used_paths=set()
         for profile in PROFILES:
             if profile["network"]=="raw":
                 continue
             setting="asset_path:"+profile["key"]
-            if setting not in saved or not saved[setting]:
-                generated=_random_asset_path(profile["path_prefix"])
-                c.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(setting,generated))
-                saved[setting]=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()["value"]
-            profile["path"]=saved[setting]
+            path=saved.get(setting)
+            expected=r"/"+re.escape(profile["path_prefix"])+r"/[0-9a-f]{24}"
+            if not path or not re.fullmatch(expected,str(path)) or path in used_paths:
+                path=_random_asset_path(profile["path_prefix"])
+                while path in used_paths:
+                    path=_random_asset_path(profile["path_prefix"])
+                c.execute(
+                    "INSERT INTO settings(key,value) VALUES(?,?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                    (setting,path),
+                )
+            saved[setting]=path
+            used_paths.add(path)
+            profile["path"]=path
 
 
 def _write_inbounds_inc():
@@ -233,8 +261,9 @@ def event(level,message):
 def get_clients(include_client_uuid=False, owner_id=None, scoped=False):
     cols="id,name,client_uuid,enabled,created_at,note,expires_at,quota_bytes,used_bytes,owner_id,profile_keys" if include_client_uuid else "id,name,enabled,created_at,note,expires_at,quota_bytes,used_bytes,owner_id,profile_keys"
     with db() as c:
-        if scoped: return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients WHERE owner_id=? ORDER BY created_at DESC",(owner_id,))]  # nosec B608: cols is a fixed allowlisted projection
-        return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients ORDER BY created_at DESC")]  # nosec B608: cols is a fixed allowlisted projection
+        # cols is selected only from the two fixed allowlisted projections above.
+        if scoped: return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients WHERE owner_id=? ORDER BY created_at DESC",(owner_id,))]  # nosec B608
+        return [dict(r) for r in c.execute(f"SELECT {cols} FROM clients ORDER BY created_at DESC")]  # nosec B608
 def get_profile_flags():
     with db() as c:
         saved={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
@@ -261,7 +290,8 @@ def get_reality_tcp_settings():
                 pass
     if not Path(XRAY_BIN).is_file():
         raise RuntimeError("The optional TCP REALITY profile requires the Xray binary.")
-    result=subprocess.run([XRAY_BIN,"x25519"],capture_output=True,text=True,timeout=10)
+    # Fixed Xray binary and literal arguments; no shell is invoked.
+    result=subprocess.run([XRAY_BIN,"x25519"],capture_output=True,text=True,timeout=10)  # nosec B603
     if result.returncode:
         raise RuntimeError("Xray could not generate REALITY keys: "+(result.stderr or result.stdout)[-300:])
     values={}
@@ -366,7 +396,8 @@ def make_xray_config():
 def validate_and_write_xray():
     tmp=XRAY_CONFIG.with_suffix(".tmp"); tmp.write_text(json.dumps(make_xray_config(),indent=2),encoding="utf-8"); tmp.replace(XRAY_CONFIG)
     if Path(XRAY_BIN).exists():
-        r=subprocess.run([XRAY_BIN,"run","-test","-config",str(XRAY_CONFIG)],capture_output=True,text=True,timeout=15)
+        # Fixed Xray binary and literal arguments; no shell is invoked.
+        r=subprocess.run([XRAY_BIN,"run","-test","-config",str(XRAY_CONFIG)],capture_output=True,text=True,timeout=15)  # nosec B603
         if r.returncode: raise RuntimeError("Xray configuration test failed: "+(r.stderr or r.stdout)[-1000:])
 def xray_api_ready(timeout=0.5):
     try:
@@ -431,7 +462,8 @@ async def start_xray():
         except OSError as e:
             LOG.warning("Could not rotate Xray log: %s",e)
         err=open(err_path,"ab")
-        try: xray_proc=subprocess.Popen([XRAY_BIN,"run","-config",str(XRAY_CONFIG)],stdout=err,stderr=err)
+        # Fixed Xray executable and literal arguments; no shell is invoked.
+        try: xray_proc=subprocess.Popen([XRAY_BIN,"run","-config",str(XRAY_CONFIG)],stdout=err,stderr=err)  # nosec B603
         finally: err.close()
         XRAY_PID_FILE.write_text(str(xray_proc.pid),encoding="ascii")
         for _ in range(15):
@@ -443,7 +475,8 @@ async def start_xray():
         raise RuntimeError("Xray process started but its local API did not become ready")
 def read_xray_stats():
     if not Path(XRAY_BIN).exists(): return {}
-    result=subprocess.run([XRAY_BIN,"api","statsquery","--server=127.0.0.1:10085","--pattern","user>>>client-","--reset"],capture_output=True,text=True,timeout=8)
+    # Fixed Xray binary and local API arguments; no shell is invoked.
+    result=subprocess.run([XRAY_BIN,"api","statsquery","--server=127.0.0.1:10085","--pattern","user>>>client-","--reset"],capture_output=True,text=True,timeout=8)  # nosec B603
     if result.returncode: raise RuntimeError((result.stderr or result.stdout)[-500:])
     try: payload=json.loads(result.stdout)
     except json.JSONDecodeError: raise RuntimeError("Xray stats API returned invalid JSON")
@@ -529,8 +562,7 @@ def get_client_usage_history(client_id, days=90, now=None):
             ).fetchall()
         return [{"at":int(row["sampled_at"]),"used_bytes":max(0,int(row["used_bytes"] or 0))} for row in rows]
     except Exception as e:
-        try: event("WARNING",f"Usage history unavailable for client {str(client_id)[:8]}: {e}")
-        except Exception: pass
+        LOG.warning("Usage history unavailable for client %s: %s",str(client_id)[:8],e)
         return []
 
 async def enforce_client_limits():
@@ -542,8 +574,7 @@ async def enforce_client_limits():
     try:
         record_client_usage_history()
     except Exception as e:
-        try: event("WARNING",f"Client usage history sample failed: {e}")
-        except Exception: pass
+        LOG.warning("Client usage history sample failed: %s",e)
     auto_disabled=[]
     with db() as c:
         rows=[dict(x) for x in c.execute("SELECT id,name,enabled,expires_at,quota_bytes,used_bytes FROM clients")]
@@ -594,15 +625,40 @@ async def monitor():
         except Exception as e: event("ERROR",f"Client usage/expiry monitor failed: {e}")
 @asynccontextmanager
 async def lifespan(app):
+    global ABYSS_LOCATION_FLAG, SERVER_LOCATION
     init_db()
     _resolve_asset_paths()
     _write_inbounds_inc()
+    if os.getenv("ABYSS_TEST_MODE")=="1" and not (
+        os.getenv("ABYSS_LOCATION_FLAG","").strip()
+        or os.getenv("ABYSS_LOCATION_COUNTRY","").strip()
+    ):
+        SERVER_LOCATION={"country":"نامشخص","country_code":"","flag":"🌐","source":"test"}
+        ABYSS_LOCATION_FLAG="🌐"
+    else:
+        try:
+            # Explicit overrides remain deterministic in CI; otherwise test mode
+            # keeps the offline/unknown fallback and never performs a GeoIP lookup.
+            SERVER_LOCATION=await asyncio.to_thread(lookup_server_location,DATA_DIR)
+            ABYSS_LOCATION_FLAG=str(SERVER_LOCATION.get("flag") or "🌐")
+        except Exception as e:
+            event("WARNING",f"Server country lookup unavailable: {e}")
     try: await start_xray()
     except Exception as e: event("ERROR",f"Xray startup failed: {e}")
     task=asyncio.create_task(monitor())
+    sales_bot_task=None
+    sales_bot_init=globals().get("_sales_bot_init_tables")
+    sales_bot_worker=globals().get("_sales_bot_worker")
+    if callable(sales_bot_init): sales_bot_init()
+    if callable(sales_bot_worker):
+        sales_bot_task=asyncio.create_task(sales_bot_worker())
     try:
         yield
     finally:
+        if sales_bot_task:
+            sales_bot_task.cancel()
+            try: await sales_bot_task
+            except asyncio.CancelledError: pass
         task.cancel()
         try: await task
         except asyncio.CancelledError: pass
@@ -613,7 +669,7 @@ async def lifespan(app):
                 except subprocess.TimeoutExpired:
                     xray_proc.kill(); await asyncio.to_thread(xray_proc.wait,timeout=2)
         XRAY_PID_FILE.unlink(missing_ok=True)
-app=FastAPI(title=APP_NAME,docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+app=FastAPI(title=APP_NAME,docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan,telemetry={"tracing":False,"metrics":False,"logs":False})
 
 @app.get("/brand-logo", include_in_schema=False)
 async def brand_logo():
@@ -802,7 +858,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 </style><style id="abyss-premium-layout">.app-shell{max-width:1800px;grid-template-columns:258px minmax(0,1fr)}.sidebar{padding:26px 16px;background:linear-gradient(180deg,#0d1620,#080c13);border-left:1px solid #263849;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#343438 transparent}.side-brand{font-size:14px;letter-spacing:.16em;padding:10px 12px 25px}.side-caption{font-size:10px;letter-spacing:.14em}.nav-item{font-size:13px;min-height:43px}.nav-item.active{box-shadow:inset -3px 0 #8de8d6}.workspace{max-width:1460px;padding:26px clamp(14px,2.5vw,36px) 46px}.top{align-items:center;gap:18px;padding:12px 0 20px}.top .tools{justify-content:flex-start;flex-wrap:wrap}.section-heading{font-size:23px;letter-spacing:-.02em}.stats{gap:14px}.stats>.card,.workspace>section.card{border-radius:18px;padding:21px;background:linear-gradient(145deg,#111b28,#0c121c)}.fields{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:7px;min-width:0;color:#9aafc1;font-size:12px}.field input,.field select{height:44px;padding:11px 12px;border-radius:11px;background:#080e17;border-color:#2c3d50}.field input:focus,.field select:focus{border-color:#8de8d6;box-shadow:0 0 0 3px #8de8d61c}.workspace .section-title{font-size:16px}.workspace .small{line-height:1.85}.workspace .client{padding:16px 0;border-top-color:#263647}.workspace .actions{gap:7px}.workspace button,.workspace .button-link{border-radius:10px;min-height:40px}.workspace button.primary{box-shadow:0 7px 22px #8de8d61a}.workspace #clients{display:grid;gap:9px}.workspace #clients .client{padding:14px;border:1px solid #263749;border-radius:13px;background:#0a111b}.workspace #subDialog{border-color:#304556}.workspace .stats .num{font-size:29px}.workspace [data-section-page]{scroll-margin-top:20px}#menuToggle{border-radius:12px;box-shadow:0 10px 25px #0005}.sidebar.open{box-shadow:0 0 0 9999px #02050bc7}.workspace .tools button{white-space:nowrap}@media(max-width:850px){.workspace{padding:10px 12px 30px}.top{padding-top:10px}.top .tools{gap:7px}.top .tools button{flex:1}.fields{grid-template-columns:1fr}.sidebar{z-index:60}.workspace>section.card{padding:15px}.stats>.card{padding:15px}}@media(min-width:851px){#menuToggle{display:none!important}}@media(prefers-reduced-motion:reduce){.nav-item,.workspace button{transition:none!important}}</style><style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head><body><main class="app-shell">
 <button type="button" id="menuToggle" onclick="toggleSidebar()" aria-label="باز کردن منو">☰</button>
-<aside class="sidebar" id="sidebar"><div class="side-brand abyss-brand-row" aria-label="AbyssTunnel · I.T.A."><span class="brand-name">AbyssTunnel<small>• I T A •</small></span></div><div class="side-caption side-caption-top">مدیریت داشبورد</div><nav class="side-nav" aria-label="ناوبری داشبورد">
+<aside class="sidebar" id="sidebar"><div class="side-brand abyss-brand-row" aria-label="AbyssTunnel · I.T.A."><span class="brand-name">AbyssTunnel<small>• I T A •</small></span></div><div class="sidebar-scroll-content"><div class="side-caption side-caption-top">مدیریت داشبورد</div><nav class="side-nav" aria-label="ناوبری داشبورد">
 <button class="nav-item active" data-nav="dashboard" onclick="showSection('dashboard')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>داشبورد</button>
 <button class="nav-item" data-nav="clients" onclick="showSection('clients')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.5-3.6 3-5.5 7-5.5s6.5 1.9 7 5.5"/></svg></span>مدیریت کاربران</button><button class="nav-item" data-nav="create" onclick="showSection('create')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>ساخت سرویس</button><button class="nav-item" data-nav="servers" onclick="showSection('servers')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01M10 7h7M10 17h7"/></svg></span>مدیریت سرورها</button><button class="nav-item" data-nav="protocols" onclick="showSection('protocols')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v5a4 4 0 0 0 4 4h6M14 5h2M18 7v10"/></svg></span>پروتکل‌ها</button><button class="nav-item" data-nav="reports" onclick="showSection('reports')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M10 18V5M16 18v-7M22 18V3" transform="translate(-1 1)"/></svg></span>گزارش‌ها</button>
 <button class="nav-item" data-nav="reseller" onclick="showSection('reseller')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>حساب‌های نمایندگی و سهمیه</button>
@@ -811,15 +867,15 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <button class="nav-item" data-nav="backup" data-owner-only onclick="showSection('backup')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v4h8V4M8 14h8M8 17h5"/></svg></span>پشتیبان‌گیری</button>
 <button class="nav-item" data-nav="metrics" onclick="showSection('metrics')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></span>پایش زنده</button>
 <button class="nav-item" data-nav="admins" data-owner-only onclick="showSection('admins')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c.5-3.6 3-5.5 7-5.5s6.5 1.9 7 5.5"/></svg></span>مدیریت مدیران</button>
-<button class="nav-item" data-nav="apikeys" data-owner-only onclick="showSection('apikeys')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>API و ربات</button>
+<button class="nav-item" data-nav="apikeys" data-owner-only onclick="showSection('apikeys')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c.3-3.3 2.4-5 6-5s5.7 1.7 6 5M15 15c3.6-.5 5.5 1.1 6 4"/></svg></span>مدیریت کلیدهای API</button><button class="nav-item" data-nav="salesbot" data-owner-only onclick="showSection('salesbot')"><span class="nav-icon" aria-hidden="true">✦</span>بات فروش تلگرام</button>
 <button class="nav-item" data-nav="events" onclick="showSection('events')"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V9M10 18V5M16 18v-7M22 18V3" transform="translate(-1 1)"/></svg></span>رویدادهای اخیر</button>
-<a class="nav-item" href="/api-docs" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></span>مستندات API</a>
-<div class="abyss-utility-links" aria-label="پیوندهای پروژه"><a href="https://github.com/bodisbos-cmd/Void" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://github.com/bodisbos-cmd/Void/stargazers" target="_blank" rel="noopener">☆ ستاره دادن</a><a href="#support-link-not-configured" onclick="if(this.getAttribute('href')==='#support-link-not-configured'){alert('لینک حمایت مالی هنوز تنظیم نشده است؛ متغیر SUPPORT_URL را در Railway تنظیم کن.');return false}">◇ حمایت از پروژه</a><a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام</a><a href="#telegram-support" onclick="reopenTelegramSupport();return false">↻ نمایش دوبارهٔ پیام حمایت</a></div></nav><div class="side-caption" style="margin-top:18px">سازنده · Abyss Tunnel · دسترسی سریع</div><div class="sidebar-account-badge" aria-label="حساب فعلی"><span class="sidebar-account-avatar" aria-hidden="true">◉</span><span><b id="sidebarAccountUsername">admin</b><small id="sidebarAccountRole">مدیر کل</small></span></div><div class="sidebar-quick-actions" aria-label="اقدامات حساب"><button type="button" onclick="changePassword()" data-i18n="changePassword">تغییر رمز عبور</button><button type="button" onclick="load()" data-i18n="refresh">به‌روزرسانی</button><button type="button" class="sidebar-logout" onclick="location.href='/logout'" data-i18n="logout">خروج</button></div></aside>
+<a class="nav-item" href="/api-docs" target="_blank" rel="noopener"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/></svg></span>مستندات API</a></nav>
+<div class="abyss-utility-links" aria-label="پیوندهای پروژه"><a href="https://github.com/bodisbos-cmd/Void" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://github.com/bodisbos-cmd/Void/stargazers" target="_blank" rel="noopener">☆ ستاره دادن</a><a href="#support-link-not-configured" onclick="if(this.getAttribute('href')==='#support-link-not-configured'){alert('لینک حمایت مالی هنوز تنظیم نشده است؛ متغیر SUPPORT_URL را در Railway تنظیم کن.');return false}">◇ حمایت از پروژه</a><a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام</a><a href="#telegram-support" onclick="reopenTelegramSupport();return false">↻ نمایش دوبارهٔ پیام حمایت</a></div><div class="side-caption sidebar-account-caption">حساب کاربری</div><div class="sidebar-account-badge" aria-label="حساب فعلی"><span class="sidebar-account-avatar" aria-hidden="true">◉</span><span><b id="sidebarAccountUsername">admin</b><small id="sidebarAccountRole">مدیر کل</small></span></div><div class="side-caption sidebar-quick-caption">دسترسی سریع</div><div class="sidebar-quick-actions" aria-label="اقدامات حساب"><button type="button" onclick="changePassword()" data-i18n="changePassword">تغییر رمز عبور</button><button type="button" onclick="load()" data-i18n="refresh">به‌روزرسانی</button><button type="button" class="sidebar-logout" onclick="location.href='/logout'" data-i18n="logout">خروج</button></div><div class="sidebar-maker">ساخته‌شده با <b>AbyssTunnel</b><small>• I T A •</small></div></div></aside>
 <div class="workspace"><header class="top"><div class="abyss-brand-row"><span class="brand-name"><b>AbyssTunnel</b><small>• I T A • · داشبورد مدیریت</small></span></div><div class="mint" data-i18n="tagline">داشبورد مدیریتی خصوصی</div><div id="sectionTitle" class="section-heading">نمای کلی</div><div class="tools"><input class="top-tools-search" id="globalSearch" type="search" placeholder="جست‌وجوی بخش‌ها و ابزارها…" aria-label="جست‌وجوی بخش‌ها و ابزارهای پنل" autocomplete="off" oninput="renderGlobalSearchResults()" onfocus="renderGlobalSearchResults()" onkeydown="if(event.key==='Enter'){event.preventDefault();runGlobalSearch()}else if(event.key==='Escape'){hideGlobalSearchResults()}"><div id="globalSearchResults" class="global-search-results" role="listbox" aria-label="نتایج جست‌وجوی پنل" hidden></div><button type="button" class="toolbar-icon" onclick="showSection('events')" title="رویدادهای اخیر" aria-label="رویدادهای اخیر"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button> <button id="langBtn" onclick="toggleLanguage()">English</button><button type="button" class="toolbar-icon" onclick="showPanelHelp()" title="راهنمای پنل" aria-label="راهنمای پنل">?</button><span class="account-badge"><span class="account-avatar" aria-hidden="true">◉</span><span class="account-copy"><b id="accountUsername">مدیر پنل</b><small id="accountRole">حساب مدیریت</small></span></span></div></header>
 <section id="overviewStats" class="stats" data-section-page="dashboard"><div class="card"><span data-i18n="total">کل کاربران</span><div class="num" id="total">—</div></div><div class="card"><span data-i18n="active">کاربران فعال</span><div class="num" id="active">—</div></div><div class="card"><span>مصرف ثبت‌شده</span><div class="num" id="dashboardTraffic">—</div><div class="small">ترافیک ثبت‌شدهٔ داشبورد</div></div><div class="card"><span data-i18n="xray">وضعیت Xray</span><div class="num" id="xray">—</div></div></section>
 <section id="dashboardUsageCard" class="card" data-section-page="dashboard"><div class="usage-chart-head"><div><div class="section-title">نمودار مصرف پهنای باند</div><div class="small">تاریخچهٔ واقعی مصرف ثبت‌شدهٔ سرویس‌ها؛ نمونه‌ها هر دقیقه ذخیره می‌شوند.</div></div><div class="usage-range-tabs" role="group" aria-label="بازهٔ نمودار مصرف"><button type="button" class="is-active" data-traffic-period="24h" aria-pressed="true" onclick="setTrafficChartPeriod('24h')">24h</button><button type="button" data-traffic-period="7d" aria-pressed="false" onclick="setTrafficChartPeriod('7d')">7d</button><button type="button" data-traffic-period="30d" aria-pressed="false" onclick="setTrafficChartPeriod('30d')">30d</button></div></div><div class="stats"><div class="card"><span>CPU</span><div class="num" id="dashCpu">—</div></div><div class="card"><span>RAM</span><div class="num" id="dashRam">—</div></div><div class="card"><span>دیسک</span><div class="num" id="dashDisk">—</div></div></div><canvas id="usageSparkline" height="112" aria-label="نمودار واقعی مصرف ثبت‌شده بر حسب گیگابایت"></canvas><div id="chartLegend" class="chart-legend"><span><i class="net"></i>مصرف ثبت‌شده (GB)</span></div><div id="chartNote" class="small" style="margin-top:7px">تاریخچهٔ واقعی مصرف در حال جمع‌آوری است…</div></section>
 <section class="card" data-section-page="clients"><div class="row"><div><div class="section-title" data-i18n="clients">مدیریت کاربران <span class="help-dot" title="ساخت سرویس، مدیریت زمان و حجم و کنترل دسترسی." aria-label="راهنمای مدیریت کاربران">؟</span></div><div class="small" data-i18n="clientHelp">ساخت سرویس، کنترل دسترسی و مدیریت لینک اشتراک</div></div><div class="users-search-actions"><input id="search" placeholder="جست‌وجوی نام یا شناسه…" oninput="scheduleClientRender()" data-i18n-placeholder="search"><button class="primary" type="button" onclick="showSection('create')">افزودن کاربر +</button></div></div>
-<div class="clients-layout"><div id="clients" class="clients-table-wrap" style="margin-top:12px"></div><aside id="clientDetailsPanel" class="client-details-panel" aria-live="polite"><div class="small">یک سرویس را انتخاب کن تا جزئیاتش نمایش داده شود.</div></aside></div></section><section class="card" id="createServiceCard" data-section-page="create"><div class="reference-page-head"><div><div class="section-title">ساخت سرویس جدید <span class="help-dot" title="برای سرویس زمان، حجم و پروفایل‌های اتصال را مشخص کن." aria-label="راهنمای ساخت سرویس">؟</span></div><div class="small">سرویس را برای کاربر بساز؛ هر تغییری در محدودیت‌ها و پروفایل‌ها به همین سرویس اعمال می‌شود.</div></div></div><div class="creation-tabs" role="tablist" aria-label="بخش‌های ساخت سرویس"><button type="button" class="creation-tab" role="tab" aria-selected="false" aria-controls="creationPanelGeneral" id="creationTabGeneral" onclick="switchCreationTab('general')">عمومی</button><button type="button" class="creation-tab" role="tab" aria-selected="false" aria-controls="creationPanelLimits" id="creationTabLimits" onclick="switchCreationTab('limits')">محدودیت‌ها</button><button type="button" class="creation-tab is-active" role="tab" aria-selected="true" aria-controls="creationPanelProfiles" id="creationTabProfiles" onclick="switchCreationTab('profiles')">پروتکل‌ها</button></div><div class="creation-tab-panel" id="creationPanelGeneral" role="tabpanel" aria-labelledby="creationTabGeneral" data-creation-panel="general" hidden><div class="fields creation-fields-general"><label class="field" for="name"><span>نام سرویس <b aria-hidden="true">*</b></span><input id="name" maxlength="64" placeholder="مثلاً کاربر تست" data-i18n-placeholder="name" title="نام نمایشی سرویس" autocomplete="off"></label><label class="field" for="note"><span>یادداشت (اختیاری)</span><input id="note" maxlength="300" placeholder="یادداشت داخلی برای شناسایی سرویس" data-i18n-placeholder="note"></label></div><p class="small creation-hint">نام سرویس الزامی است؛ یادداشت برای شناسایی داخلی اختیاری است.</p></div><div class="creation-tab-panel" id="creationPanelLimits" role="tabpanel" aria-labelledby="creationTabLimits" data-creation-panel="limits" hidden><div class="fields creation-fields-limits"><label class="field" for="days"><span>اعتبار سرویس (روز)</span><input id="days" type="number" min="1" max="3650" placeholder="مثلاً 30" data-i18n-placeholder="days" title="خالی گذاشتن یعنی بدون انقضا" inputmode="numeric"></label><label class="field" for="quota"><span>حجم سرویس (GB)</span><input id="quota" type="number" min="1" max="100000" placeholder="مثلاً 20" data-i18n-placeholder="quota" title="خالی گذاشتن یعنی بدون محدودیت حجم" inputmode="decimal"></label></div><p class="small creation-hint">خالی گذاشتن مدت و حجم یعنی نامحدود؛ محدودیت‌های پشتیبانی‌نشده نمایش داده نمی‌شوند.</p></div><div class="creation-tab-panel is-active" id="creationPanelProfiles" role="tabpanel" aria-labelledby="creationTabProfiles" data-creation-panel="profiles"><div class="section-title creation-panel-title">پروفایل‌های قابل ارائه <span class="help-dot" title="چند پروفایل را هم‌زمان انتخاب کن. فقط پروفایل‌های فعال سراسری قابل ارائه‌اند." aria-label="راهنمای انتخاب پروفایل‌ها">؟</span></div><div id="clientProfileChoices" class="profile-grid"></div></div><div class="row creation-submit-row"><span class="small" id="creationFormHint">نام و محدودیت‌ها را تنظیم کن، سپس حداقل یک پروفایل فعال را انتخاب کن.</span><button class="primary" type="button" onclick="add()" data-i18n="create">ساخت سرویس</button></div></section>
+<div class="clients-layout"><div id="clients" class="clients-table-wrap" style="margin-top:12px"></div><aside id="clientDetailsPanel" class="client-details-panel" aria-live="polite"><div class="small">یک سرویس را انتخاب کن تا جزئیاتش نمایش داده شود.</div></aside></div></section><section class="card" id="createServiceCard" data-section-page="create"><div class="reference-page-head"><div><div class="section-title">ساخت سرویس جدید <span class="help-dot" title="برای سرویس زمان، حجم و پروفایل‌های اتصال را مشخص کن." aria-label="راهنمای ساخت سرویس">؟</span></div><div class="small">سرویس را برای کاربر بساز؛ هر تغییری در محدودیت‌ها و پروفایل‌ها به همین سرویس اعمال می‌شود.</div></div></div><div class="creation-tabs" role="tablist" aria-label="بخش‌های ساخت سرویس"><button type="button" class="creation-tab is-active" role="tab" aria-selected="true" aria-controls="creationPanelGeneral" id="creationTabGeneral" onclick="switchCreationTab('general')">اطلاعات و محدودیت‌ها</button><button type="button" class="creation-tab" role="tab" aria-selected="false" aria-controls="creationPanelProfiles" id="creationTabProfiles" onclick="switchCreationTab('profiles')">پروتکل‌ها</button></div><div class="creation-tab-panel is-active" id="creationPanelGeneral" role="tabpanel" aria-labelledby="creationTabGeneral" data-creation-panel="general"><div class="fields creation-fields-general"><label class="field" for="name"><span>نام سرویس <b aria-hidden="true">*</b></span><input id="name" maxlength="64" placeholder="مثلاً کاربر تست" data-i18n-placeholder="name" title="نام نمایشی سرویس" autocomplete="off"></label><label class="field" for="note"><span>یادداشت (اختیاری)</span><input id="note" maxlength="300" placeholder="یادداشت داخلی برای شناسایی سرویس" data-i18n-placeholder="note"></label><label class="field" for="days"><span>اعتبار سرویس (روز)</span><input id="days" type="number" min="1" max="3650" placeholder="مثلاً 30" data-i18n-placeholder="days" title="خالی گذاشتن یعنی بدون انقضا" inputmode="numeric"></label><label class="field" for="quota"><span>حجم سرویس (GB)</span><input id="quota" type="number" min="1" max="100000" placeholder="مثلاً 20" data-i18n-placeholder="quota" title="خالی گذاشتن یعنی بدون محدودیت حجم" inputmode="decimal"></label></div><p class="small creation-hint">نام سرویس، عنوانی است که مشتری می‌بیند؛ یادداشت، توضیح داخلی برای شناسایی است. اعتبار برحسب روز (خالی = بدون انقضا) و حجم برحسب GB (خالی = نامحدود) تعیین می‌شود. در تب پروتکل‌ها می‌توانی چند مسیر اتصال فعال را هم‌زمان برای سرویس انتخاب کنی.</p></div><div class="creation-tab-panel" id="creationPanelProfiles" role="tabpanel" aria-labelledby="creationTabProfiles" data-creation-panel="profiles" hidden><div class="section-title creation-panel-title">پروفایل‌های قابل ارائه <span class="help-dot" title="چند پروفایل را هم‌زمان انتخاب کن. فقط پروفایل‌های فعال سراسری قابل ارائه‌اند." aria-label="راهنمای انتخاب پروفایل‌ها">؟</span></div><div id="clientProfileChoices" class="profile-grid"></div></div><div class="row creation-submit-row"><span class="small" id="creationFormHint">نام و محدودیت‌ها را تنظیم کن، سپس حداقل یک پروفایل فعال را انتخاب کن.</span><button class="primary" type="button" onclick="add()" data-i18n="create">ساخت سرویس</button></div></section>
 
 <section class="card" id="serversPage" data-section-page="servers">
   <div class="reference-page-head"><div><div class="section-title">مدیریت سرورها</div><div class="small">وضعیت همین استقرار را می‌خواند؛ آدرس یا سرور فرضی نمایش داده نمی‌شود.</div></div><button type="button" onclick="loadServerStatus()">به‌روزرسانی</button></div>
@@ -844,12 +900,87 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <button type="button" class="settings-tab active" data-settings-tab="settings" onclick="showSection('settings')">پروفایل‌ها</button>
 <button type="button" class="settings-tab" data-settings-tab="backup" onclick="showSection('backup')">پشتیبان‌گیری</button>
 <button type="button" class="settings-tab" data-settings-tab="reports" onclick="showSection('reports')">گزارش‌ها</button>
-<button type="button" class="settings-tab" data-settings-tab="apikeys" onclick="showSection('apikeys')">API</button>
+<button type="button" class="settings-tab" data-settings-tab="apikeys" onclick="showSection('apikeys')">کلیدهای API</button>
 <button type="button" class="settings-tab" data-settings-tab="admins" onclick="showSection('admins')">مدیران</button>
 <button type="button" class="settings-tab" data-settings-tab="metrics" onclick="showSection('metrics')">پایش</button>
 </div><div class="small" data-i18n="settingsHelp">پروفایل‌های قابل ارائه در اشتراک و Xray را فعال یا غیرفعال کن.</div><div class="small" style="margin-top:8px">پروفایل‌های XHTTP با حالت‌های stream-up/stream-one و مسیرهای جایگزین آزمایشی‌اند؛ چون در آزمون تونل از درگاه HTTP/1.1 تایم‌اوت داشتند، پیش‌فرض خاموش‌اند. فقط برای آزمون دستی فعال‌شان کن.</div><div id="profileSettings" class="profile-grid"></div></section><section class="card" id="diagnosticsCard" data-section-page="diagnostics"><div class="section-title">عیب‌یابی هوشمند و پیشنهاد اتصال</div><div class="small">اعتبارسنجی Xray و Nginx، بررسی مسیرهای داخلی و پیشنهاد پروفایل بر پایهٔ گزارش واقعی کاربران هر اپراتور. این بررسی داخلی به‌تنهایی پینگ واقعی تونل را ثابت نمی‌کند.</div><div class="tools" style="margin-top:12px"><label class="small" for="diagnosticCarrier">اپراتور</label><select id="diagnosticCarrier"><option value="auto">نامشخص / انتخاب خودکار</option><option value="mci">همراه اول</option><option value="irancell">ایرانسل</option><option value="rightel">رایتل</option><option value="wifi">وای‌فای</option></select><button class="primary" onclick="runDiagnostics()">بررسی همه پروفایل‌ها</button><button data-owner-only class="danger" onclick="repairDiagnostics()">تعمیر امن و راه‌اندازی مجدد</button></div><div id="diagnosticSummary" class="small" style="margin-top:12px">هنوز بررسی اجرا نشده است.</div><div id="diagnosticResults" class="diag-grid"></div><div class="small" style="margin-top:12px">گزارش‌های تست از صفحهٔ اشتراک بر اساس اپراتور جمع می‌شوند؛ پیشنهادها پس از رسیدن به حداقل ۳ گزارش نمایش داده می‌شوند.</div></section><section class="card" id="metricsCard" data-section-page="metrics"><div class="section-title">پایش زنده سرویس</div><div class="small">آمار منابع همین کانتینر و ترافیک ثبت‌شده؛ سرعت و پینگ واقعی اینترنت کاربر نیست.</div><div class="stats"><div class="card"><span>CPU</span><div class="num" id="metricCpu">—</div></div><div class="card"><span>RAM</span><div class="num" id="metricRam">—</div></div><div class="card"><span>دیسک</span><div class="num" id="metricDisk">—</div></div><div class="card"><span>سرعت ثبت‌شده</span><div class="num" id="metricSpeed">—</div></div><div class="card"><span>Load</span><div class="num" id="metricLoad">—</div></div><div class="card"><span>مصرف ثبت‌شده</span><div class="num" id="metricTraffic">—</div></div></div><div class="tools"><button onclick="loadMetrics()">به‌روزرسانی آمار</button></div><div id="profileChecks" class="small" style="margin-top:12px">بررسی هنوز اجرا نشده است. وضعیت مسیر HTTP با اتصال واقعی تونل متفاوت است.</div></section>
-<section class="card" id="adminUsersCard" data-section-page="admins" data-owner-only><div class="section-title">مدیریت حساب‌های مدیر</div><div class="small">برای همکاران حساب جدا بساز. مشاهده‌گر فقط می‌تواند اطلاعات را ببیند.</div><div class="fields"><input id="adminUsername" maxlength="32" placeholder="نام کاربری"><input id="adminPassword" type="password" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRole"><option value="admin">مدیر</option><option value="viewer">مشاهده‌گر</option></select><button class="primary" onclick="createPanelAdmin()">ساخت حساب</button></div><div id="adminUsersList" style="margin-top:12px"></div></section>
-<section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">API و اتصال ربات</div><div class="small">کلید کامل فقط یک بار نمایش داده می‌شود؛ آن را در متغیر امن ربات نگه دار و داخل GitHub نگذار.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
+<section class="card" id="adminUsersCard" data-section-page="admins" data-owner-only><div class="section-title">مدیریت حساب‌های مدیر</div><div class="small">مدیرکل/مالک اصلی: حساب مالک پنل و مدیریت کامل تنظیمات. مدیر: مدیریت کاربران و سرویس‌ها و بخش‌های مجاز، بدون دسترسی به امکانات مالک. مشاهده‌گر: فقط مشاهده؛ ساخت، ویرایش، حذف و تغییر تنظیمات برای او مسدود است. مدیرکل از همین قسمت ساخته نمی‌شود.</div><div class="fields"><input id="adminUsername" maxlength="32" placeholder="نام کاربری"><input id="adminPassword" type="password" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRole"><option value="admin">مدیر</option><option value="viewer">مشاهده‌گر</option></select><button class="primary" onclick="createPanelAdmin()">ساخت حساب</button></div><div id="adminUsersList" style="margin-top:12px"></div></section>
+<section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">مدیریت کلیدهای API پنل</div><div class="small">این صفحه برای ساخت، تعیین مجوز، تاریخ انقضا و لغو کلیدهای دسترسی برنامه‌های خارجی به API پنل است. «مستندات API» در منوی اصلی، راهنمای مسیرها و روش فراخوانی همین API است و مستندات کلید نمی‌سازد. این کلیدها با توکن ربات تلگرام از BotFather کاملاً جدا هستند. مقدار کامل کلید فقط یک بار نمایش داده می‌شود؛ آن را امن نگه دار و در GitHub قرار نده.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
+<section class="card" id="salesBotCard" data-section-page="salesbot" data-owner-only>
+  <div class="reference-page-head"><div><div class="section-title">بات فروش تلگرام</div><div class="small">فروش سرویس همین پنل از طریق یک ربات تلگرام؛ اتصال با توکن BotFather و long polling انجام می‌شود و به هاست ربات جداگانه نیاز ندارد.</div></div><span class="state-chip neutral" id="salesBotStatus" data-loaded="false">در حال دریافت وضعیت…</span></div>
+  <div class="tools sales-bot-tools" id="salesBotActionBar">
+    <button type="button" class="sales-bot-test-button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
+    <button type="button" class="primary sales-bot-save-button" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
+    <span id="salesBotActionStatus" class="small" role="status" aria-live="polite"></span>
+  </div>
+  <div class="sales-bot-summary">
+    <article class="sales-bot-stat"><span class="small">نام کاربری ربات</span><strong id="salesBotUsername">—</strong></article>
+    <article class="sales-bot-stat"><span class="small">کاربران ربات</span><strong id="salesBotUserCount">—</strong></article>
+    <article class="sales-bot-stat"><span class="small">رسیدهای در انتظار بررسی</span><strong id="salesBotPendingCount">—</strong></article>
+    <article class="sales-bot-stat"><span class="small">مجموع رسیدهای در انتظار</span><strong id="salesBotPendingAmount">—</strong></article>
+  </div>
+  <div class="sales-bot-guide">
+    <div class="section-title">شروع سریع · چهار مرحله</div>
+    <ol class="sales-bot-steps">
+      <li><b>اتصال بات</b><p>توکن را از <code dir="ltr">BotFather</code> بگیر، در کادر توکن وارد کن و «بررسی اتصال تلگرام» را بزن. حتی بدون شناسه مدیر هم می‌توانی توکن و تنظیمات اولیه را ذخیره کنی.</p></li>
+      <li><b>ثبت Owner</b><p>بعد از ذخیره توکن، در تلگرام به بات <code dir="ltr">/myid</code> بفرست. شناسه‌ای که دریافت می‌کنی را در کادر Owner قرار بده و دوباره ذخیره کن. تا ثبت Owner، منوی مشتری و همه عملیات بات غیرفعال می‌ماند.</p></li>
+      <li><b>افزودن مدیرهای دیگر</b><p>برای هر مدیر، شناسه را در گروه نقش خودش وارد کن: پرداخت برای رسیدها، پشتیبانی برای پیام مشتری و فقط مشاهده برای دسترسی خواندن. حداقل یک Owner و حداکثر ۲۰ مدیر لازم است.</p></li>
+      <li><b>راه‌اندازی فروش</b><p>شماره کارت معتبر و نام صاحب کارت را وارد کن، راهنمای پرداخت را بنویس و طرح‌ها را با حجم، مدت و قیمت صحیح بساز. برای هر طرح می‌توانی پروفایل‌های مجاز را جدا کنی.</p></li>
+      <li><b>منوی مشتری و FAQ</b><p>عنوان شش دکمهٔ تلگرام و متن راهنمای مشتری را از بخش «منوی مشتری و سوالات متداول» تغییر بده. فرمان‌های <code dir="ltr">/faq</code> و <code dir="ltr">/help</code> همین متن را نمایش می‌دهند.</p></li>
+    </ol>
+    <details class="sales-bot-details">
+      <summary>راهنمای دکمه‌ها و فرمان‌های تلگرام</summary>
+      <div class="sales-bot-details-content">
+        <p><b>🛒 خرید سرویس</b> یا <code dir="ltr">/buy</code>: طرح‌ها و قیمت‌های فعال را می‌بیند و با کیف پول خرید می‌کند.</p>
+        <p><b>📦 سرویس‌های من</b> یا <code dir="ltr">/services</code>: لینک اشتراک، QR، تمدید و افزایش حجم را نشان می‌دهد.</p>
+        <p><b>💳 کیف پول</b> یا <code dir="ltr">/wallet</code>: موجودی و روش شارژ را نشان می‌دهد. حداقل شارژ ۵۰٬۰۰۰ تومان است؛ برداشت نقدی نداریم.</p>
+        <p><b>👥 دعوت دوستان</b> یا <code dir="ltr">/referral</code>: لینک دعوت و تعداد ثبت‌نام‌ها را نشان می‌دهد.</p>
+        <p><b>🆘 پشتیبانی</b> یا <code dir="ltr">/support</code>: پیام مشتری را به Owner و مدیر پشتیبانی می‌فرستد.</p>
+        <p><code dir="ltr">/start</code> شروع و پیام خوش‌آمد، <code dir="ltr">/help</code> راهنما و <code dir="ltr">/myid</code> شناسه عددی تلگرام را نشان می‌دهند. توضیح فرمان‌ها در منوی فرمان‌های خود تلگرام ثبت می‌شود.</p>
+        <p>مدیر پشتیبانی با <code dir="ltr">/reply TELEGRAM_ID text</code> پاسخ می‌دهد؛ <code dir="ltr">/cancel</code> مرحله رد رسید یا پاسخ را لغو می‌کند. رسید عکس یا PDF پس از بررسی مدیر پرداخت یا Owner تأیید می‌شود.</p>
+      </div>
+    </details>
+  </div>
+  <div class="section-title">اتصال و تنظیمات فروشگاه</div>
+  <div class="fields sales-bot-fields">
+    <label class="field" for="salesBotToken"><span>توکن ربات از BotFather</span><input id="salesBotToken" type="password" autocomplete="new-password" placeholder="توکن را فقط هنگام اتصال یا تغییر وارد کن"></label>
+    <textarea id="salesBotAdminId" hidden aria-hidden="true"></textarea><textarea id="salesBotAdminRoles" hidden aria-hidden="true"></textarea>
+    <div class="sales-bot-role-groups">
+      <section class="sales-bot-role-group sales-bot-owner-group"><div class="sales-bot-role-head"><b>Owner · مدیر اصلی</b><span>دسترسی کامل به همه عملیات مدیریتی بات</span></div><label class="field" for="salesBotOwnerIds"><span>شناسه تلگرام Owner</span><textarea id="salesBotOwnerIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="مثلاً 123456789"></textarea><small>شناسه حساب تلگرام خودت یا مدیر اصلی را اینجا وارد کن. هر خط یک شناسه؛ چند Owner هم می‌توانی ثبت کنی.</small></label></section>
+      <section class="sales-bot-role-group"><div class="sales-bot-role-head"><b>مدیر پرداخت</b><span>بررسی، تأیید و رد رسیدها</span></div><label class="field" for="salesBotPaymentAdminIds"><span>شناسه‌های مدیر پرداخت</span><textarea id="salesBotPaymentAdminIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="هر خط یک شناسه"></textarea></label></section>
+      <section class="sales-bot-role-group"><div class="sales-bot-role-head"><b>مدیر پشتیبانی</b><span>دریافت پیام مشتری و پاسخ‌گویی</span></div><label class="field" for="salesBotSupportAdminIds"><span>شناسه‌های مدیر پشتیبانی</span><textarea id="salesBotSupportAdminIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="هر خط یک شناسه"></textarea></label></section>
+      <section class="sales-bot-role-group"><div class="sales-bot-role-head"><b>فقط مشاهده · Viewer</b><span>بدون اجازه تأیید پرداخت یا پاسخ مدیریتی</span></div><label class="field" for="salesBotViewerAdminIds"><span>شناسه‌های مشاهده‌گر</span><textarea id="salesBotViewerAdminIds" class="sales-bot-admin-list" rows="2" inputmode="numeric" placeholder="هر خط یک شناسه"></textarea></label></section>
+    </div>
+    <div class="small sales-bot-inline-help">هر شناسه را فقط در یک گروه قرار بده. مجموع مدیران حداکثر ۲۰ نفر است. این نقش‌ها مخصوص بات تلگرام‌اند و با نقش کاربران پنل تفاوت دارند.</div>
+    <label class="field" for="salesBotCardNumber"><span>شماره کارت مقصد (۱۶ رقم)</span><input id="salesBotCardNumber" inputmode="numeric" autocomplete="off" maxlength="19" placeholder="0000 0000 0000 0000"></label>
+    <label class="field" for="salesBotCardHolder"><span>نام صاحب کارت</span><input id="salesBotCardHolder" maxlength="80" placeholder="نام و نام خانوادگی"></label>
+    <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات تکمیلی پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="4" maxlength="2000" placeholder="راهنما: پس از واریز، تصویر رسید را در بات ارسال کن."></textarea></label>
+  </div>
+  <div class="small" id="salesBotTokenHint">توکن ذخیره‌شده هرگز دوباره به مرورگر برگردانده نمی‌شود. برای تغییر، توکن جدید را وارد کن؛ برای نگه‌داشتن توکن فعلی، این کادر را خالی بگذار.</div>
+  <div class="sales-bot-panel-section"><div class="section-title">پیام‌ها و معرفی بات در تلگرام</div><p class="small">این متن‌ها در صفحه معرفی ربات و هنگام شروع گفت‌وگو نمایش داده می‌شوند. متغیر <code dir="ltr">{name}</code> با نام مشتری و <code dir="ltr">{bot_name}</code> با نام نمایشی بات جایگزین می‌شود. منوی فرمان‌های تلگرام نیز پس از ذخیره و اتصال به‌روز می‌شود.</p><div class="fields sales-bot-copy-fields">
+    <label class="field sales-bot-payment-field" for="salesBotDisplayName"><span>نام نمایشی بات در تلگرام</span><input id="salesBotDisplayName" maxlength="64" dir="auto" autocomplete="off" placeholder="مثلاً AbyssTunnel"><small>این نام در عنوان خود بات، معرفی تلگرام و پیام خوش‌آمد استفاده می‌شود؛ نام کاربری @ ربات جداست و از BotFather می‌آید.</small></label>
+    <label class="field" for="salesBotDescription"><span>توضیحات اصلی بات · حداکثر ۵۱۲ نویسه</span><textarea id="salesBotDescription" rows="5" maxlength="512" placeholder="توضیح کوتاه و روشن درباره خرید، کیف پول و پشتیبانی"></textarea></label>
+    <label class="field" for="salesBotShortDescription"><span>توضیح کوتاه پروفایل · حداکثر ۱۲۰ نویسه</span><input id="salesBotShortDescription" maxlength="120" placeholder="خرید سرویس، کیف پول، اشتراک و پشتیبانی"></label>
+    <label class="field sales-bot-payment-field" for="salesBotWelcomeMessage"><span>پیام خوش‌آمدگویی پس از /start</span><textarea id="salesBotWelcomeMessage" rows="6" maxlength="2000" placeholder="سلام {name} 👋&#10;به فروشگاه سرویس خوش آمدی."></textarea><small>برای نمایش نام مشتری از <code dir="ltr">{name}</code> و نام نمایشی ربات از <code dir="ltr">{bot_name}</code> استفاده کن.</small></label>
+  </div></div>
+  <div class="sales-bot-panel-section"><div class="section-title">منوی مشتری و سوالات متداول</div><p class="small">عنوان دکمه‌های منوی پایین بات را خودت تعیین کن. این عنوان‌ها در تلگرام نمایش داده می‌شوند و مشتری با زدن هر دکمه همان بخش را باز می‌کند. برای راهنمایی دکمهٔ FAQ یا فرمان <code dir="ltr">/faq</code> را بفرست.</p><div class="fields sales-bot-copy-fields sales-bot-menu-fields">
+    <label class="field" for="salesBotMenuBuy"><span>عنوان دکمهٔ خرید سرویس</span><input id="salesBotMenuBuy" maxlength="64" placeholder="🛒 خرید سرویس"></label>
+    <label class="field" for="salesBotMenuServices"><span>عنوان دکمهٔ سرویس‌های من</span><input id="salesBotMenuServices" maxlength="64" placeholder="📦 سرویس‌های من"></label>
+    <label class="field" for="salesBotMenuWallet"><span>عنوان دکمهٔ کیف پول</span><input id="salesBotMenuWallet" maxlength="64" placeholder="💳 کیف پول"></label>
+    <label class="field" for="salesBotMenuReferral"><span>عنوان دکمهٔ دعوت دوستان</span><input id="salesBotMenuReferral" maxlength="64" placeholder="👥 دعوت دوستان"></label>
+    <label class="field" for="salesBotMenuSupport"><span>عنوان دکمهٔ پشتیبانی</span><input id="salesBotMenuSupport" maxlength="64" placeholder="🆘 پشتیبانی"></label>
+    <label class="field" for="salesBotMenuFaq"><span>عنوان دکمهٔ راهنما / FAQ</span><input id="salesBotMenuFaq" maxlength="64" placeholder="❓ راهنما و سوالات متداول"></label>
+    <label class="field sales-bot-payment-field" for="salesBotFaqText"><span>متن راهنما و سوالات متداول مشتری · حداکثر ۴۰۰۰ نویسه</span><textarea id="salesBotFaqText" rows="10" maxlength="4000" placeholder="توضیح خرید، کیف پول، سرویس‌ها، QR، تمدید، دعوت دوستان و پشتیبانی"></textarea><small>این متن با دکمهٔ FAQ، فرمان <code dir="ltr">/faq</code> و <code dir="ltr">/help</code> برای مشتری ارسال می‌شود.</small></label>
+  </div></div>
+  <div class="section-title" style="margin-top:22px">طرح‌های فروش</div>
+  <div class="small">حجم، اعتبار و قیمت باید عدد صحیح باشند. شناسه هر طرح برای تشخیص دکمه‌های خرید ساخته می‌شود.</div>
+  <div id="salesBotPlans" class="sales-bot-plans"><div class="small">در حال دریافت طرح‌ها…</div></div>
+  <div class="tools sales-bot-plan-actions" style="margin-top:10px"><button id="salesBotPlanAddButton" class="primary sales-bot-add-plan" type="button" onclick="addSalesBotPlan()">افزودن طرح +</button></div>
+  <div class="section-title" style="margin-top:22px">رسیدهای پرداخت</div>
+  <div class="small">تأیید یا رد رسید از دکمه‌های پیام ارسالی به مدیر در خود تلگرام انجام می‌شود؛ این قسمت وضعیت درخواست‌ها را در پنل نمایش می‌دهد.</div>
+  <div class="tools sales-bot-payment-actions" style="margin-top:10px"><button type="button" class="sales-bot-refresh-payments" onclick="loadSalesBotPayments()">به‌روزرسانی رسیدها</button></div>
+  <div id="salesBotPayments" class="sales-bot-payments"><div class="small">در انتظار دریافت رسیدها…</div></div>
+</section>
 <section id="panelHealthCard" class="card" data-section-page="dashboard"><div class="section-title">وضعیت سرویس‌ها</div><div id="status" class="small">در حال بررسی اتصال داشبورد…</div><div class="dashboard-component-list" id="dashboardComponentStatus"><div class="small">در حال دریافت وضعیت Nginx، Xray، Database و Panel…</div></div></section><section id="dashboardQuickCard" class="card" data-section-page="dashboard"><div class="section-title" data-i18n="quickDetails">جزئیات سریع</div><div id="dashboardQuickDetails" class="quick-detail-list" role="list" aria-label="جزئیات سریع"><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestService">آخرین سرویس ساخته‌شده</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestPanelChange">آخرین تغییر پنل</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div><div class="quick-detail-row" role="listitem"><span class="quick-detail-copy"><span class="small" data-quick-label="latestBackup">آخرین پشتیبان</span><small class="quick-detail-meta">در انتظار دریافت اطلاعات…</small></span><strong>—</strong></div></div><div class="dashboard-quick-actions" aria-label="اقدامات سریع"><button type="button" onclick="showSection('create')"><span aria-hidden="true">＋</span><span><b>ساخت سرویس</b><small>افزودن کانفیگ جدید</small></span></button><button type="button" onclick="showSection('clients')"><span aria-hidden="true">▤</span><span><b>مدیریت کاربران</b><small>مشاهده و کپی اشتراک</small></span></button><button type="button" onclick="showSection('diagnostics')"><span aria-hidden="true">⌁</span><span><b>عیب‌یابی</b><small>بررسی وضعیت اتصال</small></span></button><button type="button" onclick="showSection('metrics')"><span aria-hidden="true">↗</span><span><b>پایش زنده</b><small>مصرف و منابع سرور</small></span></button></div><div id="dashboardActionStatus" class="dashboard-action-status" role="status" aria-live="polite"></div><div id="dashboardStatusAccessible" class="quick-detail-list dashboard-status-sr-only" role="status" aria-live="polite"><div class="quick-detail-row"><span class="small">وضعیت Xray</span><strong>در حال بررسی</strong></div><div class="quick-detail-row"><span class="small">کاربران فعال</span><strong>در انتظار اطلاعات</strong></div></div><div id="recentActivityList" class="report-events" hidden aria-hidden="true"><div class="small">در انتظار دریافت اطلاعات…</div></div></section>
 <section id="dashboardActivityCard" class="card" data-section-page="dashboard" aria-labelledby="dashboardActivityTitle"><div class="dashboard-activity-head"><div><div class="section-title" id="dashboardActivityTitle">فعالیت‌های اخیر</div><div class="small">آخرین تغییرات ثبت‌شده در پنل</div></div><button type="button" class="dashboard-activity-more" onclick="showSection('events')">مشاهده همه رویدادها ↗</button></div><div id="dashboardActivityList" class="dashboard-activity-grid" role="list" aria-live="polite"><div class="dashboard-activity-empty">در انتظار دریافت رویدادها…</div></div></section><section class="card" data-section-page="events"><div class="section-title" data-i18n="events">رویدادهای اخیر</div><div id="events"></div></section></div></main><dialog id="subDialog"><div class="modal-top"><div><h2 data-i18n="subTitle">مدیریت لینک اشتراک</h2><div id="subClientName" class="small"></div></div><button onclick="closeSub()" aria-label="بستن">✕</button></div><div class="sub-layout"><div><div class="sub-field"><label for="pageUrl">لینک واحد اشتراک (مرورگر + برنامهٔ سازگار)</label><input id="pageUrl" readonly></div><div class="sub-buttons"><button class="primary" onclick="copyField('pageUrl',this)" aria-label="کپی لینک واحد اشتراک">کپی لینک</button><span id="copyStatus" class="small" aria-live="polite"></span><a class="button-link" id="openPage" target="_blank" rel="noopener">باز کردن صفحه اشتراک</a></div><p class="small">برای برنامهٔ سازگار هم همین لینک را وارد کن؛ حجم و زمان از هدر استاندارد اشتراک به برنامه‌های سازگار ارسال می‌شود.</p></div><div><img id="subQr" class="qr-preview" alt="QR code" width="170" height="170"><div class="small" style="text-align:center" data-i18n="qrHint">برای واردکردن سریع، QR را اسکن کن.</div></div></div></dialog><dialog id="profilesDialog"><div class="modal-top"><div><h2>پروفایل‌های این سرویس</h2><div id="profilesClientName" class="small"></div></div><button onclick="document.getElementById('profilesDialog').close()" aria-label="بستن">✕</button></div><div class="small">چند پروفایل را هم‌زمان فعال کن. پروفایل خاموش در تنظیمات اصلی قابل انتخاب نیست.</div><div id="editClientProfileChoices" class="profile-grid"></div><div class="tools" style="margin-top:16px"><button class="primary" onclick="saveClientProfiles()">ذخیرهٔ پروفایل‌ها</button><button onclick="document.getElementById('profilesDialog').close()">انصراف</button></div></dialog><dialog id="panelHelpDialog"><div class="modal-top"><div><h2>راهنمای پنل</h2><div class="small">راهنمای سریع بخش‌های اصلی</div></div><button type="button" onclick="document.getElementById('panelHelpDialog').close()" aria-label="بستن">✕</button></div><div class="help-dialog-grid"><article><b>کاربران</b><p class="small">مشاهده و جست‌وجوی سرویس‌ها، وضعیت مصرف و لینک اشتراک.</p></article><article><b>ساخت سرویس</b><p class="small">نام، مدت، حجم و پروفایل‌های فعال را انتخاب کن.</p></article><article><b>سرورها و پروتکل‌ها</b><p class="small">وضعیت واقعی همین استقرار و پروفایل‌های موجود را ببین.</p></article><article><b>گزارش‌ها</b><p class="small">خطاهای پیکربندی و مسیرهای داخلی را بررسی کن. پاسخ مسیر وب به‌تنهایی اتصال واقعی کاربر را ثابت نمی‌کند.</p></article><article><b>اشتراک</b><p class="small">از جزئیات هر سرویس، لینک اشتراک و QR Code را باز یا کپی کن.</p></article></div></dialog><dialog id="telegramSupportDialog" class="telegram-support-dialog" aria-labelledby="telegramSupportTitle" aria-describedby="telegramSupportDescription">
 <div class="telegram-support-symbol" aria-hidden="true">✦</div>
@@ -924,7 +1055,7 @@ function renderClients(){
  window.selectedClientId=selected?selected.id:null;
  const host=document.getElementById('clients');
  if(host){
-  host.innerHTML=rows.length?'<div class="clients-table-scroll"><table class="clients-table"><thead><tr><th>نام کاربر</th><th>وضعیت</th><th>مصرف / حجم</th><th>اعتبار</th><th>عملیات</th></tr></thead><tbody>'+pageRows.map(c=>'<tr class="'+(selected&&selected.id===c.id?'selected':'')+'" onclick="showClientDetails(\''+c.id+'\')"><td><div class="client-table-name">'+esc(c.name)+'</div><small>'+esc(c.id.slice(0,8))+'</small></td><td><span class="client-status '+(c.enabled?'good':'paused')+'">'+(c.enabled?'فعال':'متوقف')+'</span></td><td><strong><bdi dir="ltr">'+ (Number(c.used_bytes||0)/1073741824).toFixed(2)+' GB</bdi></strong><small>از <bdi dir="ltr">'+(c.quota_bytes===null?'نامحدود':(c.quota_bytes/1073741824).toFixed(2)+' GB')+'</bdi></small></td><td>'+(c.expires_at?esc(String(c.expires_at).slice(0,10)):'بدون انقضا')+'</td><td><div class="actions"><button class="client-action client-action-copy" title="کپی لینک اشتراک" aria-label="کپی لینک اشتراک" onclick="event.stopPropagation();copyClientSub(\''+c.id+'\',this)"><span aria-hidden="true">⧉</span><span>کپی ساب</span></button><button class="client-action" title="باز کردن جزئیات اشتراک" aria-label="جزئیات اشتراک" onclick="event.stopPropagation();sub(\''+c.id+'\')"><span aria-hidden="true">↗</span><span>اشتراک</span></button><button class="client-action" title="ویرایش سرویس" aria-label="ویرایش سرویس" onclick="event.stopPropagation();editClient(\''+c.id+'\')"><span aria-hidden="true">✎</span><span>ویرایش</span></button><button class="client-action" title="تغییر پروفایل‌های این سرویس" aria-label="پروفایل‌ها" onclick="event.stopPropagation();editClientProfiles(\''+c.id+'\')"><span aria-hidden="true">⚙</span><span>پروفایل</span></button><button class="client-action" title="صفرکردن مصرف" aria-label="صفرکردن مصرف" onclick="event.stopPropagation();resetUsage(\''+c.id+'\')"><span aria-hidden="true">↺</span><span>ریست حجم</span></button><button class="client-action" title="'+(c.enabled?'توقف سرویس':'فعال‌سازی سرویس')+'" aria-label="'+(c.enabled?'توقف سرویس':'فعال‌سازی سرویس')+'" onclick="event.stopPropagation();toggle(\''+c.id+'\','+(!c.enabled)+')"><span aria-hidden="true">'+(c.enabled?'Ⅱ':'▶')+'</span><span>'+(c.enabled?'توقف':'فعال‌سازی')+'</span></button><button class="client-action danger" title="حذف سرویس" aria-label="حذف سرویس" onclick="event.stopPropagation();revoke(\''+c.id+'\')"><span aria-hidden="true">⌫</span><span>حذف</span></button></div></td></tr>').join('')+'</tbody></table></div><div class="client-pagination"><span>نمایش '+(((window.clientPage-1)*pageSize)+1)+' تا '+Math.min(window.clientPage*pageSize,rows.length)+' از '+rows.length+' کاربر</span><div><button type="button" '+(window.clientPage<=1?'disabled':'')+' onclick="setClientPage(-1)" aria-label="صفحه قبل">‹</button><span>صفحه '+window.clientPage+' از '+pageCount+'</span><button type="button" '+(window.clientPage>=pageCount?'disabled':'')+' onclick="setClientPage(1)" aria-label="صفحه بعد">›</button></div></div>':(allClients.length?(term?'<p class="small">'+tr('noResults')+'</p>':''):'<p class="small">'+tr('noClients')+'</p>');
+  host.innerHTML=rows.length?'<div class="clients-table-scroll"><table class="clients-table"><thead><tr><th>نام کاربر</th><th>وضعیت</th><th>مصرف / حجم</th><th>اعتبار</th><th>عملیات</th></tr></thead><tbody>'+pageRows.map(c=>'<tr class="'+(selected&&selected.id===c.id?'selected':'')+'" onclick="showClientDetails(\''+c.id+'\')"><td><div class="client-table-name">'+esc(c.name)+'</div><small>'+esc(c.id.slice(0,8))+'</small></td><td><span class="client-status '+(c.enabled?'good':'paused')+'">'+(c.enabled?'فعال':'متوقف')+'</span></td><td><strong><bdi dir="ltr">'+ (Number(c.used_bytes||0)/1073741824).toFixed(2)+' GB</bdi></strong><small>از <bdi dir="ltr">'+(c.quota_bytes===null?'نامحدود':(c.quota_bytes/1073741824).toFixed(2)+' GB')+'</bdi></small></td><td>'+(c.expires_at?esc(String(c.expires_at).slice(0,10)):'بدون انقضا')+'</td><td><div class="actions"><button class="client-action client-action-copy" title="کپی لینک اشتراک" aria-label="کپی لینک اشتراک" onclick="event.stopPropagation();copyClientSub(\''+c.id+'\',this)"><span aria-hidden="true">⧉</span><span>کپی ساب</span></button><button class="client-action" title="باز کردن جزئیات اشتراک" aria-label="جزئیات اشتراک" onclick="event.stopPropagation();sub(\''+c.id+'\')"><span aria-hidden="true">↗</span><span>اشتراک</span></button><button class="client-action client-action-qr" title="نمایش QR اشتراک" aria-label="نمایش QR اشتراک" onclick="event.stopPropagation();sub(\''+c.id+'\')"><span aria-hidden="true">▦</span><span>QR</span></button><button class="client-action" title="ویرایش سرویس" aria-label="ویرایش سرویس" onclick="event.stopPropagation();editClient(\''+c.id+'\')"><span aria-hidden="true">✎</span><span>ویرایش</span></button><button class="client-action" title="تغییر پروفایل‌های این سرویس" aria-label="پروفایل‌ها" onclick="event.stopPropagation();editClientProfiles(\''+c.id+'\')"><span aria-hidden="true">⚙</span><span>پروفایل</span></button><button class="client-action" title="صفرکردن مصرف" aria-label="صفرکردن مصرف" onclick="event.stopPropagation();resetUsage(\''+c.id+'\')"><span aria-hidden="true">↺</span><span>ریست حجم</span></button><button class="client-action" title="'+(c.enabled?'توقف سرویس':'فعال‌سازی سرویس')+'" aria-label="'+(c.enabled?'توقف سرویس':'فعال‌سازی سرویس')+'" onclick="event.stopPropagation();toggle(\''+c.id+'\','+(!c.enabled)+')"><span aria-hidden="true">'+(c.enabled?'Ⅱ':'▶')+'</span><span>'+(c.enabled?'توقف':'فعال‌سازی')+'</span></button><button class="client-action danger" title="حذف سرویس" aria-label="حذف سرویس" onclick="event.stopPropagation();revoke(\''+c.id+'\')"><span aria-hidden="true">⌫</span><span>حذف</span></button></div></td></tr>').join('')+'</tbody></table></div><div class="client-pagination"><span>نمایش '+(((window.clientPage-1)*pageSize)+1)+' تا '+Math.min(window.clientPage*pageSize,rows.length)+' از '+rows.length+' کاربر</span><div><button type="button" '+(window.clientPage<=1?'disabled':'')+' onclick="setClientPage(-1)" aria-label="صفحه قبل">‹</button><span>صفحه '+window.clientPage+' از '+pageCount+'</span><button type="button" '+(window.clientPage>=pageCount?'disabled':'')+' onclick="setClientPage(1)" aria-label="صفحه بعد">›</button></div></div>':(allClients.length?(term?'<p class="small">'+tr('noResults')+'</p>':''):'<p class="small">'+tr('noClients')+'</p>');
  }
  const panel=document.getElementById('clientDetailsPanel');
  if(panel){
@@ -938,7 +1069,10 @@ function renderClients(){
 function showClientDetails(id){window.selectedClientId=id;renderClients()}
 function setClientPage(delta){const term=(document.getElementById('search')?.value||'').trim().toLowerCase();const count=allClients.filter(c=>(c.name+' '+c.id+' '+(c.note||'')).toLowerCase().includes(term)).length;const max=Math.max(1,Math.ceil(count/6));window.clientPage=Math.max(1,Math.min(max,(Number(window.clientPage)||1)+Number(delta||0)));window.selectedClientId=null;renderClients()}
 async function copyClientSub(id,button){const before=button.innerHTML;try{const d=await api('/api/clients/'+id+'/subscription');const url=d.subscription_url||d.url||d.page_url;await navigator.clipboard.writeText(url);button.classList.add('copied');button.innerHTML='✓';button.title='کپی شد';setTimeout(()=>{button.classList.remove('copied');button.innerHTML=before;button.title='کپی لینک اشتراک'},1200)}catch(e){if(e.name==='NotAllowedError'){sub(id)}else alert(tr('subscriptionError')+e.message)}}
-function renderSettings(profiles){const labels={ws:'profileWs',httpupgrade:'profileUpgrade',xhttp_auto:'profileXhttpAuto',xhttp_packet_up:'profileXhttpPacket'};document.getElementById('profileSettings').innerHTML=(profiles||[]).map(p=>'<label class="profile-setting"><input type="checkbox" '+(p.enabled?'checked':'')+' onchange="setProfile(\''+p.key+'\',this.checked)"><span>'+tr(labels[p.key]||p.label)+'</span></label>').join('')}
+function renderSettings(profiles){
+ const labels={ws:'profileWs',httpupgrade:'profileUpgrade',xhttp_auto:'profileXhttpAuto',xhttp_packet_up:'profileXhttpPacket'};
+ document.getElementById('profileSettings').innerHTML=(profiles||[]).map(p=>'<article class="profile-setting"><label><input type="checkbox" data-profile="'+esc(p.key)+'" '+(p.enabled?'checked':'')+' onchange="setProfile(this.dataset.profile,this.checked)"><span>'+esc(tr(labels[p.key]||p.label))+'</span></label></article>').join('');
+}
 
 function renderProtocolCatalog(profiles){
  const el=document.getElementById('protocolCatalog');if(!el)return;
@@ -947,7 +1081,7 @@ function renderProtocolCatalog(profiles){
 }
 async function loadProtocolCatalog(){try{const d=await api('/api/settings');renderProtocolCatalog(d.profiles||[])}catch(e){const el=document.getElementById('protocolCatalog');if(el)el.innerHTML='<div class="report-issue bad">دریافت پروفایل‌ها ناموفق بود: '+esc(e.message)+'</div>'}}
 async function loadServerStatus(){const host=document.getElementById('serverHost'),grid=document.getElementById('serverStatusGrid'),overall=document.getElementById('serverOverall'),note=document.getElementById('serverStatusNote');if(host)host.textContent=location.host||'—';if(grid)grid.innerHTML='<article class="server-state"><div class="small">در حال بررسی اجزا…</div></article>';try{const [d,m]=await Promise.all([api('/api/system/diagnostics'),api('/api/system/metrics')]);const items=[{title:'پنل مدیریت',value:'در دسترس',ok:true,note:'درخواست احراز هویت‌شده پاسخ داد.'},{title:'Xray',value:d.xray_running?'در حال اجرا':d.xray_installed?'متوقف':'نصب‌نشده',ok:d.xray_running,note:d.xray_installed?'وضعیت پردازش Xray همین سرویس.':'باینری Xray در این کانتینر پیدا نشد.'},{title:'پیکربندی Xray',value:d.config_test?.ok?'معتبر':'نیازمند بررسی',ok:!!d.config_test?.ok,note:d.config_test?.ok?'پیکربندی Xray با موفقیت اعتبارسنجی شد.':String(d.config_test?.detail||'نتیجهٔ اعتبارسنجی در دسترس نیست.').slice(0,180)},{title:'Nginx',value:d.nginx_installed?(d.nginx_ok?'پیکربندی معتبر':'دارای خطا'):'مشخص نیست',ok:d.nginx_installed?!!d.nginx_ok:null,note:d.nginx_installed?(d.nginx_error||'نتیجهٔ آزمون nginx -t.'):'Nginx از مسیر بررسی این کانتینر شناسایی نشد.'},{title:'پایگاه‌داده',value:'قابل‌دسترسی',ok:true,note:'داده‌های وضعیت از API احراز هویت‌شده خوانده شدند.'},{title:'فضای ذخیره‌سازی',value:m.current?.disk_used_percent==null?'نامشخص':'دیسک قابل‌اندازه‌گیری',ok:m.current?.disk_used_percent!=null,note:m.current?.disk_used_percent==null?'آمار دیسک ارائه نشد.':'مصرف دیسک کانتینر: '+m.current.disk_used_percent+'%'}];if(grid)grid.innerHTML=items.map(x=>'<article class="server-state"><div class="state-title"><span>'+esc(x.title)+'</span><span class="state-chip '+(x.ok===true?'good':x.ok===false?'bad':'neutral')+'">'+(x.ok===true?'سالم':x.ok===false?'بررسی لازم':'نامشخص')+'</span></div><strong>'+esc(x.value)+'</strong><div class="small">'+esc(x.note)+'</div></article>').join('');const table=document.getElementById('serverTableBody');if(table)table.innerHTML='<tr><td>سرور جاری</td><td>'+esc(location.host||'—')+'</td><td><span class="state-chip '+(d.xray_running?'good':'bad')+'">'+(d.xray_running?'فعال':'متوقف')+'</span></td><td><span class="state-chip '+(d.ok?'good':'bad')+'">'+(d.ok?'سالم':'بررسی لازم')+'</span></td><td><button type="button" onclick="loadServerStatus()">بررسی مجدد</button></td></tr>';const pass=items.filter(x=>x.ok===true).length;if(overall){overall.className='state-chip '+(items.some(x=>x.ok===false)?'bad':'good');overall.textContent=pass+' از '+items.length+' بررسی موفق'}if(note)note.textContent=(d.note||'')+' · این گزارش وضعیت محلی همین استقرار است و اتصال واقعی از شبکهٔ کاربر را تأیید نمی‌کند.'}catch(e){if(grid)grid.innerHTML='<div class="report-issue bad">گرفتن وضعیت سرور ناموفق بود: '+esc(e.message)+'</div>';if(overall){overall.className='state-chip bad';overall.textContent='بررسی ناموفق'}if(note)note.textContent='پاسخ وضعیت سرور در دسترس نیست: '+e.message}}
-async function loadDashboardHealth(){const el=document.getElementById('dashboardComponentStatus');if(!el)return;try{const d=await api('/api/system/diagnostics');const items=[{label:'Nginx',ok:d.nginx_installed?!!d.nginx_ok:null,value:d.nginx_installed?(d.nginx_ok?'فعال':'خطا'):'نامشخص'},{label:'Xray',ok:!!d.xray_running,value:d.xray_running?'فعال':d.xray_installed?'متوقف':'نصب‌نشده'},{label:'Database',ok:true,value:'قابل‌دسترسی'},{label:'Panel',ok:true,value:'فعال'}];el.innerHTML=items.map(x=>'<div class="dashboard-component"><span>'+esc(x.label)+'</span><span class="component-state '+(x.ok===true?'good':x.ok===false?'bad':'')+'">'+esc(x.value)+'</span></div>').join('')}catch(e){el.innerHTML='<div class="report-issue bad">دریافت وضعیت سرویس‌ها ناموفق بود: '+esc(e.message)+'</div>'}}
+async function loadDashboardHealth(){const el=document.getElementById('dashboardComponentStatus');if(!el)return;try{const d=await api('/api/system/health');const items=[{label:'Nginx',ok:d.nginx_installed?!!d.nginx_ok:null,value:d.nginx_installed?(d.nginx_ok?'فعال':'خطا'):'نامشخص'},{label:'Xray',ok:!!d.xray_running,value:d.xray_running?'فعال':d.xray_installed?'متوقف':'نصب‌نشده'},{label:'Database',ok:true,value:'قابل‌دسترسی'},{label:'Panel',ok:true,value:'فعال'}];el.innerHTML=items.map(x=>'<div class="dashboard-component"><span>'+esc(x.label)+'</span><span class="component-state '+(x.ok===true?'good':x.ok===false?'bad':'')+'">'+esc(x.value)+'</span></div>').join('')}catch(e){el.innerHTML='<div class="report-issue bad">دریافت وضعیت سرویس‌ها ناموفق بود: '+esc(e.message)+'</div>'}}
 async function loadReports(){const summary=document.getElementById('reportSummary'),issues=document.getElementById('reportIssues'),profiles=document.getElementById('reportProfiles'),events=document.getElementById('reportEvents');if(summary)summary.textContent='در حال اجرای بررسی‌های واقعی…';try{const [d,o]=await Promise.all([api('/api/system/diagnostics'),api('/api/overview')]);if(summary)summary.textContent=(d.summary||'بررسی انجام شد.')+' · اتصال واقعی تونل از این صفحه تست نمی‌شود.';if(issues)issues.innerHTML=(d.issues||[]).map(x=>'<div class="report-issue '+(String(x).includes('خطا')||String(x).includes('متوقف')||String(x).includes('بسته')?'bad':'')+'">'+esc(x)+'</div>').join('')||'<div class="report-issue good">موردی برای گزارش وجود ندارد.</div>';if(profiles)profiles.innerHTML=(d.profiles||[]).map(p=>'<article class="report-state"><div class="state-title"><span>'+esc(p.label)+'</span><span class="state-chip '+(p.enabled&&p.listener_ok&&p.route_ok?'good':p.enabled?'bad':'neutral')+'">'+(p.enabled?(p.listener_ok&&p.route_ok?'مسیر پاسخ‌گو':'بررسی لازم'):'خاموش')+'</span></div><strong>'+esc(p.status_text||p.status||'—')+'</strong><div class="small">Listener: '+(p.listener_ok?'فعال':'غیرفعال')+' · HTTP '+esc(p.http_status??'—')+' · '+esc(p.latency_ms??'—')+' ms</div><div class="small" style="margin-top:6px">'+esc(p.hint||'')+'</div></article>').join('')||'<div class="small">پروفایلی ثبت نشده است.</div>';if(events){const rows=(o.events||[]).slice(0,12);events.innerHTML=rows.length?'<div class="report-event-table-wrap"><table class="report-event-table"><thead><tr><th scope="col">شرح رویداد</th><th scope="col">سطح</th><th scope="col">زمان</th></tr></thead><tbody>'+rows.map(e=>'<tr><td class="event-message">'+esc(e.message)+'</td><td><span class="event-level">'+esc(e.level)+'</span></td><td class="event-meta">'+esc(e.at)+'</td></tr>').join('')+'</tbody></table></div>':'<div class="small">رویدادی ثبت نشده است.</div>'}}catch(e){if(summary)summary.textContent='گزارش‌گیری ناموفق بود: '+e.message;if(issues)issues.innerHTML='<div class="report-issue bad">'+esc(e.message)+'</div>'}}
 
 function renderClientProfileChoices(profiles){const el=document.getElementById('clientProfileChoices');if(!el)return;el.innerHTML=(profiles||[]).map(p=>'<label class="profile-setting" title="'+esc(p.label)+'"><input type="checkbox" name="clientProfile" value="'+esc(p.key)+'" '+(p.enabled?'checked':'')+(p.enabled?'':' disabled')+'><span>'+esc(p.label)+(p.enabled?'':' · غیرفعال')+'</span><span class="help-dot" title="این گزینه فقط همین پروفایل را برای این سرویس فعال می‌کند؛ پروفایل‌های خاموش سراسری قابل انتخاب نیستند.">؟</span></label>').join('')}
@@ -979,7 +1113,7 @@ async function dismissTelegramSupport(decision){
  try{await api('/api/telegram-support-prompt',{method:'POST',body:JSON.stringify({decision})});if(dialog?.open)dialog.close()}
  catch(e){controls.forEach(control=>{control.removeAttribute('aria-disabled');if('disabled'in control)control.disabled=false});if(status)status.textContent='ثبت انتخاب انجام نشد؛ دوباره تلاش کن.';console.warn('Telegram support prompt decision could not be saved:',e)}
 }
-function switchCreationTab(tab){const allowed=['general','limits','profiles'];if(!allowed.includes(tab))return;document.querySelectorAll('[data-creation-panel]').forEach(p=>{const active=p.dataset.creationPanel===tab;p.hidden=!active;p.classList.toggle('is-active',active)});document.querySelectorAll('.creation-tab[role="tab"]').forEach(b=>{const active=b.id===({general:'creationTabGeneral',limits:'creationTabLimits',profiles:'creationTabProfiles'}[tab]);b.classList.toggle('is-active',active);b.setAttribute('aria-selected',String(active))})}
+function switchCreationTab(tab){const allowed=['general','profiles'];if(!allowed.includes(tab))return;document.querySelectorAll('[data-creation-panel]').forEach(p=>{const active=p.dataset.creationPanel===tab;p.hidden=!active;p.classList.toggle('is-active',active)});document.querySelectorAll('.creation-tab[role="tab"]').forEach(b=>{const active=b.id===({general:'creationTabGeneral',profiles:'creationTabProfiles'}[tab]);b.classList.toggle('is-active',active);b.setAttribute('aria-selected',String(active))})}
 async function add(){const input=document.getElementById('name'),days=document.getElementById('days'),quota=document.getElementById('quota'),note=document.getElementById('note'),hint=document.getElementById('creationFormHint'),submit=document.querySelector('.creation-submit-row button');if(!input||!days||!quota||!note){if(hint)hint.textContent='فرم ساخت کامل بارگذاری نشده است؛ صفحه را تازه‌سازی کن.';return}if(!input.value.trim()){switchCreationTab('general');input.focus();if(hint)hint.textContent='نام سرویس را وارد کن.';return}const profiles=[...document.querySelectorAll('input[name="clientProfile"]:checked')].map(x=>x.value);if(!profiles.length){switchCreationTab('profiles');if(hint)hint.textContent='حداقل یک پروفایل فعال را انتخاب کن.';return}const originalText=submit?.textContent||'ساخت سرویس';if(submit){submit.disabled=true;submit.textContent='در حال ساخت…'}try{const created=await api('/api/clients',{method:'POST',body:JSON.stringify({name:input.value.trim(),duration_days:days.value?Number(days.value):null,quota_gb:quota.value?Number(quota.value):null,note:note.value,profiles})});input.value='';days.value='';quota.value='';note.value='';await load();showSection('dashboard');const status=document.getElementById('dashboardActionStatus');if(status)status.textContent='سرویس «'+(created.name||'')+'» ساخته شد؛ شمارنده‌ها و آخرین سرویس داشبورد به‌روز شدند.';if(hint)hint.textContent='سرویس با موفقیت ساخته شد.'}catch(e){if(hint)hint.textContent='ساخت سرویس ناموفق بود: '+e.message;else alert(tr('createError')+e.message)}finally{if(submit){submit.disabled=false;submit.textContent=originalText}}}
 async function toggle(id,enabled){try{await api('/api/clients/'+id,{method:'PATCH',body:JSON.stringify({enabled})});await load()}catch(e){alert(e.message)}}
 async function revoke(id){if(!confirm(tr('confirmRevoke')))return;try{await api('/api/clients/'+id,{method:'DELETE'});await load()}catch(e){alert(e.message)}}
@@ -1029,7 +1163,7 @@ function runGlobalSearch(){
  else if(box.value.trim()) {const list=document.getElementById('globalSearchResults');if(list)list.hidden=false}
 }
 function showPanelHelp(){const dialog=document.getElementById('panelHelpDialog');if(dialog&&!dialog.open)dialog.showModal()}
-function showSection(name){const previous=document.querySelector('[data-section-page]:not(.nav-hidden)')?.dataset.sectionPage;document.querySelectorAll('[data-section-page]').forEach(el=>{const inactive=el.dataset.sectionPage!==name;el.classList.toggle('nav-hidden',inactive);if(inactive)el.style.setProperty('display','none','important');else el.style.removeProperty('display')});document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===name));document.querySelectorAll('[data-settings-tab]').forEach(el=>el.classList.toggle('active',el.dataset.settingsTab===name));const titles={dashboard:'داشبورد',clients:'مدیریت کاربران',create:'ساخت سرویس',servers:'مدیریت سرورها',protocols:'پروتکل‌ها',reports:'گزارش‌ها',reseller:'حساب‌های نمایندگی و سهمیه',settings:'تنظیمات اتصال',diagnostics:'عیب‌یابی هوشمند',backup:'پشتیبان‌گیری و بازیابی',metrics:'پایش زنده سرویس',admins:'مدیریت مدیران داشبورد',apikeys:'API و اتصال ربات',events:'رویدادهای اخیر'};const title=document.getElementById('sectionTitle');if(title)title.textContent=titles[name]||'Abyss Tunnel';const side=document.getElementById('sidebar');if(side&&innerWidth<=850)side.classList.remove('open');if(name==='servers')loadServerStatus();if(name==='reports')loadReports();if(name==='protocols')loadProtocolCatalog();if((name==='dashboard'||name==='metrics')&&previous!==name&&latestOverview)loadMetrics();else if((previous==='dashboard'||previous==='metrics')&&name!==previous)trafficMetricsRequestId++}
+function showSection(name){const previous=document.querySelector('[data-section-page]:not(.nav-hidden)')?.dataset.sectionPage;document.querySelectorAll('[data-section-page]').forEach(el=>{const inactive=el.dataset.sectionPage!==name;el.classList.toggle('nav-hidden',inactive);if(inactive)el.style.setProperty('display','none','important');else el.style.removeProperty('display')});document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.dataset.nav===name));document.querySelectorAll('[data-settings-tab]').forEach(el=>el.classList.toggle('active',el.dataset.settingsTab===name));const titles={dashboard:'داشبورد',clients:'مدیریت کاربران',create:'ساخت سرویس',servers:'مدیریت سرورها',protocols:'پروتکل‌ها',reports:'گزارش‌ها',reseller:'حساب‌های نمایندگی و سهمیه',settings:'تنظیمات اتصال',diagnostics:'عیب‌یابی هوشمند',backup:'پشتیبان‌گیری و بازیابی',metrics:'پایش زنده سرویس',admins:'مدیریت مدیران داشبورد',apikeys:'کلیدهای API پنل',salesbot:'بات فروش تلگرام',events:'رویدادهای اخیر'};const title=document.getElementById('sectionTitle');if(title)title.textContent=titles[name]||'Abyss Tunnel';const side=document.getElementById('sidebar');if(side&&innerWidth<=850)side.classList.remove('open');if(name==='servers')loadServerStatus();if(name==='apikeys')loadApiKeys();if(name==='salesbot')loadSalesBotSettings();if(name==='reports')loadReports();if(name==='protocols')loadProtocolCatalog();if((name==='dashboard'||name==='metrics')&&previous!==name&&latestOverview)loadMetrics();else if((previous==='dashboard'||previous==='metrics')&&name!==previous)trafficMetricsRequestId++}
 function toggleSidebar(){const side=document.getElementById('sidebar');if(side)side.classList.toggle('open')}
 function rootOnly(show){document.querySelectorAll('[data-owner-only]').forEach(el=>el.classList.toggle('hidden',!show))}
 let trafficChartPeriod='24h';
@@ -1135,6 +1269,115 @@ async function togglePanelAdmin(id,enabled){try{await api('/api/admin/users/'+id
 async function loadApiKeys(){const el=document.getElementById('apiKeysList');if(!el)return;try{const d=await api('/api/admin/api-keys');el.innerHTML=(d.keys||[]).map(k=>'<div class="client"><div class="client-info"><b>'+esc(k.name)+'</b><div class="small">'+esc(k.token_prefix)+' · '+esc((k.scopes||[]).join(', '))+' · '+(k.enabled?'فعال':'لغوشده')+'</div></div>'+(k.enabled?'<button class="danger" onclick="revokeApiKey(\''+k.id+'\')">لغو کلید</button>':'')+'</div>').join('')||'<div class="small">کلیدی ساخته نشده است.</div>'}catch(e){el.textContent='خطای دریافت کلیدها: '+e.message}}
 async function createApiKey(){const name=document.getElementById('apiKeyName').value.trim(),expiry=document.getElementById('apiKeyExpiry').value,scopes=[...document.querySelectorAll('.apiScope:checked')].map(x=>x.value);if(!name||!scopes.length){alert('نام کلید و حداقل یک مجوز را انتخاب کن.');return}try{const d=await api('/api/admin/api-keys',{method:'POST',body:JSON.stringify({name,scopes,expires_in_days:expiry?Number(expiry):null})});document.getElementById('apiKeyName').value='';alert('این کلید فقط همین یک بار نمایش داده می‌شود؛ آن را در جای امن ذخیره کن:\n\n'+d.token);await loadApiKeys()}catch(e){alert('ساخت کلید ناموفق بود: '+e.message)}}
 async function revokeApiKey(id){if(!confirm('این کلید API لغو شود؟'))return;try{await api('/api/admin/api-keys/'+id,{method:'DELETE'});await loadApiKeys()}catch(e){alert(e.message)}}
+
+function salesBotPlansFromForm(){
+ const host=document.getElementById('salesBotPlans');if(!host)return [];
+ return [...host.querySelectorAll('.sales-bot-plan')].map(row=>({
+  id:row.querySelector('[data-plan-id]')?.value.trim()||'',
+  name:row.querySelector('[data-plan-name]')?.value.trim()||'',
+  volume_gb:Number(row.querySelector('[data-plan-volume]')?.value),
+  duration_days:Number(row.querySelector('[data-plan-days]')?.value),
+  price_toman:Number(row.querySelector('[data-plan-price]')?.value),
+  description:row.querySelector('[data-plan-description]')?.value.trim()||'',
+  profiles:(row.querySelector('[data-plan-profiles]')?.value||'').split(',').map(x=>x.trim()).filter(Boolean)
+ }));
+}
+function renderSalesBotPlans(plans){
+ const host=document.getElementById('salesBotPlans');if(!host)return;
+ if(!Array.isArray(plans)||!plans.length){host.innerHTML='<div class="small">هنوز طرحی تعریف نشده است؛ برای افزودن طرح از دکمه پایین استفاده کن.</div>';return}
+ host.innerHTML=plans.map(plan=>'<article class="sales-bot-plan"><input type="hidden" data-plan-id value="'+esc(String(plan.id||''))+'"><label class="field"><span>نام طرح</span><input data-plan-name maxlength="48" value="'+esc(String(plan.name||''))+'" placeholder="مثلاً 10 گیگ"></label><label class="field"><span>حجم (GB)</span><input data-plan-volume type="number" min="1" max="1000" step="1" inputmode="numeric" value="'+esc(String(plan.volume_gb??10))+'"></label><label class="field"><span>اعتبار (روز)</span><input data-plan-days type="number" min="1" max="3650" step="1" inputmode="numeric" value="'+esc(String(plan.duration_days??30))+'"></label><label class="field"><span>قیمت (تومان)</span><input data-plan-price type="number" min="1" max="100000000" step="1" inputmode="numeric" value="'+esc(String(plan.price_toman??20000))+'"></label><label class="field"><span>توضیح طرح / نوع سرویس</span><input data-plan-description maxlength="300" value="'+esc(String(plan.description||''))+'" placeholder="مثلاً مناسب استفاده روزانه یا گیمینگ"></label><label class="field"><span>پروفایل‌های قابل ارائه (کلیدها با ویرگول)</span><input data-plan-profiles value="'+esc((Array.isArray(plan.profiles)?plan.profiles:[]).join(', '))+'" placeholder="ws, xhttp_auto"><small>کلیدها را از بخش پروتکل‌ها بردار؛ خالی یعنی همه پروفایل‌های فعال پنل.</small></label><button type="button" class="danger sales-plan-delete" onclick="removeSalesBotPlan(this)">حذف</button></article>').join('');
+}
+function addSalesBotPlan(){
+ const plans=salesBotPlansFromForm();plans.push({id:'plan'+Math.random().toString(36).slice(2,9),name:'',volume_gb:10,duration_days:30,price_toman:20000});
+ renderSalesBotPlans(plans);
+ const input=document.querySelector('#salesBotPlans .sales-bot-plan:last-child [data-plan-name]');if(input)input.focus();
+}
+function removeSalesBotPlan(button){
+ const row=button?.closest('.sales-bot-plan');if(row)row.remove();
+ const host=document.getElementById('salesBotPlans');
+ if(host&&!host.querySelector('.sales-bot-plan'))host.innerHTML='<div class="small">همه طرح‌ها حذف شده‌اند؛ برای افزودن طرح جدید دکمه پایین را بزن.</div>';
+}
+async function loadSalesBotPayments(){
+ const host=document.getElementById('salesBotPayments');if(!host)return;
+ try{
+  const d=await api('/api/sales-bot/payments'),rows=d.payments||[];
+  host.innerHTML=rows.length?rows.map(p=>'<article class="sales-bot-payment-row"><div><b>'+esc(String(p.telegram_id||''))+'</b><div class="small">'+esc(String(p.id||'').slice(0,12))+' · '+esc(String(p.created_at||''))+'</div></div><strong>'+Number(p.amount_toman||0).toLocaleString('fa-IR')+' تومان</strong><span class="sales-bot-payment-state">'+(p.status==='awaiting_review'?'در انتظار بررسی مدیر':'در انتظار دریافت رسید')+'</span></article>').join(''):'<div class="small">رسید پرداختی در انتظار بررسی وجود ندارد.</div>';
+ }catch(e){host.textContent='دریافت رسیدها ناموفق بود: '+e.message}
+}
+async function loadSalesBotSettings(){
+ const status=document.getElementById('salesBotStatus');if(!status)return;
+ status.dataset.loaded='false';status.textContent='در حال دریافت وضعیت…';
+ try{
+  const d=await api('/api/sales-bot/settings'),set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+  set('salesBotUsername',d.bot_username?'@'+d.bot_username:(d.configured?'نام کاربری هنوز از تلگرام دریافت نشده':'تنظیم نشده'));
+  set('salesBotUserCount',Number(d.users||0).toLocaleString('fa-IR'));
+  set('salesBotPendingCount',Number(d.pending_payments||0).toLocaleString('fa-IR'));
+  set('salesBotPendingAmount',Number(d.pending_amount_toman||0).toLocaleString('fa-IR')+' تومان');
+  const adminRoles=typeof d.admin_roles==='string'?JSON.parse(d.admin_roles||'{}'):(d.admin_roles||{});
+  const adminIds=Array.isArray(d.admin_telegram_ids)?d.admin_telegram_ids:(d.admin_telegram_id||'').split(/[;,\s]+/).filter(Boolean);
+  const roleGroups={owner:[],payments:[],support:[],viewer:[]};
+  const fallbackAdminRole=adminIds.length===1?'owner':'viewer';
+  adminIds.forEach(id=>{const role=adminRoles[id]||fallbackAdminRole;(roleGroups[role]||roleGroups.viewer).push(id)});
+  document.getElementById('salesBotOwnerIds').value=roleGroups.owner.join('\n');
+  document.getElementById('salesBotPaymentAdminIds').value=roleGroups.payments.join('\n');
+  document.getElementById('salesBotSupportAdminIds').value=roleGroups.support.join('\n');
+  document.getElementById('salesBotViewerAdminIds').value=roleGroups.viewer.join('\n');
+  document.getElementById('salesBotAdminId').value=adminIds.join(',');
+  document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||fallbackAdminRole)).join('\n');
+  document.getElementById('salesBotDisplayName').value=d.bot_display_name||'Void';
+  document.getElementById('salesBotDescription').value=d.bot_description||'';
+  document.getElementById('salesBotShortDescription').value=d.bot_short_description||'';
+  document.getElementById('salesBotWelcomeMessage').value=d.welcome_message||'';
+  const menuLabels=d.menu_labels||{};
+  document.getElementById('salesBotMenuBuy').value=menuLabels.buy||'🛒 خرید سرویس';
+  document.getElementById('salesBotMenuServices').value=menuLabels.services||'📦 سرویس‌های من';
+  document.getElementById('salesBotMenuWallet').value=menuLabels.wallet||'💳 کیف پول';
+  document.getElementById('salesBotMenuReferral').value=menuLabels.referral||'👥 دعوت دوستان';
+  document.getElementById('salesBotMenuSupport').value=menuLabels.support||'🆘 پشتیبانی';
+  document.getElementById('salesBotMenuFaq').value=menuLabels.faq||'❓ راهنما و سوالات متداول';
+  document.getElementById('salesBotFaqText').value=d.faq_text||'';
+  document.getElementById('salesBotPaymentInfo').value=d.payment_info||'';
+  document.getElementById('salesBotCardNumber').value=d.payment_card_number||'';
+  document.getElementById('salesBotCardHolder').value=d.payment_card_holder||'';
+  const token=document.getElementById('salesBotToken');token.value='';
+  token.placeholder=d.configured?'توکن ذخیره شده ('+(d.token_masked||'••••')+')؛ برای تغییر توکن جدید وارد کن':'توکن BotFather را وارد کن';
+  const hint=document.getElementById('salesBotTokenHint');
+  if(hint)hint.textContent=d.configured?'توکن ذخیره‌شده ('+(d.token_masked||'••••')+') قابل بازیابی نیست؛ برای تغییر، توکن جدید وارد کن و برای نگه‌داشتن توکن فعلی، کادر را خالی بگذار.':'توکن ربات پس از ذخیره هرگز دوباره به مرورگر برگردانده نمی‌شود.';
+  renderSalesBotPlans(d.plans||[]);
+  status.textContent=d.configured?'ربات پیکربندی شده':'ربات هنوز متصل نشده';
+  status.className='state-chip '+(d.configured?'good':'neutral');status.dataset.loaded='true';
+  await loadSalesBotPayments();
+ }catch(e){status.textContent='خطای دریافت تنظیمات: '+e.message;status.className='state-chip bad';status.dataset.loaded='error'}
+}
+function salesBotAdminAssignments(){
+ const normalize=value=>(value||'').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+ const parse=id=>normalize(document.getElementById(id)?.value||'').replace(/[،؛;]/g,',').split(/[\s,]+/).map(x=>x.trim()).filter(Boolean);
+ const groups=[['owner','salesBotOwnerIds'],['payments','salesBotPaymentAdminIds'],['support','salesBotSupportAdminIds'],['viewer','salesBotViewerAdminIds']];
+ const all=[],roles=[],seen=new Set();
+ for(const [role,id] of groups){for(const value of parse(id)){
+  if(!/^\d{5,20}$/.test(value))throw new Error('شناسه مدیر باید فقط شامل ۵ تا ۲۰ رقم باشد.');
+  if(seen.has(value))throw new Error('یک شناسه در بیش از یک نقش وارد شده است: '+value);
+  seen.add(value);all.push(value);roles.push(value+'='+role);
+ }}
+ if(all.length>20)throw new Error('حداکثر ۲۰ مدیر می‌توانی ثبت کنی.');
+ if(all.length&&!parse('salesBotOwnerIds').length)throw new Error('برای فعال شدن بات، حداقل یک شناسه در بخش Owner ثبت کن.');
+ return {admin_telegram_id:all.join(','),admin_roles:roles.join('\n')};
+}
+async function saveSalesBotSettings(){
+ const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
+ let admins;try{admins=salesBotAdminAssignments()}catch(e){if(status)status.textContent=e.message;return}
+ const payload={token,...admins,bot_display_name:document.getElementById('salesBotDisplayName').value.trim(),bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),menu_labels:{buy:document.getElementById('salesBotMenuBuy').value.trim(),services:document.getElementById('salesBotMenuServices').value.trim(),wallet:document.getElementById('salesBotMenuWallet').value.trim(),referral:document.getElementById('salesBotMenuReferral').value.trim(),support:document.getElementById('salesBotMenuSupport').value.trim(),faq:document.getElementById('salesBotMenuFaq').value.trim()},faq_text:document.getElementById('salesBotFaqText').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
+ if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
+ if(status)status.textContent='در حال ذخیره تنظیمات…';
+ try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
+ catch(e){if(status)status.textContent='ذخیره ناموفق بود: '+e.message}
+}
+async function testSalesBot(){
+ const status=document.getElementById('salesBotActionStatus');if(status)status.textContent='در حال بررسی اتصال به Telegram Bot API…';
+ try{const result=await api('/api/sales-bot/test',{method:'POST',body:JSON.stringify({token:document.getElementById('salesBotToken').value.trim()})});if(status)status.textContent='اتصال موفق است: @'+(result.username||'ربات');await loadSalesBotSettings()}
+ catch(e){if(status)status.textContent='بررسی اتصال ناموفق بود: '+e.message}
+}
+
 applyLanguage();showSection('dashboard');load();setInterval(()=>{const activeSection=document.querySelector('[data-section-page]:not(.nav-hidden)')?.dataset.sectionPage;if(document.visibilityState==='visible'&&(activeSection==='dashboard'||activeSection==='metrics'))loadMetrics()},15000);'''
 
 
@@ -1144,9 +1387,9 @@ ABYSS_THEME_CSS = r"""<style id="abyss-theme-system">
 html[data-abyss-theme="abyss"]{--ab-bg:#050505;--ab-panel:rgba(15,15,17,.96);--ab-line:rgba(158,162,170,.20);--ab-accent:#c0c3ca;--ab-accent-hi:#f0f1f4;--ab-text:#f0f1f3;--ab-muted:#a0a2a8;--ab-glass:rgba(255,255,255,.035);--ab-glow:rgba(165,169,177,.055);--ab-input:rgba(7,7,8,.94);color-scheme:dark}
 html[data-abyss-theme="angel"]{--ab-bg:#f4f3ef;--ab-panel:rgba(255,255,253,.97);--ab-line:rgba(163,148,119,.24);--ab-accent:#a8956f;--ab-accent-hi:#c5b48f;--ab-text:#292a2d;--ab-muted:#77766f;--ab-glass:rgba(164,149,119,.055);--ab-glow:rgba(188,173,143,.075);--ab-input:rgba(255,255,252,.98);color-scheme:light}
 html[data-abyss-theme="graphite"]{--ab-bg:#111214;--ab-panel:rgba(26,27,30,.98);--ab-line:rgba(185,187,192,.17);--ab-accent:#b8bbc2;--ab-accent-hi:#f0f1f3;--ab-text:#eceef1;--ab-muted:#a3a6ad;--ab-glass:rgba(255,255,255,.025);--ab-glow:rgba(255,255,255,.025);--ab-input:rgba(18,19,21,.98);color-scheme:dark}
-html[data-abyss-theme="slate"]{--ab-bg:#121820;--ab-panel:rgba(25,33,43,.98);--ab-line:rgba(151,171,190,.18);--ab-accent:#aebdcb;--ab-accent-hi:#e6edf3;--ab-text:#edf2f6;--ab-muted:#a5b0bb;--ab-glass:rgba(255,255,255,.03);--ab-glow:rgba(151,171,190,.035);--ab-input:rgba(15,21,28,.98);color-scheme:dark}
-html[data-abyss-theme="ocean"]{--ab-bg:#071216;--ab-panel:rgba(17,31,37,.98);--ab-line:rgba(117,176,195,.20);--ab-accent:#9ac4ce;--ab-accent-hi:#d8edf1;--ab-text:#eaf4f5;--ab-muted:#a0b8bf;--ab-glass:rgba(255,255,255,.03);--ab-glow:rgba(57,133,157,.05);--ab-input:rgba(7,17,21,.98);color-scheme:dark}
-html[data-abyss-theme="emerald"]{--ab-bg:#0c130e;--ab-panel:rgba(20,32,24,.98);--ab-line:rgba(135,181,145,.20);--ab-accent:#b0c9a8;--ab-accent-hi:#e0eedb;--ab-text:#edf4ed;--ab-muted:#a8b8aa;--ab-glass:rgba(255,255,255,.03);--ab-glow:rgba(87,140,91,.05);--ab-input:rgba(8,15,10,.98);color-scheme:dark}
+html[data-abyss-theme="slate"]{--ab-bg:#121314;--ab-panel:rgba(25,26,28,.98);--ab-line:rgba(175,178,184,.17);--ab-accent:#b8bac0;--ab-accent-hi:#eceef1;--ab-text:#edf0f4;--ab-muted:#a5a8af;--ab-glass:rgba(255,255,255,.03);--ab-glow:rgba(175,178,184,.035);--ab-input:rgba(15,16,18,.98);color-scheme:dark}
+html[data-abyss-theme="ocean"]{--ab-bg:#0d0e10;--ab-panel:rgba(23,24,27,.98);--ab-line:rgba(160,164,171,.18);--ab-accent:#b7bac1;--ab-accent-hi:#eceef2;--ab-text:#edf0f3;--ab-muted:#a3a6ad;--ab-glass:rgba(255,255,255,.03);--ab-glow:rgba(150,154,162,.035);--ab-input:rgba(8,9,11,.98);color-scheme:dark}
+html[data-abyss-theme="emerald"]{--ab-bg:#0d100e;--ab-panel:rgba(23,27,24,.98);--ab-line:rgba(155,168,158,.18);--ab-accent:#b7beb9;--ab-accent-hi:#e9eeea;--ab-text:#edf1ed;--ab-muted:#a5ada7;--ab-glass:rgba(255,255,255,.03);--ab-glow:rgba(140,154,143,.035);--ab-input:rgba(8,11,9,.98);color-scheme:dark}
 html[data-abyss-theme="paper"]{--ab-bg:#f3f4f5;--ab-panel:rgba(255,255,255,.98);--ab-line:rgba(65,74,84,.15);--ab-accent:#5e6b79;--ab-accent-hi:#34404b;--ab-text:#252a30;--ab-muted:#6f7881;--ab-glass:rgba(30,40,50,.025);--ab-glow:rgba(90,100,110,.035);--ab-input:rgba(255,255,255,.99);color-scheme:light}
 html,body{min-height:100%;background:var(--ab-bg)!important;color:var(--ab-text)!important}
 body{position:relative;background-image:radial-gradient(ellipse at 82% 14%,var(--ab-glow),transparent 37%),radial-gradient(ellipse at 14% 78%,var(--ab-glow),transparent 42%)!important;background-size:100% 100%;animation:none!important}
@@ -1322,6 +1565,22 @@ html[data-abyss-theme="angel"] body:has(.login-brand) button{
 
 /* Bidi-safe data amounts on the subscription panel. */
 .usage-detail b{direction:ltr!important;unicode-bidi:isolate!important;display:block!important;text-align:left!important}
+
+.top .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top .toolbar-icon,.top #langBtn,#menuToggle{box-sizing:border-box;min-width:42px;height:42px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--ab-line)!important;border-radius:13px!important;background:color-mix(in srgb,var(--ab-panel) 94%,var(--ab-accent) 4%)!important;color:var(--ab-text)!important;font-size:14px;font-weight:700;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--ab-text) 6%,transparent),0 6px 18px rgba(0,0,0,.08)!important}
+.top .toolbar-icon{width:42px;padding:0!important}
+.top .toolbar-icon svg{width:18px;height:18px}
+.top .toolbar-icon:hover,.top #langBtn:hover,#menuToggle:hover{border-color:color-mix(in srgb,var(--ab-accent) 58%,var(--ab-line))!important;background:color-mix(in srgb,var(--ab-panel) 84%,var(--ab-accent) 10%)!important}
+.top .account-badge{min-height:42px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);padding:5px 10px}
+#menuToggle{border-radius:13px!important;background:var(--ab-panel)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important}
+.dashboard-resource-gauges{margin:0 0 14px}
+.dashboard-resource-gauges .section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dashboard-resource-gauges .section-head h2{margin:0;font-size:16px}
+.dashboard-resource-gauges>p{color:var(--ab-muted);font-size:12px;line-height:1.8}
+.gauge{background:conic-gradient(var(--ab-accent) calc(var(--value)*1%),var(--ab-line) 0)!important}
+.gauge:before{background:var(--ab-panel)!important;border-color:var(--ab-line)!important}
+.gauge span{color:var(--ab-text)!important}
+@media(max-width:850px){.top .tools{gap:6px}.top .toolbar-icon,.top #langBtn,#menuToggle{min-width:40px;height:40px}.top .toolbar-icon{width:40px}}
 </style>"""
 ABYSS_LOGIN_RESPONSIVE_CSS = r"""<style id="abyss-login-responsive">
 /* Login-only responsive contract: predictable sizing, safe areas, and natural vertical scrolling. */
@@ -1432,7 +1691,93 @@ html.void-touch-compact body:has(.login-layout){overflow-x:hidden!important;over
 html.void-touch-compact body .login-visual .visual-orbit{width:min(140px,34vw)!important;margin:8px auto 18px!important}
 @media(prefers-reduced-motion:reduce){html body,html body:before,html body:after{animation:none!important;scroll-behavior:auto!important}#abyssParticleCanvas{display:block!important;opacity:.18!important}}
 </style>"""
-ABYSS_TOUCH_RESPONSIVE_JS = r"""<script id="void-touch-interaction">(()=>{const root=document.documentElement;const fit=()=>{try{const sw=window.screen&&screen.width||innerWidth,sh=window.screen&&screen.height||innerHeight;const touch=(navigator.maxTouchPoints>0)||('ontouchstart'in window)||matchMedia('(pointer:coarse)').matches;root.classList.toggle('void-touch-compact',touch&&Math.min(sw,sh)<=700&&Math.max(sw,sh)<=1500)}catch(_){}};fit();addEventListener('resize',fit,{passive:true});addEventListener('orientationchange',fit,{passive:true});const sidebar=document.getElementById('sidebar'),menu=document.getElementById('menuToggle');if(sidebar&&menu)document.addEventListener('pointerdown',e=>{if(!sidebar.classList.contains('open')||sidebar.contains(e.target)||menu.contains(e.target))return;sidebar.classList.remove('open');menu.setAttribute('aria-expanded','false')},{passive:true,capture:true})})();</script>"""
+ABYSS_UX_FINAL_CSS = r"""<style id="abyss-ux-final">
+html[data-abyss-theme] body main.app-shell>.workspace>.card,
+html[data-abyss-theme] body main.app-shell>.workspace>.stats>.card,
+html[data-abyss-theme] body main.app-shell>.workspace #dashboardUsageCard,
+html[data-abyss-theme] body main.app-shell>.workspace #panelHealthCard,
+html[data-abyss-theme] body main.app-shell>.workspace #dashboardQuickCard,
+html[data-abyss-theme] body main.app-shell>.workspace #dashboardActivityCard,
+html[data-abyss-theme] body main.app-shell>.workspace #clientDetailsPanel,
+html[data-abyss-theme] body main.app-shell>aside.sidebar{
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;
+ color:var(--ab-text)!important;border-color:var(--ab-line)!important
+}
+html[data-abyss-theme] body main.app-shell>.workspace #dashboardUsageCard .stats>.card,
+html[data-abyss-theme] body main.app-shell>.workspace #panelHealthCard .component-status-card,
+html[data-abyss-theme] body main.app-shell>.workspace #dashboardQuickCard .quick-detail-row,
+html[data-abyss-theme] body main.app-shell>.workspace #dashboardActivityCard .report-event{
+ background:var(--ab-glass)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important
+}
+@media(min-width:851px){
+ html body main.app-shell>aside.sidebar{
+  position:sticky!important;top:0!important;align-self:stretch!important;
+  height:100vh!important;min-height:100vh!important;max-height:none!important;
+  border-bottom:1px solid var(--ab-line)!important;box-sizing:border-box!important;
+  background:linear-gradient(180deg,var(--ab-panel),color-mix(in srgb,var(--ab-bg) 88%,transparent))!important
+ }
+}
+html[data-abyss-theme] body .workspace .small,html[data-abyss-theme] body .sidebar .side-caption{color:var(--ab-muted)!important}
+html[data-abyss-theme] body main.app-shell .workspace input:not([type=checkbox]):not([type=radio]),html[data-abyss-theme] body main.app-shell .workspace select,html[data-abyss-theme] body main.app-shell .workspace textarea{background:var(--ab-input)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important}
+html[data-abyss-theme] body .workspace button,html[data-abyss-theme] body .workspace .button-link,html[data-abyss-theme] body .sidebar .nav-item,html[data-abyss-theme] body .sidebar .sidebar-quick-actions button{background:var(--ab-glass)!important;color:var(--ab-text)!important;border-color:var(--ab-line)!important}
+html[data-abyss-theme] body .workspace button.primary,html[data-abyss-theme] body .workspace .button-link.primary{background:var(--ab-accent-hi)!important;color:var(--ab-bg)!important;border-color:var(--ab-accent)!important}
+html[data-abyss-theme] body .sidebar .nav-item.active{background:var(--ab-glow)!important;color:var(--ab-accent-hi)!important;border-color:var(--ab-line)!important}
+.sidebar>.side-brand{position:static!important;top:auto!important;z-index:auto!important;flex:0 0 auto!important}
+.sidebar-maker{margin-top:auto;padding:14px 9px 2px;border-top:1px solid var(--ab-line);color:var(--ab-muted);font-size:10px;line-height:1.8;text-align:center}
+.sidebar-maker b{display:block;color:var(--ab-text);font-size:11px;letter-spacing:.08em}.sidebar-maker small{display:block;letter-spacing:.22em;font-size:9px}
+.sidebar-account-caption,.sidebar-quick-caption{margin-top:12px!important}
+.sales-bot-guide{display:grid;gap:8px;margin:12px 0 18px;padding:13px 15px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);line-height:1.9}
+.sales-bot-guide p{margin:0;font-size:12px;color:var(--ab-text);overflow-wrap:anywhere}
+.sales-bot-guide code{display:inline-block;direction:ltr;unicode-bidi:isolate;padding:2px 6px;border:1px solid var(--ab-line);border-radius:6px;background:var(--ab-input);font-size:11px}
+@media(max-width:850px){
+ html body main.app-shell>#menuToggle,html.void-touch-compact body main.app-shell>#menuToggle{position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;left:auto!important;right:max(12px,env(safe-area-inset-right))!important;bottom:auto!important;z-index:10021!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;margin:0!important;padding:0!important}
+ html body main.app-shell>aside.sidebar>.side-brand{position:static!important;top:auto!important;z-index:auto!important;min-height:54px!important;margin:0 0 6px!important;padding:9px 10px!important}
+ html body main.app-shell>.workspace{padding-top:68px!important}
+}
+@media(max-width:700px){
+ html body .workspace #clients .clients-table-scroll{display:block!important;width:100%!important;max-width:100%!important;overflow-x:auto!important;overflow-y:hidden!important;border:1px solid var(--ab-line)!important;border-radius:12px!important;background:var(--ab-panel)!important;-webkit-overflow-scrolling:touch}
+ html body .workspace #clients .clients-table{display:table!important;width:100%!important;min-width:840px!important;max-width:none!important;table-layout:auto!important;border-collapse:separate!important;border-spacing:0!important}
+ html body .workspace #clients .clients-table thead{display:table-header-group!important}
+ html body .workspace #clients .clients-table tbody{display:table-row-group!important}
+ html body main.app-shell>.workspace #clients .clients-table tbody tr{display:table-row!important;grid-template:none!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important}
+ html body .workspace #clients .clients-table th,html body .workspace #clients .clients-table td{display:table-cell!important;min-width:0!important;padding:9px 8px!important;border-bottom:1px solid var(--ab-line)!important;white-space:nowrap!important;vertical-align:middle!important}
+ html body .workspace #clients .clients-table .actions{display:grid!important;grid-template-columns:repeat(4,minmax(72px,1fr))!important;gap:5px!important;min-width:315px!important;max-width:350px!important;flex-wrap:initial!important}
+ html body .workspace #clients .clients-table .actions .client-action{display:flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;width:auto!important;min-width:0!important;min-height:34px!important;height:auto!important;padding:5px 6px!important;font-size:10px!important;white-space:nowrap!important}
+ html body .workspace #clients .clients-table .actions .client-action span:last-child{display:inline!important;font-size:10px!important}
+ html body main.app-shell .workspace .clients-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ html body main.app-shell .workspace #clientDetailsPanel{grid-row:2!important;margin-top:0!important}
+ html body main.app-shell .workspace .sales-bot-guide{padding:11px!important}
+}
+@media(min-width:701px) and (max-width:1150px){
+ html body .workspace #clients .clients-table-scroll{overflow-x:auto!important;max-width:100%!important}
+ html body main.app-shell .workspace .clients-layout{grid-template-columns:minmax(0,1fr)!important}
+ html body main.app-shell .workspace #clientDetailsPanel{grid-row:2!important;margin-top:0!important}
+}
+</style>"""
+ABYSS_TOUCH_RESPONSIVE_JS = r"""<script id="void-touch-interaction">
+(()=> {
+  const root=document.documentElement;
+  const fit=()=>{
+    try{
+      const layoutWidth=Math.round(root.clientWidth||window.innerWidth||0);
+      const touch=(navigator.maxTouchPoints>0)||('ontouchstart'in window)||matchMedia('(pointer:coarse)').matches;
+      /* Desktop-site mode exposes a wide CSS viewport on a physically narrow screen. */
+      root.classList.toggle('void-touch-compact',touch&&layoutWidth>0&&layoutWidth<=850);
+    }catch(_){}
+  };
+  fit();
+  addEventListener('resize',fit,{passive:true});
+  addEventListener('orientationchange',fit,{passive:true});
+  if(window.visualViewport) window.visualViewport.addEventListener('resize',fit,{passive:true});
+  const sidebar=document.getElementById('sidebar'),menu=document.getElementById('menuToggle');
+  if(sidebar&&menu) document.addEventListener('pointerdown',e=>{
+    if(!sidebar.classList.contains('open')||sidebar.contains(e.target)||menu.contains(e.target)) return;
+    sidebar.classList.remove('open');
+    document.body.classList.remove('abyss-menu-open');
+    menu.setAttribute('aria-expanded','false');
+  },{passive:true,capture:true});
+})();
+</script>"""
 ABYSS_LAYOUT_REPAIR_CSS = r"""<style id="abyss-layout-repair">
 /* Abyss reference-led layout: absolute black, quiet contrast, one section at a time. */
 :root{--chart-cpu:#c8cad0;--chart-ram:#8e85b8;--chart-net:#a2b0ba;--ab-bg:#020202;--ab-panel:rgba(13,13,14,.94);--ab-line:rgba(178,181,187,.18);--ab-accent:#b9bbc1;--ab-accent-hi:#f0f0f2;--ab-text:#eeeef0;--ab-muted:#a2a2a7;--ab-glass:rgba(230,230,235,.035);--ab-glow:rgba(180,182,189,.055);--ab-input:rgba(5,5,6,.95)}
@@ -1731,6 +2076,11 @@ ABYSS_LAYOUT_REPAIR_JS = r"""<script id="abyss-layout-repair-js">
     const brand=sidebar.querySelector('.side-brand');
     (brand||sidebar).prepend(closeButton);
     const setOpen=(open)=>{
+      if(open){
+        sidebar.scrollTop=0;
+        const nav=sidebar.querySelector('.side-nav');
+        if(nav) nav.scrollTop=0;
+      }
       sidebar.classList.toggle('open',open);
       document.body.classList.toggle('abyss-menu-open',open);
       menu.setAttribute('aria-expanded',String(open));
@@ -2690,7 +3040,31 @@ html body:has(.login-layout) .login-visual h2{
  top:calc(12% + min(20vw,280px) + 39px)!important;
  left:9%!important;width:min(20vw,280px)!important;
 }
-html body .login-layout>.card .login-brand{display:none!important}
+@media(min-width:1101px){html body .login-layout>.card .login-brand{display:none!important}}
+@media(min-width:701px) and (max-width:1100px){
+ html body .login-layout>.card .login-brand{
+  display:flex!important;justify-content:center!important;align-items:center!important;
+  margin:0 auto 18px!important;gap:10px!important;
+ }
+ html body .login-layout>.card .login-brand .abyss-logo-image{
+  width:48px!important;height:48px!important;flex:0 0 48px!important;
+ }
+ html body .login-layout>.card .login-brand .brand-name{
+  display:grid!important;gap:2px!important;font-size:12px!important;
+ }
+}
+@media(max-width:700px){
+ html body .login-layout>.card .login-brand{
+  display:flex!important;justify-content:center!important;align-items:center!important;
+  margin:0 auto 16px!important;gap:10px!important;
+ }
+ html body .login-layout>.card .login-brand .abyss-logo-image{
+  width:48px!important;height:48px!important;flex:0 0 48px!important;
+ }
+ html body .login-layout>.card .login-brand .brand-name{
+  display:grid!important;gap:2px!important;font-size:12px!important;
+ }
+}
 @media(max-width:850px){
  html body:has(.login-layout) .login-visual .visual-orbit{width:72vw!important;top:4%!important;left:14%!important}
 }
@@ -2724,6 +3098,55 @@ html body .login-layout>.card .login-brand{display:none!important}
 .client-detail-list>div b{max-width:65%;text-align:left;overflow-wrap:anywhere}
 .client-detail-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:13px}
 .client-detail-actions button{min-width:0;padding:9px 7px!important;font-size:11px!important}
+
+#salesBotCard{direction:rtl;text-align:right;min-width:0;overflow:hidden}
+#salesBotCard *{box-sizing:border-box;min-width:0}
+#salesBotCard .small,#salesBotCard p,#salesBotCard label,#salesBotCard .section-title{overflow-wrap:anywhere;word-break:normal}
+.sales-bot-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0 20px}
+.sales-bot-stat{display:grid;gap:7px;min-width:0;padding:13px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
+.sales-bot-stat strong{font-size:16px;overflow-wrap:anywhere}
+.sales-bot-fields .sales-bot-payment-field,.sales-bot-copy-fields .sales-bot-payment-field{grid-column:1/-1}
+#salesBotCard .sales-bot-fields input,#salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields input,#salesBotCard .sales-bot-copy-fields textarea{width:100%;max-width:100%;min-width:0;min-height:46px;padding:11px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-input);color:var(--ab-text);font:inherit;font-size:13px;line-height:1.9;resize:vertical;text-align:right;direction:rtl;unicode-bidi:plaintext}
+#salesBotCard .sales-bot-fields textarea,#salesBotCard .sales-bot-copy-fields textarea{min-height:88px}
+#salesBotCard input::placeholder,#salesBotCard textarea::placeholder{color:var(--ab-muted);opacity:.85}
+#salesBotCard .sales-bot-admin-list{direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em}
+#salesBotCard .sales-bot-fields .sales-bot-admin-list{direction:ltr;text-align:left;unicode-bidi:plaintext;font-family:ui-monospace,Consolas,monospace;}
+#salesBotCard #salesBotToken,#salesBotCard #salesBotCardNumber,#salesBotCard .sales-bot-plan input[type=number]{direction:ltr;text-align:left;unicode-bidi:plaintext;font-variant-numeric:tabular-nums}
+#salesBotCard code[dir=ltr]{direction:ltr;unicode-bidi:isolate;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.sales-bot-guide,.sales-bot-panel-section{display:grid;gap:10px;margin:12px 0 18px;padding:14px 15px;border:1px solid var(--ab-line);border-radius:14px;background:var(--ab-glass);line-height:1.9;min-width:0}
+.sales-bot-guide p,.sales-bot-panel-section p{margin:0;font-size:13px;line-height:1.95;color:var(--ab-text);text-align:right;overflow-wrap:anywhere}
+.sales-bot-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none;counter-reset:bot-step}
+.sales-bot-steps li{counter-increment:bot-step;display:grid;gap:4px;min-width:0;padding:10px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-glass)}
+.sales-bot-steps li b{font-size:13px;color:var(--ab-text)}
+.sales-bot-steps li b::before{content:counter(bot-step) " · ";color:var(--ab-accent);font-variant-numeric:tabular-nums}
+.sales-bot-details{min-width:0;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-glass);overflow:hidden}
+.sales-bot-details summary{padding:11px 12px;font-size:13px;font-weight:650;color:var(--ab-text);cursor:pointer;list-style:none}
+.sales-bot-details summary::-webkit-details-marker{display:none}
+.sales-bot-details summary::after{content:"＋";float:left;color:var(--ab-muted)}
+.sales-bot-details[open] summary::after{content:"−"}
+.sales-bot-details-content{display:grid;gap:8px;padding:0 12px 12px}
+.sales-bot-details-content p{padding-top:7px;border-top:1px solid var(--ab-line)}
+.sales-bot-guide code{font-size:12px;line-height:1.7}
+.sales-bot-role-groups{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.sales-bot-role-group{display:grid;gap:8px;min-width:0;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass)}
+.sales-bot-owner-group{border-color:var(--ab-accent);border-top:2px solid var(--ab-accent-hi)!important;background:var(--ab-panel);box-shadow:inset 0 2px 0 var(--ab-glow),0 0 0 1px var(--ab-line)}
+.sales-bot-role-head{display:grid;gap:3px;min-width:0}
+.sales-bot-role-head b{font-size:13px;color:var(--ab-text)}
+.sales-bot-role-head span,.sales-bot-inline-help{font-size:12px;line-height:1.8;color:var(--ab-muted);overflow-wrap:anywhere}
+.sales-bot-tools{align-items:center;flex-wrap:wrap;margin-top:12px}
+.sales-bot-tools button{max-width:100%;white-space:normal}
+.sales-bot-plans{display:grid;gap:9px;margin-top:12px;min-width:0}
+.sales-bot-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;padding:12px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);min-width:0}
+.sales-bot-plan .field{min-width:0}
+.sales-bot-plan .field input{width:100%;min-width:0;max-width:100%}
+.sales-bot-plan .sales-plan-delete{min-height:40px;padding:8px 10px}
+.sales-bot-payments{display:grid;gap:8px;margin-top:12px;min-width:0}
+.sales-bot-payment-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:11px;border:1px solid var(--ab-line);border-radius:12px;background:var(--ab-glass);min-width:0}
+.sales-bot-payment-row>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1000px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-plan{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-plan .sales-plan-delete{grid-column:1/-1}}
+@media(max-width:600px){.sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-bot-role-groups{grid-template-columns:minmax(0,1fr)}.sales-bot-payment-row{grid-template-columns:minmax(0,1fr)}.sales-bot-payment-row .sales-bot-payment-state{grid-column:1}.sales-bot-plan{grid-template-columns:minmax(0,1fr)}.sales-bot-plan .sales-plan-delete{grid-column:1}.sales-bot-tools{align-items:stretch}.sales-bot-tools button{width:100%}.sales-bot-tools #salesBotActionStatus{width:100%;text-align:right}.sales-bot-guide,.sales-bot-panel-section{padding:12px}}
+
+
 @media(max-width:1150px){.clients-layout{grid-template-columns:minmax(0,1fr)!important}.client-details-panel{grid-row:2!important}.clients-table{min-width:620px}}
 @media(max-width:850px){.clients-layout{gap:10px!important}.client-details-panel{padding:12px!important}.clients-table th,.clients-table td{padding:9px 8px!important}.client-detail-actions button{min-height:40px!important}}
 
@@ -3661,20 +4084,20 @@ html body main.app-shell>aside.sidebar>.side-brand .brand-name{
 }
 
 /* Final UI quality pass: compact black dashboard, clear controls and readable client actions. */
-html body{background-color:#020202!important;color:#ededee!important}
+html body{background-color:var(--ab-bg)!important;color:var(--ab-text)!important}
 html body:before{opacity:.14!important}
 html body main.app-shell>.workspace{align-content:start!important;grid-auto-rows:min-content!important;row-gap:14px!important}
-html body main.app-shell>.workspace>.card{min-width:0!important;max-width:100%!important;background:linear-gradient(145deg,#101011,#070708)!important;border-color:rgba(195,197,203,.16)!important;box-shadow:0 12px 30px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.025)!important}
-html body main.app-shell .workspace input:not([type=checkbox]):not([type=radio]),html body main.app-shell .workspace select,html body main.app-shell .workspace textarea{background:#050506!important;color:#f1f1f2!important;border:1px solid #343439!important;min-width:0!important;max-width:100%!important}
-html body main.app-shell .workspace input::placeholder,html body main.app-shell .workspace textarea::placeholder{color:#88898f!important;opacity:1}
+html body main.app-shell>.workspace>.card{min-width:0!important;max-width:100%!important;background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;border-color:var(--ab-line)!important;box-shadow:0 12px 30px color-mix(in srgb,var(--ab-bg) 28%,transparent),inset 0 1px 0 color-mix(in srgb,var(--ab-text) 5%,transparent)!important}
+html body main.app-shell .workspace input:not([type=checkbox]):not([type=radio]),html body main.app-shell .workspace select,html body main.app-shell .workspace textarea{background:var(--ab-input)!important;color:var(--ab-text)!important;border:1px solid var(--ab-line)!important;min-width:0!important;max-width:100%!important}
+html body main.app-shell .workspace input::placeholder,html body main.app-shell .workspace textarea::placeholder{color:var(--ab-muted)!important;opacity:1}
 html body main.app-shell .workspace button,html body main.app-shell .workspace .button-link{font-family:inherit!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;max-width:100%!important;cursor:pointer!important}
 html body main.app-shell .workspace button:disabled{opacity:.58!important;cursor:wait!important;transform:none!important}
-html body main.app-shell .workspace button.primary{background:linear-gradient(145deg,#d5d6d9,#a6a8ad)!important;color:#101012!important;border:1px solid #e0e1e3!important;font-weight:800!important}
-html body main.app-shell .workspace button:not(.primary):not(.danger),html body main.app-shell .workspace .button-link{background:#171719!important;color:#e7e7e9!important;border:1px solid #404047!important}
-html body main.app-shell .workspace button.danger{background:#211315!important;color:#ffd7d9!important;border-color:#684044!important}
-html body main.app-shell .workspace button:focus-visible,html body main.app-shell .workspace input:focus-visible,html body main.app-shell .workspace select:focus-visible,html body main.app-shell .workspace a:focus-visible{outline:2px solid #d5d6d9!important;outline-offset:2px!important}
-html body main.app-shell .workspace .field{display:grid!important;gap:7px!important;min-width:0!important;color:#c7c7cc!important;font-size:12px!important}
-html body main.app-shell .workspace .field>span{display:block!important;font-size:12px!important;font-weight:650!important;line-height:1.6!important;color:#d7d7da!important}
+html body main.app-shell .workspace button.primary{background:linear-gradient(145deg,color-mix(in srgb,var(--ab-accent) 28%,var(--ab-panel)),var(--ab-panel))!important;color:var(--ab-text)!important;border:1px solid color-mix(in srgb,var(--ab-accent) 58%,var(--ab-line))!important;font-weight:800!important}
+html body main.app-shell .workspace button:not(.primary):not(.danger),html body main.app-shell .workspace .button-link{background:color-mix(in srgb,var(--ab-panel) 94%,var(--ab-accent) 6%)!important;color:var(--ab-text)!important;border:1px solid var(--ab-line)!important}
+html body main.app-shell .workspace button.danger{background:color-mix(in srgb,var(--ab-panel) 78%,#6f252d 22%)!important;color:color-mix(in srgb,var(--ab-text) 24%,#ffd7d9)!important;border-color:color-mix(in srgb,var(--ab-line) 35%,#a34a55)!important}
+html body main.app-shell .workspace button:focus-visible,html body main.app-shell .workspace input:focus-visible,html body main.app-shell .workspace select:focus-visible,html body main.app-shell .workspace a:focus-visible{outline:2px solid var(--ab-accent)!important;outline-offset:2px!important}
+html body main.app-shell .workspace .field{display:grid!important;gap:7px!important;min-width:0!important;color:var(--ab-muted)!important;font-size:12px!important}
+html body main.app-shell .workspace .field>span{display:block!important;font-size:12px!important;font-weight:650!important;line-height:1.6!important;color:var(--ab-text)!important}
 html body main.app-shell .workspace .field input{width:100%!important;height:46px!important;padding:10px 12px!important;border-radius:11px!important;font-size:14px!important}
 html body main.app-shell>.workspace>#createServiceCard .creation-fields-general,html body main.app-shell>.workspace>#createServiceCard .creation-fields-limits{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
 html body main.app-shell>.workspace>#createServiceCard .creation-submit-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;flex-wrap:wrap!important;margin-top:16px!important;padding-top:14px!important;border-top:1px solid var(--ab-line)!important}
@@ -3685,17 +4108,17 @@ html body main.app-shell>.workspace>#dashboardQuickCard #dashboardQuickDetails .
 html body main.app-shell>.workspace>#dashboardQuickCard #dashboardQuickDetails .quick-detail-copy{min-width:0!important}
 html body main.app-shell>.workspace>#dashboardQuickCard #dashboardQuickDetails .quick-detail-row>strong{max-width:55%!important;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;text-overflow:clip!important;font-size:11px!important;line-height:1.35!important}
 html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;margin-top:auto!important;min-width:0!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:9px!important;min-height:54px!important;padding:8px 9px!important;text-align:right!important;border-radius:11px!important;background:linear-gradient(145deg,#19191b,#0d0d0f)!important;border:1px solid #39393f!important;color:#ededee!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button>span:first-child{display:grid!important;place-items:center!important;flex:0 0 27px!important;width:27px!important;height:27px!important;border-radius:8px!important;background:#29292d!important;color:#e2e2e5!important;font-size:15px!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:9px!important;min-height:54px!important;padding:8px 9px!important;text-align:right!important;border-radius:11px!important;background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 90%,var(--ab-accent) 7%),var(--ab-panel))!important;border:1px solid var(--ab-line)!important;color:var(--ab-text)!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button>span:first-child{display:grid!important;place-items:center!important;flex:0 0 27px!important;width:27px!important;height:27px!important;border-radius:8px!important;background:var(--ab-glass)!important;color:var(--ab-accent)!important;font-size:15px!important}
 html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions button>span:last-child{display:grid!important;gap:2px!important;min-width:0!important}
 html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions b{font-size:10px!important;line-height:1.35!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions small{font-size:8px!important;line-height:1.3!important;color:#9b9ba1!important}
-html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-action-status{min-height:18px!important;font-size:10px!important;line-height:1.5!important;color:#d4d4d8!important;overflow-wrap:anywhere!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-quick-actions small{font-size:8px!important;line-height:1.3!important;color:var(--ab-muted)!important}
+html body main.app-shell>.workspace>#dashboardQuickCard .dashboard-action-status{min-height:18px!important;font-size:10px!important;line-height:1.5!important;color:var(--ab-muted)!important;overflow-wrap:anywhere!important}
 html body main.app-shell .workspace .clients-table .actions{display:flex!important;align-items:center!important;justify-content:flex-start!important;flex-wrap:wrap!important;gap:5px!important;min-width:0!important;max-width:100%!important}
 html body main.app-shell .workspace .clients-table .actions .client-action{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:4px!important;width:auto!important;min-width:0!important;height:auto!important;min-height:31px!important;padding:5px 7px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important;border-radius:8px!important}
 html body main.app-shell .workspace .clients-table .actions .client-action>span:first-child{font-size:11px!important;line-height:1!important}
 html body main.app-shell .workspace .clients-table .actions .client-action>span:last-child{font-size:9px!important}
-html body main.app-shell .workspace .copy-icon-btn.copied{color:#e2e2e6!important;border-color:#bfc0c5!important}
+html body main.app-shell .workspace .copy-icon-btn.copied{color:var(--ab-text)!important;border-color:var(--ab-accent)!important}
 html body main.app-shell .workspace .client-detail-list b,html body main.app-shell .workspace .num,html body main.app-shell .workspace .dashboard-component{font-variant-numeric:tabular-nums!important;overflow-wrap:anywhere!important;word-break:normal!important;min-width:0!important}
 html body main.app-shell .workspace .global-search-results,html body main.app-shell .workspace .client-pagination,html body main.app-shell .workspace .actions{min-width:0!important;max-width:100%!important}
 @media(max-width:1150px){html body main.app-shell>.workspace>#dashboardQuickCard{min-height:0!important}}
@@ -3727,8 +4150,8 @@ html body main.app-shell>.workspace>#dashboardActivityCard:not(.nav-hidden){
  min-height:250px!important;
  height:auto!important;
  align-self:start!important;
- background:linear-gradient(145deg,#101011,#070708)!important;
- border:1px solid rgba(195,197,203,.16)!important;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;
+ border:1px solid var(--ab-line)!important;
  border-radius:16px!important;
  box-shadow:0 12px 30px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.025)!important;
 }
@@ -3752,10 +4175,10 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-m
  min-width:0!important;
  min-height:36px!important;
  padding:8px 12px!important;
- border:1px solid #414147!important;
+ border:1px solid var(--ab-line)!important;
  border-radius:9px!important;
- background:#171719!important;
- color:#e5e5e8!important;
+ background:var(--ab-glass)!important;
+ color:var(--ab-text)!important;
  font-size:11px!important;
  font-weight:650!important;
 }
@@ -3773,13 +4196,13 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
  min-width:0!important;
  min-height:102px!important;
  padding:13px 14px!important;
- border:1px solid rgba(185,188,196,.15)!important;
+ border:1px solid var(--ab-line)!important;
  border-radius:12px!important;
- background:linear-gradient(145deg,rgba(22,22,24,.94),rgba(10,10,11,.94))!important;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 92%,var(--ab-accent) 3%),var(--ab-panel))!important;
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.bad{
  border-color:rgba(209,117,117,.32)!important;
- background:linear-gradient(145deg,rgba(43,22,23,.58),rgba(12,10,11,.95))!important;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--ab-panel) 86%,#8b343b 14%),var(--ab-panel))!important;
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item.warning{
  border-color:rgba(195,160,98,.28)!important;
@@ -3798,7 +4221,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-l
  padding:3px 7px!important;
  border:1px solid rgba(190,193,201,.16)!important;
  border-radius:7px!important;
- color:#c7c8cd!important;
+ color:var(--ab-muted)!important;
  font-size:9px!important;
  line-height:1.2!important;
 }
@@ -3811,7 +4234,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
  border-color:rgba(195,160,98,.3)!important;
 }
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item time{
- color:#92939a!important;
+ color:var(--ab-muted)!important;
  font-size:10px!important;
  line-height:1.4!important;
  direction:ltr!important;
@@ -3821,7 +4244,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-i
 html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-item>strong{
  display:block!important;
  min-width:0!important;
- color:#e6e6e9!important;
+ color:var(--ab-text)!important;
  font-size:12px!important;
  font-weight:650!important;
  line-height:1.7!important;
@@ -3833,8 +4256,8 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
  display:flex!important;
  align-items:center!important;
  padding:12px!important;
- color:#a9a9af!important;
- border:1px dashed rgba(185,188,196,.2)!important;
+ color:var(--ab-muted)!important;
+ border:1px dashed var(--ab-line)!important;
  border-radius:11px!important;
  font-size:11px!important;
 }
@@ -3842,7 +4265,7 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
 /* Give desktop users room to read and click every client operation. */
 @media(min-width:1151px){
  html body main.app-shell>.workspace .clients-layout{
-  grid-template-columns:minmax(0,1.65fr) minmax(285px,.85fr)!important;
+  grid-template-columns:minmax(0,1.9fr) minmax(285px,.8fr)!important;
  }
  html body main.app-shell>.workspace .clients-layout .clients-table{
   width:100%!important;
@@ -3898,12 +4321,12 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
   text-align:center!important;
  }
  html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action-copy{
-  background:linear-gradient(145deg,#d0d1d4,#a6a8ad)!important;
-  color:#111113!important;
-  border-color:#dedfe2!important;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--ab-accent) 28%,var(--ab-panel)),var(--ab-panel))!important;
+  color:var(--ab-text)!important;
+  border-color:var(--ab-line)!important;
  }
  html body main.app-shell>.workspace .clients-layout .clients-table .actions .client-action:focus-visible{
-  outline:2px solid #d5d6d9!important;
+  outline:2px solid var(--ab-accent)!important;
   outline-offset:2px!important;
  }
 }
@@ -3935,10 +4358,653 @@ html body main.app-shell>.workspace>#dashboardActivityCard .dashboard-activity-e
 }
 </style>"""
 
+ABYSS_THEME_ACCESSIBILITY_CSS = r"""<style id="abyss-theme-accessibility">
+/* Light themes use real text contrast and deliberately different materials. */
+html[data-abyss-theme="angel"]{
+ --ab-bg:#f1eee6;
+ --ab-panel:rgba(255,254,250,.985);
+ --ab-line:rgba(91,72,39,.27);
+ --ab-accent:#70572d;
+ --ab-accent-hi:#41372a;
+ --ab-text:#332e25;
+ --ab-muted:#625a4d;
+ --ab-glass:rgba(102,81,44,.065);
+ --ab-glow:rgba(145,116,60,.085);
+ --ab-input:rgba(255,255,252,.99);
+ color-scheme:light
+}
+html[data-abyss-theme="paper"]{
+ --ab-bg:#eff1f3;
+ --ab-panel:rgba(255,255,255,.99);
+ --ab-line:rgba(54,66,79,.22);
+ --ab-accent:#4f6171;
+ --ab-accent-hi:#344453;
+ --ab-text:#252e37;
+ --ab-muted:#56616d;
+ --ab-glass:rgba(58,73,88,.045);
+ --ab-glow:rgba(91,106,122,.06);
+ --ab-input:rgba(255,255,255,.99);
+ color-scheme:light
+}
+html[data-abyss-theme="angel"] body{
+ background-color:#f1eee6!important;
+ background-image:linear-gradient(145deg,#f7f4ed,#e9e2d4 58%,#f4f0e7)!important;
+ color:#332e25!important
+}
+html[data-abyss-theme="paper"] body{
+ background-color:#eff1f3!important;
+ background-image:linear-gradient(145deg,#f7f8f9,#e9edf1 58%,#f1f3f5)!important;
+ color:#252e37!important
+}
+html[data-abyss-theme="angel"] .workspace .card,
+html[data-abyss-theme="angel"] .workspace .panel,
+html[data-abyss-theme="angel"] .workspace .box,
+html[data-abyss-theme="angel"] .workspace .hero,
+html[data-abyss-theme="angel"] .workspace .metric,
+html[data-abyss-theme="angel"] .workspace .client,
+html[data-abyss-theme="angel"] .sidebar{
+ background:linear-gradient(145deg,#fffefa,#f1ece1)!important;
+ border-color:rgba(91,72,39,.25)!important;
+ color:#332e25!important
+}
+html[data-abyss-theme="paper"] .workspace .card,
+html[data-abyss-theme="paper"] .workspace .panel,
+html[data-abyss-theme="paper"] .workspace .box,
+html[data-abyss-theme="paper"] .workspace .hero,
+html[data-abyss-theme="paper"] .workspace .metric,
+html[data-abyss-theme="paper"] .workspace .client,
+html[data-abyss-theme="paper"] .sidebar{
+ background:linear-gradient(145deg,#fff,#edf0f3)!important;
+ border-color:rgba(54,66,79,.22)!important;
+ color:#252e37!important
+}
+html[data-abyss-theme="angel"] .workspace .section-title,
+html[data-abyss-theme="angel"] .workspace .reference-page-head,
+html[data-abyss-theme="angel"] .workspace .card h1,
+html[data-abyss-theme="angel"] .workspace .card h2,
+html[data-abyss-theme="angel"] .workspace .card h3{
+ color:#70572d!important
+}
+html[data-abyss-theme="paper"] .workspace .section-title,
+html[data-abyss-theme="paper"] .workspace .reference-page-head,
+html[data-abyss-theme="paper"] .workspace .card h1,
+html[data-abyss-theme="paper"] .workspace .card h2,
+html[data-abyss-theme="paper"] .workspace .card h3{
+ color:#435566!important
+}
+html[data-abyss-theme="angel"] .workspace .small,
+html[data-abyss-theme="angel"] .workspace small,
+html[data-abyss-theme="angel"] .workspace .muted,
+html[data-abyss-theme="angel"] .workspace .hint{
+ color:#625a4d!important
+}
+html[data-abyss-theme="paper"] .workspace .small,
+html[data-abyss-theme="paper"] .workspace small,
+html[data-abyss-theme="paper"] .workspace .muted,
+html[data-abyss-theme="paper"] .workspace .hint{
+ color:#56616d!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-item,
+html[data-abyss-theme="angel"] .sidebar .side-caption,
+html[data-abyss-theme="angel"] .sidebar .abyss-utility-links a,
+html[data-abyss-theme="angel"] .sidebar .sidebar-quick-actions button{
+ color:#4b4336!important
+}
+html[data-abyss-theme="paper"] .sidebar .nav-item,
+html[data-abyss-theme="paper"] .sidebar .side-caption,
+html[data-abyss-theme="paper"] .sidebar .abyss-utility-links a,
+html[data-abyss-theme="paper"] .sidebar .sidebar-quick-actions button{
+ color:#3e4b57!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-icon,
+html[data-abyss-theme="angel"] .sidebar .nav-icon svg,
+html[data-abyss-theme="paper"] .sidebar .nav-icon,
+html[data-abyss-theme="paper"] .sidebar .nav-icon svg{
+ opacity:.9!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-item.active{
+ color:#443a2b!important;
+ background:rgba(162,128,62,.16)!important;
+ border-color:rgba(112,87,45,.32)!important;
+ box-shadow:inset 3px 0 #806336!important
+}
+html[data-abyss-theme="paper"] .sidebar .nav-item.active{
+ color:#344453!important;
+ background:rgba(79,97,113,.12)!important;
+ border-color:rgba(79,97,113,.28)!important;
+ box-shadow:inset 3px 0 #526779!important
+}
+html[data-abyss-theme="angel"] .workspace button:not(.danger):not(.delete):not(.revoke),
+html[data-abyss-theme="angel"] .workspace .btn,
+html[data-abyss-theme="angel"] .workspace a.button,
+html[data-abyss-theme="angel"] .workspace .button-link{
+ color:#40372a!important
+}
+html[data-abyss-theme="paper"] .workspace button:not(.danger):not(.delete):not(.revoke),
+html[data-abyss-theme="paper"] .workspace .btn,
+html[data-abyss-theme="paper"] .workspace a.button,
+html[data-abyss-theme="paper"] .workspace .button-link{
+ color:#344453!important
+}
+html[data-abyss-theme="angel"] .workspace button.primary,
+html[data-abyss-theme="angel"] .workspace .btn.primary,
+html[data-abyss-theme="angel"] .workspace .button-link.primary{
+ background:linear-gradient(145deg,#d3c095,#b69b67)!important;
+ border-color:#9b804b!important;
+ color:#282115!important
+}
+html[data-abyss-theme="paper"] .workspace button.primary,
+html[data-abyss-theme="paper"] .workspace .btn.primary,
+html[data-abyss-theme="paper"] .workspace .button-link.primary{
+ background:linear-gradient(145deg,#718394,#536777)!important;
+ border-color:#4a5e6e!important;
+ color:#fff!important
+}
+html[data-abyss-theme="angel"] .workspace input,
+html[data-abyss-theme="angel"] .workspace select,
+html[data-abyss-theme="angel"] .workspace textarea{
+ background:#fffefa!important;color:#332e25!important;border-color:rgba(91,72,39,.30)!important
+}
+html[data-abyss-theme="paper"] .workspace input,
+html[data-abyss-theme="paper"] .workspace select,
+html[data-abyss-theme="paper"] .workspace textarea{
+ background:#fff!important;color:#252e37!important;border-color:rgba(54,66,79,.26)!important
+}
+html[data-abyss-theme="angel"] .workspace input::placeholder,
+html[data-abyss-theme="angel"] .workspace textarea::placeholder,
+html[data-abyss-theme="paper"] .workspace input::placeholder,
+html[data-abyss-theme="paper"] .workspace textarea::placeholder{
+ color:#756e62!important;opacity:1!important
+}
+html[data-abyss-theme="paper"] .workspace input::placeholder,
+html[data-abyss-theme="paper"] .workspace textarea::placeholder{color:#65717c!important}
+html[data-abyss-theme="paper"] .login-layout>.card button{
+ background:linear-gradient(145deg,#718394,#536777)!important;
+ color:#fff!important;border-color:#4a5e6e!important
+}
+
+/* The dashboard's legacy health/chart titles had fixed dark-theme colors with
+   stronger selector specificity. Override those real card headings explicitly. */
+html[data-abyss-theme="angel"] .workspace>#panelHealthCard>.section-title,
+html[data-abyss-theme="angel"] .workspace>#dashboardUsageCard>.section-title{
+ color:#70572d!important
+}
+html[data-abyss-theme="paper"] .workspace>#panelHealthCard>.section-title,
+html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
+ color:#435566!important
+}
+/* Touch-compact rules have higher specificity; keep the open drawer above its shade. */
+@media(max-width:850px){
+ html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar,
+ html body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important
+ }
+ html body main.app-shell>#abyssMenuShade{z-index:10020!important}
+}
+</style>"""
+
+ABYSS_FINAL_REVIEW_CSS = r"""<style id="abyss-final-review-polish">
+/* Stable sidebar frame: main navigation scrolls; project links and account controls stay visible. */
+html body main.app-shell>aside.sidebar{
+ display:flex!important;flex-direction:column!important;align-self:stretch!important;
+ box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
+ min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
+}
+html body main.app-shell>aside.sidebar>.side-brand{
+ flex:0 0 auto!important;min-height:52px!important;margin:0 0 7px!important;
+ padding:9px 34px 10px 9px!important;position:relative!important;top:auto!important;
+}
+html body main.app-shell>aside.sidebar>.side-nav{
+ display:flex!important;flex:1 1 0%!important;flex-direction:column!important;
+ min-height:76px!important;height:auto!important;max-height:none!important;
+ overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch!important;
+ overscroll-behavior:contain!important;scrollbar-width:thin!important;
+ scrollbar-color:color-mix(in srgb,var(--ab-muted) 42%,transparent) transparent!important;
+ gap:2px!important;padding:2px 0 8px!important;
+}
+html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
+ flex:0 0 auto!important;min-height:28px!important;margin:0!important;
+ padding:4px 7px!important;gap:7px!important;font-size:11px!important;line-height:1.2!important;
+}
+html body main.app-shell>aside.sidebar>.side-nav>.abyss-utility-links{
+ display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
+ gap:4px!important;margin:6px 2px 4px!important;padding:0 2px 2px!important;position:relative!important;inset:auto!important
+}
+html body main.app-shell>aside.sidebar>.side-nav>.abyss-utility-links a{
+ display:flex!important;min-width:0!important;max-width:100%!important;
+ min-height:29px!important;height:auto!important;padding:4px 2px!important;
+ align-items:center!important;justify-content:center!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ font-size:10px!important;line-height:1.15!important
+}
+html body main.app-shell>aside.sidebar>.abyss-utility-links{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
+ gap:5px!important;margin:6px 3px 8px!important;padding:0!important;position:relative!important;inset:auto!important
+}
+html body main.app-shell>aside.sidebar>.abyss-utility-links a{
+ display:flex!important;min-width:0!important;max-width:100%!important;
+ min-height:33px!important;height:auto!important;padding:5px 6px!important;
+ align-items:center!important;justify-content:center!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ font-size:10px!important;line-height:1.25!important
+}
+html body main.app-shell>aside.sidebar>.abyss-utility-links a:last-child{grid-column:1/-1!important}
+html body main.app-shell>aside.sidebar>.side-caption,
+html body main.app-shell>aside.sidebar>.sidebar-account-badge,
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
+html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important}
+html body main.app-shell>aside.sidebar>.side-caption{margin:6px 0 3px!important;padding-top:0!important}
+html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin:4px 3px 0!important}
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin:5px 3px 0!important;padding-top:6px!important;gap:5px!important}
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{
+ min-width:0!important;min-height:34px!important;padding:6px 5px!important;
+ font-size:10.5px!important;white-space:normal!important;overflow-wrap:anywhere!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-maker{
+ margin-top:6px!important;padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;line-height:1.4!important
+}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar{width:5px}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-track{background:transparent}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px}
+html body main.app-shell>#abyssMenuShade{
+ background:rgba(5,6,8,.46)!important;z-index:10020!important;
+ backdrop-filter:blur(1.5px)!important;-webkit-backdrop-filter:blur(1.5px)!important
+}
+html body main.app-shell>aside.sidebar{z-index:10030!important}
+@media(max-width:850px){
+ html body main.app-shell>aside.sidebar,html.void-touch-compact body main.app-shell>aside.sidebar{
+  position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
+  width:min(320px,88vw)!important;max-width:88vw!important;height:100vh!important;height:100dvh!important;
+  max-height:100dvh!important;min-height:0!important;
+  overflow-x:hidden!important;overflow-y:hidden!important;
+  transform:translateX(105%)!important;
+  visibility:hidden!important;pointer-events:none!important;transition:transform .2s ease,visibility .2s ease!important;
+  box-shadow:-18px 0 55px rgba(0,0,0,.26)!important
+ }
+ html body.abyss-menu-open main.app-shell>aside.sidebar,html.void-touch-compact body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important;transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar,html.void-touch-compact body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+  transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
+ }
+ html body main.app-shell>aside.sidebar>.side-brand{
+  position:relative!important;top:auto!important;z-index:auto!important;min-height:48px!important;
+  padding-top:calc(8px + env(safe-area-inset-top))!important
+ }
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:76px!important;flex:1 1 0%!important;gap:3px!important}
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:35px!important;padding:7px 8px!important;gap:8px!important;font-size:11.5px!important;line-height:1.35!important}
+ html body main.app-shell>#abyssMenuShade,html.void-touch-compact body main.app-shell>#abyssMenuShade{display:block!important;z-index:10020!important}
+ html body main.app-shell>#menuToggle,html.void-touch-compact body main.app-shell>#menuToggle{
+  position:fixed!important;top:max(8px,env(safe-area-inset-top))!important;
+  right:max(6px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
+  z-index:10021!important;display:inline-flex!important;width:40px!important;min-width:40px!important;
+  height:40px!important;min-height:40px!important;padding:0!important
+ }
+ html body.abyss-menu-open main.app-shell>#menuToggle,html.void-touch-compact body.abyss-menu-open main.app-shell>#menuToggle{
+  visibility:hidden!important;opacity:0!important;pointer-events:none!important
+ }
+}
+@media(max-width:850px) and (max-height:680px){
+ html body main.app-shell>aside.sidebar>.side-brand{min-height:42px!important;margin-bottom:4px!important}
+ html body main.app-shell>aside.sidebar>.side-nav{min-height:56px!important;padding-bottom:5px!important;gap:2px!important}
+ html body main.app-shell>aside.sidebar>.side-nav>.nav-item{min-height:30px!important;padding:4px 6px!important;font-size:10.5px!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links{gap:4px!important;margin:4px 3px 5px!important}
+ html body main.app-shell>aside.sidebar>.abyss-utility-links a{min-height:29px!important;padding:4px 3px!important;font-size:9px!important}
+ html body main.app-shell>aside.sidebar>.side-caption{margin:3px 0 2px!important;font-size:10px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-account-badge{min-height:42px!important;margin-top:3px!important;padding:5px 7px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions{margin-top:3px!important;padding-top:4px!important;gap:4px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{min-height:29px!important;padding:4px!important;font-size:9.5px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-maker{margin-top:3px!important;padding:4px 6px calc(4px + env(safe-area-inset-bottom))!important;font-size:9px!important}
+}
+@media(min-width:851px){
+ html body main.app-shell>aside.sidebar{
+  position:fixed!important;top:0!important;right:auto!important;left:0!important;bottom:0!important;
+  transform:none!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body main.app-shell>#abyssMenuShade{display:none!important}
+}
+/* Keep light themes soft, warm/cool-neutral, and readable without glaring white surfaces. */
+html[data-abyss-theme="angel"]{
+ --ab-bg:#e9e5dc!important;--ab-panel:rgba(246,243,235,.985)!important;
+ --ab-line:rgba(91,72,39,.27)!important;--ab-accent:#70572d!important;
+ --ab-accent-hi:#41372a!important;--ab-text:#332e25!important;--ab-muted:#625a4d!important;
+ --ab-glass:rgba(102,81,44,.065)!important;--ab-glow:rgba(145,116,60,.055)!important;
+ --ab-input:#f8f6ef!important;color-scheme:light
+}
+html[data-abyss-theme="paper"]{
+ --ab-bg:#e6e9ec!important;--ab-panel:rgba(245,247,248,.99)!important;
+ --ab-line:rgba(54,66,79,.22)!important;--ab-accent:#4f6171!important;
+ --ab-accent-hi:#344453!important;--ab-text:#252e37!important;--ab-muted:#56616d!important;
+ --ab-glass:rgba(58,73,88,.045)!important;--ab-glow:rgba(91,106,122,.045)!important;
+ --ab-input:#f7f8f9!important;color-scheme:light
+}
+/* Telegram sales-bot forms and actions: one readable flow across phone and tablet widths. */
+#salesBotCard #salesBotActionBar{
+ display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;
+ margin:12px 0 18px!important;padding:9px!important;border:1px solid var(--ab-line)!important;
+ border-radius:13px!important;background:var(--ab-glass)!important
+}
+#salesBotCard #salesBotActionBar button{flex:0 0 auto!important;width:auto!important;min-width:170px!important;min-height:46px!important;margin:0!important;white-space:normal!important}
+#salesBotCard #salesBotActionStatus{flex:1 1 100%!important;width:auto!important;min-height:20px!important}
+#salesBotCard #salesBotDisplayName{width:100%!important;min-width:0!important;text-align:start!important;unicode-bidi:plaintext!important}
+#salesBotCard{width:100%!important;max-width:100%!important;min-width:0!important;overflow:visible!important}
+#salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section,#salesBotCard .sales-bot-role-group,
+#salesBotCard .sales-bot-stat,#salesBotCard .sales-bot-plan,#salesBotCard .sales-bot-payment-row{min-width:0!important;max-width:100%!important}
+#salesBotCard .sales-bot-panel-section{overflow:visible!important}
+#salesBotCard .fields.sales-bot-fields,#salesBotCard .fields.sales-bot-copy-fields{min-width:0!important;max-width:100%!important}
+#salesBotCard label.field{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start!important;gap:6px!important;min-width:0!important;max-width:100%!important;margin:0!important}
+#salesBotCard label.field>span{display:block!important;min-width:0!important;line-height:1.6!important}
+#salesBotCard label.field>small{display:block!important;min-width:0!important;line-height:1.7!important;overflow-wrap:anywhere!important}
+#salesBotCard input,#salesBotCard textarea,#salesBotCard select{box-sizing:border-box!important;max-width:100%!important;min-width:0!important;font-size:13px!important;line-height:1.7!important}
+#salesBotCard button{
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;
+ min-height:56px!important;height:auto!important;transform:none!important;zoom:1!important;
+ padding:11px 13px!important;border-radius:11px!important;font-size:13px!important;font-weight:700!important;
+ line-height:1.45!important;white-space:normal!important;overflow-wrap:anywhere!important
+}
+#salesBotCard #salesBotActionBar button.sales-bot-test-button,#salesBotCard .sales-bot-refresh-payments{
+ background:linear-gradient(145deg,rgba(120,126,136,.22),rgba(55,59,66,.16))!important;
+ color:var(--ab-text)!important;border:1px solid var(--ab-accent)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 12px rgba(0,0,0,.16)!important
+}
+#salesBotCard #salesBotActionBar button.sales-bot-save-button,#salesBotCard .sales-bot-add-plan{
+ background:linear-gradient(145deg,var(--ab-accent-hi),var(--ab-accent))!important;
+ color:var(--ab-bg)!important;border:1px solid var(--ab-accent-hi)!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 4px 14px rgba(0,0,0,.22)!important
+}
+#salesBotCard .sales-bot-plan .sales-plan-delete{background:rgba(115,43,43,.16)!important;color:#e6aaaa!important;border:1px solid rgba(190,92,92,.62)!important}
+#salesBotCard #salesBotActionBar button:focus-visible,#salesBotCard .sales-bot-plan-actions button:focus-visible,
+#salesBotCard .sales-bot-payment-actions button:focus-visible{outline:2px solid var(--ab-accent-hi)!important;outline-offset:3px!important}
+#salesBotCard .sales-bot-plan-actions,#salesBotCard .sales-bot-payment-actions{
+ display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;flex-wrap:wrap!important;min-width:0!important
+}
+#salesBotCard .sales-bot-plan-actions button,#salesBotCard .sales-bot-payment-actions button{min-width:190px!important}
+@media(max-width:850px){
+ #salesBotCard .fields.sales-bot-fields,#salesBotCard .fields.sales-bot-copy-fields{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-flow:row!important;gap:12px!important;width:100%!important
+ }
+ #salesBotCard .sales-bot-fields .sales-bot-payment-field,#salesBotCard .sales-bot-copy-fields .sales-bot-payment-field{grid-column:1!important}
+ #salesBotCard .sales-bot-role-groups{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ #salesBotCard .sales-bot-role-group{width:100%!important;padding:11px!important}
+ #salesBotCard .sales-bot-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ #salesBotCard .sales-bot-plan{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ #salesBotCard .sales-bot-plan .sales-plan-delete{grid-column:1!important;width:100%!important}
+ #salesBotCard .sales-bot-payment-row{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
+ #salesBotCard .sales-bot-payment-row .sales-bot-payment-state{grid-column:1!important}
+ #salesBotCard #salesBotActionBar{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important;padding:10px!important;align-items:stretch!important}
+ #salesBotCard #salesBotActionBar button{display:flex!important;width:100%!important;min-width:0!important;min-height:56px!important;height:auto!important;align-items:center!important;justify-content:center!important;text-align:center!important;font-size:13px!important;padding:12px 13px!important}
+ #salesBotCard #salesBotActionStatus{grid-column:1!important;min-width:0!important;text-align:center!important}
+ #salesBotCard .sales-bot-plan-actions,#salesBotCard .sales-bot-payment-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important}
+ #salesBotCard .sales-bot-plan-actions button,#salesBotCard .sales-bot-payment-actions button{width:100%!important;min-width:0!important;min-height:54px!important;height:auto!important}
+ #salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section{padding:12px!important;gap:10px!important;margin:10px 0 14px!important}
+ #salesBotCard .sales-bot-steps li{padding:10px!important}
+ #salesBotCard .sales-bot-plan input,#salesBotCard .sales-bot-plan select,
+ #salesBotCard .sales-bot-role-group input,#salesBotCard .sales-bot-role-group textarea{width:100%!important}
+}
+@media(max-width:380px){
+ #salesBotCard .sales-bot-summary{grid-template-columns:minmax(0,1fr)!important}
+ #salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section{padding:10px!important}
+ #salesBotCard #salesBotActionBar button{font-size:12px!important}
+}
+</style>"""
 
 
-LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + "</body>")
-DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + '</body>')
+ABYSS_DRAWER_SCROLL_CSS = r"""<style id="void-drawer-scroll-fix">
+/* App-shell sidebar: a fixed brand/header and one independent, non-nested scroll surface. */
+html body main.app-shell>aside.sidebar{
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
+ min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
+ overscroll-behavior:none!important
+}
+html body main.app-shell>aside.sidebar>.side-brand{
+ position:relative!important;top:auto!important;inset:auto!important;z-index:2!important;
+ display:flex!important;align-items:center!important;justify-content:space-between!important;
+ flex:0 0 auto!important;min-width:0!important;min-height:56px!important;
+ margin:0 0 6px!important;padding:9px 34px 10px 9px!important;
+ background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+/* This is the only scroll container inside the sidebar. It starts below the header. */
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+ position:relative!important;display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+ align-items:stretch!important;min-width:0!important;min-height:0!important;width:100%!important;
+ height:auto!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;
+ padding:0 0 max(10px,env(safe-area-inset-bottom))!important;
+ overscroll-behavior-y:contain!important;-webkit-overflow-scrolling:touch!important;
+ touch-action:pan-y!important;scrollbar-width:thin!important;
+ scrollbar-color:color-mix(in srgb,var(--ab-muted) 38%,transparent) transparent!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content::-webkit-scrollbar{width:5px}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content::-webkit-scrollbar-track{background:transparent}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content::-webkit-scrollbar-thumb{
+ background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption{
+ display:block!important;position:relative!important;flex:0 0 auto!important;
+ min-width:0!important;margin:6px 0 4px!important;padding:3px 5px!important;
+ line-height:1.5!important;white-space:normal!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav{
+ display:flex!important;flex:0 0 auto!important;flex-direction:column!important;align-items:stretch!important;
+ min-width:0!important;min-height:0!important;width:100%!important;height:auto!important;max-height:none!important;
+ overflow:visible!important;overscroll-behavior:unset!important;touch-action:auto!important;
+ gap:3px!important;margin:0!important;padding:2px 0 8px!important;scrollbar-width:none!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+ display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:flex-start!important;
+ box-sizing:border-box!important;position:relative!important;min-width:0!important;width:100%!important;
+ min-height:40px!important;height:auto!important;margin:0!important;padding:9px 10px!important;
+ gap:9px!important;transform:none!important;text-align:right!important;
+ direction:rtl!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ line-height:1.45!important;font-size:12px!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item>.nav-icon{
+ display:inline-flex!important;flex:0 0 18px!important;width:18px!important;height:18px!important;
+ align-items:center!important;justify-content:center!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item>.nav-icon svg{
+ display:block!important;width:18px!important;height:18px!important;max-width:100%!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ flex:0 0 auto!important;align-items:stretch!important;justify-content:stretch!important;
+ min-width:0!important;gap:5px!important;margin:8px 3px 8px!important;padding:0!important;
+ position:relative!important;inset:auto!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+ display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;
+ min-width:0!important;max-width:100%!important;min-height:34px!important;height:auto!important;
+ margin:0!important;padding:6px 6px!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ font-size:10px!important;line-height:1.35!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a:last-child{
+ grid-column:1/-1!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-caption,
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-caption{
+ flex:0 0 auto!important;min-width:0!important;margin:8px 3px 3px!important;padding:3px 2px!important;
+ line-height:1.4!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{
+ display:flex!important;flex:0 0 auto!important;align-items:center!important;min-width:0!important;
+ margin:3px 3px 0!important;padding:7px 8px!important;min-height:46px!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{
+ display:grid!important;flex:0 0 auto!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ align-items:stretch!important;min-width:0!important;gap:5px!important;
+ margin:4px 3px 0!important;padding:7px 0 0!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;min-height:36px!important;
+ height:auto!important;margin:0!important;padding:7px 5px!important;text-align:center!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;font-size:10.5px!important;line-height:1.35!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button[data-i18n="changePassword"]{
+ grid-column:1/-1!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+ display:block!important;flex:0 0 auto!important;min-width:0!important;
+ margin:8px 3px 2px!important;padding:8px 7px!important;
+ text-align:center!important;line-height:1.45!important;font-size:9.5px!important
+}
+@media(min-width:701px){
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption.side-caption-top{display:none!important}
+}
+@media(max-width:850px){
+ html,html body{min-height:100%!important;height:auto!important;overflow-x:hidden!important;overflow-y:auto!important}
+ html body main.app-shell{display:block!important;grid-template-columns:minmax(0,1fr)!important;
+  min-height:100dvh!important;height:auto!important;width:100%!important;max-width:100%!important;
+  min-width:0!important;margin:0!important;overflow:visible!important}
+ html body main.app-shell>aside.sidebar{
+  position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
+  z-index:10030!important;width:min(320px,88vw)!important;max-width:88vw!important;
+  height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
+  overflow:hidden!important;transform:translateX(105%)!important;
+  visibility:hidden!important;pointer-events:none!important;transition:transform .2s ease,visibility .2s ease!important;
+  box-shadow:-18px 0 55px rgba(0,0,0,.26)!important;
+  background:linear-gradient(180deg,var(--ab-panel),var(--ab-bg))!important;
+  padding:env(safe-area-inset-top) 12px env(safe-area-inset-bottom)!important
+ }
+ html body.abyss-menu-open main.app-shell>aside.sidebar{
+  z-index:10030!important;transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+  transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
+ }
+ html body main.app-shell>aside.sidebar>.side-brand{
+  min-height:52px!important;margin:0 0 5px!important;padding:7px 34px 8px 9px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+  flex:1 1 0%!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;padding-top:8px!important;scroll-snap-type:none!important;scroll-padding-block:0!important;scroll-behavior:auto!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption.side-caption-top{
+  display:block!important;position:relative!important;top:auto!important;transform:none!important;margin:0 0 5px!important;padding:4px 5px!important;line-height:1.5!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+  min-height:38px!important;padding:8px 9px!important;font-size:11.5px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;margin:6px 3px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+  min-height:32px!important;padding:5px 4px!important;font-size:10px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{
+  min-height:42px!important;padding:6px 7px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{
+  gap:4px!important;margin-top:4px!important;padding-top:5px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{
+  min-height:33px!important;padding:5px!important;font-size:10px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+  margin-top:6px!important;padding:7px 6px!important;font-size:9px!important
+ }
+ html body.abyss-menu-open{overflow:hidden!important;overscroll-behavior:none!important}
+ html body main.app-shell>#abyssMenuShade{display:block!important;position:fixed!important;inset:0!important;z-index:10020!important}
+ html body main.app-shell>#menuToggle{
+  position:fixed!important;top:max(8px,env(safe-area-inset-top))!important;
+  right:max(6px,env(safe-area-inset-right))!important;left:auto!important;bottom:auto!important;
+  z-index:10021!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;
+  margin:0!important;padding:0!important
+ }
+ html body.abyss-menu-open main.app-shell>#menuToggle{
+  visibility:hidden!important;opacity:0!important;pointer-events:none!important
+ }
+}
+@media(max-width:850px) and (max-height:680px){
+ html body main.app-shell>aside.sidebar>.side-brand{min-height:46px!important;margin-bottom:3px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption{
+  margin:3px 0 2px!important;padding:2px 4px!important;font-size:9.5px!important;line-height:1.25!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav{
+  gap:2px!important;padding:2px 0 5px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+  min-height:33px!important;padding:5px 7px!important;font-size:10.5px!important;line-height:1.3!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+  gap:3px!important;margin:4px 3px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+  min-height:28px!important;padding:4px 3px!important;font-size:9px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{
+  min-height:36px!important;padding:4px 6px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{
+  margin-top:3px!important;padding-top:4px!important;gap:3px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{
+  min-height:28px!important;padding:4px!important;font-size:9px!important;line-height:1.2!important
+ }
+}
+@media(max-width:850px) and (max-height:420px){
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{padding-bottom:0!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+  margin:0 3px!important;padding:3px 6px!important;line-height:1.3!important
+ }
+}
+@media(min-width:851px){
+ html body main.app-shell{display:grid!important;min-height:100dvh!important}
+ html body main.app-shell>aside.sidebar{
+  position:fixed!important;top:0!important;right:auto!important;left:0!important;bottom:0!important;
+  height:100vh!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;
+  width:258px!important;overflow:hidden!important;transform:none!important;
+  visibility:visible!important;pointer-events:auto!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+  flex:1 1 auto!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important
+ }
+ html body main.app-shell>#menuToggle,html body main.app-shell>#abyssMenuShade{display:none!important}
+}
+@media(min-width:851px) and (max-width:1150px){
+ html body main.app-shell{grid-template-columns:190px minmax(0,1fr)!important}
+ html body main.app-shell>aside.sidebar{width:190px!important}
+ html body main.app-shell>.workspace{min-width:0!important;width:100%!important;max-width:none!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
+  padding-inline:7px!important;font-size:10.5px!important;gap:6px!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{
+  font-size:9px!important;padding-inline:3px!important
+ }
+}
+/* Do not snap section starts against the scrollport edge: it can shift the
+   first label underneath the fixed brand and leave it visibly sliced. */
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+ scroll-snap-type:none!important;scroll-padding-block:0!important;scroll-behavior:auto!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>*{
+ scroll-snap-align:none!important;scroll-margin-block:0!important
+}
+@media(prefers-reduced-motion:reduce){
+ html body main.app-shell>aside.sidebar,html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
+  scroll-behavior:auto!important;-webkit-overflow-scrolling:auto!important
+ }
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{scroll-snap-type:none!important}
+ html body main.app-shell>aside.sidebar{transition:none!important}
+}
+</style>"""
+
+
+
+LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + "</body>")
+DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + ABYSS_DRAWER_SCROLL_CSS + '</body>')
+
+PWA_HEAD = '<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
+PWA_BOOT = '<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
+DASH = DASH.replace("</head>",PWA_HEAD+"</head>",1).replace("</body>",PWA_BOOT+"</body>",1)
+LOGIN = LOGIN.replace("</head>",PWA_HEAD+"</head>",1).replace("</body>",PWA_BOOT+"</body>",1)
 
 @app.get("/dashboard.js",response_class=PlainTextResponse)
 async def dashboard_js():
@@ -3948,6 +5014,18 @@ LOGO_PATH = Path(__file__).with_name("abyss-tunnel-logo.jpg")
 @app.get("/brand/abyss-tunnel-logo.jpg",include_in_schema=False)
 async def abyss_brand_logo():
     return FileResponse(LOGO_PATH,media_type="image/jpeg",headers={"Cache-Control":"public, max-age=86400"})
+@app.get("/favicon.svg",include_in_schema=False)
+async def pwa_favicon():
+    return FileResponse(Path(__file__).with_name("favicon.svg"),media_type="image/svg+xml",headers={"Cache-Control":"public, max-age=86400"})
+
+@app.get("/site.webmanifest",include_in_schema=False)
+async def pwa_manifest():
+    return FileResponse(Path(__file__).with_name("site.webmanifest"),media_type="application/manifest+json",headers={"Cache-Control":"public, max-age=3600"})
+
+@app.get("/service-worker.js",include_in_schema=False)
+async def pwa_service_worker():
+    return FileResponse(Path(__file__).with_name("service-worker.js"),media_type="application/javascript",headers={"Cache-Control":"no-cache","Service-Worker-Allowed":"/"})
+
 
 @app.get("/",response_class=HTMLResponse)
 async def home(r:Request):
@@ -4050,36 +5128,44 @@ async def dismiss_telegram_support_prompt(r:Request):
 async def read_settings(r:Request):
     require_admin(r)
     flags=get_profile_flags()
-    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],"protocol":p.get("protocol","vless"),"network":p.get("network","—"),"path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),"experimental":bool(p.get("experimental",False))} for p in PROFILES]}
+    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],
+        "protocol":p.get("protocol","vless"),"network":p.get("network","—"),
+        "path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),
+        "experimental":bool(p.get("experimental",False))} for p in PROFILES]}
 
 @app.patch("/api/settings/profiles")
 async def update_profile_settings(r:Request):
     require_role(r,"owner","admin"); require_csrf(r); body=await r.json()
-    profiles=body.get("profiles") if isinstance(body,dict) else None
-    keys={p["key"] for p in PROFILES}
-    if not isinstance(profiles,dict) or not profiles or set(profiles)-keys or any(not isinstance(v,bool) for v in profiles.values()):
+    if not isinstance(body,dict) or not body or set(body)-{"profiles"}:
+        raise HTTPException(422,"Provide profile flags only")
+    profiles=body.get("profiles",{}); keys={p["key"] for p in PROFILES}
+    if not isinstance(profiles,dict) or set(profiles)-keys or any(not isinstance(v,bool) for v in profiles.values()):
         raise HTTPException(422,"profiles must contain supported profile keys and boolean values")
-    current=get_profile_flags()
-    updated={**current,**profiles}
+    if not profiles: raise HTTPException(422,"No profile setting was provided")
+    current=get_profile_flags(); updated={**current,**profiles}
     if not any(updated.values()): raise HTTPException(422,"At least one connection profile must remain enabled")
+    previous={}
     with db() as c:
-        previous={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
         for key,value in profiles.items():
-            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",("profile:"+key,"1" if value else "0"))
-    try:
-        await start_xray()
+            setting="profile:"+key; row=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()
+            previous[setting]=row["value"] if row else None
+            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(setting,"1" if value else "0"))
+    try: await start_xray()
     except Exception as e:
         with db() as c:
-            for key in profiles:
-                setting="profile:"+key
-                if setting in previous: c.execute("UPDATE settings SET value=? WHERE key=?",(previous[setting],setting))
-                else: c.execute("DELETE FROM settings WHERE key=?",(setting,))
+            for setting,value in previous.items():
+                if value is None: c.execute("DELETE FROM settings WHERE key=?",(setting,))
+                else: c.execute("UPDATE settings SET value=? WHERE key=?",(value,setting))
         try: await start_xray()
         except Exception as restore_error: event("ERROR",f"Xray recovery after failed profile update also failed: {restore_error}")
         event("ERROR",f"Profile update rolled back because Xray update failed: {e}")
         raise HTTPException(503,"Profile settings were not saved because Xray could not apply the configuration")
     event("INFO","Updated enabled connection profiles.")
-    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":updated[p["key"]],"protocol":p.get("protocol","vless"),"network":p.get("network","—"),"path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),"experimental":bool(p.get("experimental",False))} for p in PROFILES]}
+    flags=get_profile_flags()
+    return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],
+        "protocol":p.get("protocol","vless"),"network":p.get("network","—"),
+        "path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),
+        "experimental":bool(p.get("experimental",False))} for p in PROFILES]}
 
 @app.post("/api/clients")
 async def create_client(r:Request):
@@ -4098,8 +5184,7 @@ async def create_client(r:Request):
         raise HTTPException(422,"Resellers must assign a finite quota to every client")
     cid,uid,token=str(uuid.uuid4()),str(uuid.uuid4()),secrets.token_urlsafe(32)
     with db() as c:
-        # Serialize allocation checks and inserts to prevent concurrent requests
-        # from spending the same remaining reseller quota twice.
+        # Serialize reseller quota allocation with the client insert.
         c.execute("BEGIN IMMEDIATE")
         if owner is not None:
             assert_reseller_chain_enabled(c,owner)
@@ -4156,14 +5241,16 @@ async def update_client(cid:str,r:Request):
             children=int(c.execute("SELECT COALESCE(SUM(quota_bytes),0) n FROM resellers WHERE parent_id=?",(owner,)).fetchone()["n"] or 0)
             parent=c.execute("SELECT quota_bytes FROM resellers WHERE id=?",(owner,)).fetchone()
             if allocated+children+new_quota>int(parent["quota_bytes"]): raise HTTPException(422,"Updated quota exceeds your remaining allocation")
-        c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in updates)+" WHERE id=?",(*updates.values(),cid))  # nosec B608: keys originate only from the explicit allowed-field mapping above
+        # Update keys come only from the explicit allowlisted field mapping above.
+        c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in updates)+" WHERE id=?",(*updates.values(),cid))  # nosec B608
     if ("enabled" in updates and updates["enabled"] != previous["enabled"]) or "profile_keys" in updates:
         try:
             await start_xray()
         except Exception as e:
             rollback={key:previous[key] for key in ("enabled","profile_keys") if key in updates}
             if rollback:
-                with db() as c: c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in rollback)+" WHERE id=?",(*rollback.values(),cid))  # nosec B608: keys are restricted to fixed enabled/profile_keys fields
+                # Rollback keys are restricted to enabled/profile_keys only.
+                with db() as c: c.execute("UPDATE clients SET "+", ".join(f"{key}=?" for key in rollback)+" WHERE id=?",(*rollback.values(),cid))  # nosec B608
             try: await start_xray()
             except Exception as restore_error: event("ERROR",f"Xray recovery after failed client update also failed: {restore_error}")
             event("ERROR",f"Client update rolled back because Xray update failed: {e}")
@@ -4452,6 +5539,15 @@ body[data-sub-url] #abyssThemeDock.floating{left:14px!important;right:auto!impor
  .service-details-mobile-metrics small{font-size:10px}
  .service-details-mobile-metrics strong{margin-top:5px;font-size:12px}
 }
+</style><style id="abyss-subscription-download-layout">
+/* Keep diagnostics and official app downloads full-width; the app list is a balanced grid. */
+.shell>#abyssTroubleshoot{grid-column:1/-1!important;grid-row:auto!important;width:100%!important;min-width:0!important;margin:0!important}
+.shell>#abyssTroubleshoot+.panel{grid-column:1/-1!important;grid-row:auto!important;width:100%!important;min-width:0!important;margin:0!important}
+.shell>#abyssTroubleshoot+.panel+.panel{grid-column:1/-1!important;grid-row:auto!important;width:100%!important;min-width:0!important;margin:0!important}
+.shell>#abyssTroubleshoot+.panel .profiles{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
+@media(min-width:901px) and (max-width:1100px){.shell>#abyssTroubleshoot+.panel .profiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(min-width:701px) and (max-width:900px){.shell>#abyssTroubleshoot+.panel .profiles{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:700px){.shell>#abyssTroubleshoot+.panel .profiles{grid-template-columns:minmax(0,1fr)!important}}
 </style><style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head><body data-sub-url="__SUB_URL__"><main class="shell"><header class="top"><div class="abyss-brand-row"><span class="brand-name">ABYSS TUNNEL<small>• I T A •</small></span></div><span class="badge">PRIVATE SUBSCRIPTION</span></header><section class="panel service-details-panel"><div class="section-head"><h2>مشخصات سرویس</h2><span class="badge">فعال</span></div><div class="service-details-identity"><small>نام سرویس</small><strong>__CLIENT_NAME__</strong></div><dl class="service-details-list"><div><dt>پروفایل‌ها</dt><dd>__PROFILE_SUMMARY__</dd></div><div><dt>تاریخ ایجاد</dt><dd>__CREATED__</dd></div><div><dt>اعتبار تا</dt><dd>__EXPIRY__</dd></div></dl><div class="service-details-mobile-metrics" aria-label="خلاصه مصرف سرویس"><div><small>حجم کل</small><strong>__QUOTA__</strong></div><div><small>مصرف‌شده</small><strong>__USED__ GB</strong></div><div><small>باقی‌مانده</small><strong>__REMAINING__</strong></div></div><button class="btn primary service-copy" onclick="copySub()">کپی لینک اشتراک</button></section><section class="hero"><div class="eyebrow">YOUR CONNECTION · YOUR CONTROL</div><h1>اشتراک خصوصی شما</h1><p class="muted">پروفایل موردنظرت را انتخاب کن یا لینک اشتراک را در کلاینت سازگار وارد کن.</p><div class="row"><div><small>نام سرویس</small><div style="font-size:19px;font-weight:800;overflow-wrap:anywhere">__CLIENT_NAME__</div></div><button class="btn primary" onclick="copySub()">کپی لینک اشتراک</button></div></section><section class="grid"><div class="metric"><small>مصرف‌شده</small><b>__USED__ GB</b></div><div class="metric"><small>حجم کل</small><b>__QUOTA__</b></div><div class="metric"><small>باقی‌مانده</small><b>__REMAINING__</b></div><div class="metric"><small>اعتبار تا</small><b>__EXPIRY__</b></div></section><section class="panel usage-panel"><div class="row"><b>مصرف ترافیک <span class="help-dot" title="نمودار درصد حجم مصرف‌شده از سقف مجاز سرویس را نشان می‌دهد.">؟</span></b><span>__USAGE_PERCENT__٪</span></div><div class="usage-visual"><div class="usage-gauge" style="--usage:__USAGE_PERCENT__" role="img" aria-label="مصرف __USAGE_PERCENT__ درصد"><span>__USAGE_PERCENT__٪<small>مصرف‌شده</small></span></div><div class="usage-detail"><div><small>حجم مصرف‌شده</small><b>__USED__ GB</b></div><div><small>حجم باقی‌مانده</small><b>__REMAINING__</b></div></div></div><div class="usage-track" role="progressbar" aria-label="مصرف ترافیک" aria-valuemin="0" aria-valuemax="100" aria-valuenow="__USAGE_PERCENT__"><span style="width:__USAGE_PERCENT__%"></span></div><small class="muted">حجم مصرفی از آمار ثبت‌شدهٔ Xray محاسبه می‌شود؛ ممکن است با تأخیر کوتاهی به‌روز شود.</small></section><section class="panel usage-chart-panel"><div class="section-head"><h2 id="clientUsageChartTitle">نمودار مصرف</h2><div class="usage-chart-ranges" role="group" aria-label="بازهٔ نمودار مصرف"><button type="button" data-usage-days="7" aria-pressed="false">7d</button><button type="button" data-usage-days="30" aria-pressed="true">30d</button><button type="button" data-usage-days="90" aria-pressed="false">90d</button></div></div><div class="usage-chart-wrap"><canvas id="clientUsageChart" role="img" aria-label="نمودار تاریخی مصرف سرویس"></canvas></div><div id="clientUsageChartNote" class="usage-chart-note" aria-live="polite">در حال آماده‌سازی نمودار…</div><div class="usage-chart-legend"><span></span> مصرف ثبت‌شدهٔ سرویس (GB)</div></section><section class="panel profiles-panel"><div class="section-head"><h2>پروفایل‌های اتصال</h2><span class="badge">__COUNT__ PROFILES</span></div><div class="carrier-tools"><div><button type="button" class="btn primary" id="measureProfileLatency" aria-busy="false">تست پینگ کانفیگ‌ها</button></div><div><small>زمان تقریبی پاسخ مسیر هر کانفیگ از سمت سرور نمایش داده می‌شود؛ این عدد پینگ گوشی یا سرعت دانلود و آپلود نیست.</small><div id="profileLatencyStatus" role="status" aria-live="polite"></div></div></div><div class="profiles" id="profileChoices">__PROFILES__</div><p class="warning">اگر کلاینت شما از لینک اشتراک پشتیبانی می‌کند، لینک اصلی را وارد کنید تا همه پروفایل‌ها یکجا اضافه شوند.</p></section><section class="panel share-panel" style="margin-top:14px"><div class="section-head"><h2>لینک واحد اشتراک</h2><span class="badge">ONE LINK</span></div><p class="muted">همین یک لینک را هم در مرورگر باز کن و هم در برنامهٔ سازگار وارد کن؛ مرورگر صفحه مدیریت اشتراک را می‌بیند و برنامه، فهرست پروفایل‌ها و اطلاعات حجم را دریافت می‌کند.</p><div class="share"><div><input class="linkbox" readonly value="__SUB_URL__" aria-label="Subscription URL"><button class="btn primary" onclick="copySub()">کپی لینک واحد</button></div><img class="qr" src="__QR_URL__" alt="QR code for subscription link" width="160" height="160"></div></section><footer class="footer">ABYSS TUNNEL · PRIVATE BY DESIGN<br>این صفحه را فقط با صاحب سرویس به اشتراک بگذار؛ لینک اشتراک مانند رمز دسترسی عمل می‌کند.<div class="abyss-utility-links" style="justify-content:center"><a href="https://github.com/bodisbos-cmd/Void" target="_blank" rel="noopener">⌘ GitHub</a><a href="https://github.com/bodisbos-cmd/Void/stargazers" target="_blank" rel="noopener">☆ ستاره دادن</a><a href="#support-link-not-configured" onclick="if(this.getAttribute('href')==='#support-link-not-configured'){alert('لینک حمایت مالی هنوز در تنظیمات سرویس ثبت نشده است.');return false}">◇ حمایت از پروژه</a><a href="https://t.me/AbyssTunnel" target="_blank" rel="noopener noreferrer">✈ تلگرام</a></div></footer></main><script>async function copySub(){const u=document.body.dataset.subUrl;try{await navigator.clipboard.writeText(u);alert('لینک اشتراک کپی شد')}catch(e){const x=document.querySelector('.linkbox');x.focus();x.select();alert('لینک را به‌صورت دستی کپی کن')}}</script><script id="client-usage-chart">
 const clientUsageHistory=__USAGE_HISTORY__;
 (()=>{
@@ -4746,7 +5842,8 @@ async def update_reseller(rid:str,r:Request):
             updates["quota_bytes"]=amount
         if not updates: raise HTTPException(422,"No supported changes")
         try:
-            c.execute("UPDATE resellers SET "+", ".join(k+"=?" for k in updates)+" WHERE id=?",(*updates.values(),rid))  # nosec B608: keys are added only by fixed-field validation branches above
+            # Update keys are added only by the fixed-field validation branches above.
+            c.execute("UPDATE resellers SET "+", ".join(k+"=?" for k in updates)+" WHERE id=?",(*updates.values(),rid))  # nosec B608
         except sqlite3.IntegrityError as exc:
             raise HTTPException(409,"Username already exists") from exc
     return {"ok":True}
