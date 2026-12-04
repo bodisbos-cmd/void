@@ -724,3 +724,59 @@ def test_slash_wallet_command_opens_wallet_menu(runtime, monkeypatch):
     wallet = next(payload for method, payload in sent if method == "sendMessage" and "موجودی فعلی:" in payload.get("text", ""))
     assert "حداقل شارژ: ۵۰٬۰۰۰ تومان" in wallet["text"]
     assert wallet["reply_markup"]["inline_keyboard"]
+
+
+def test_sales_bot_can_be_saved_before_owner_id_and_returns_myid(runtime, monkeypatch):
+    csrf = _admin_csrf(runtime)
+    token = "123456789:" + "A" * 35
+    saved = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "",
+            "admin_roles": "",
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert saved.status_code == 200, saved.text
+    assert runtime.get("/api/sales-bot/settings").json()["admin_telegram_ids"] == []
+
+    sent = []
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel, token,
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Owner"}, "text": "/myid"},
+    ))
+    message = next(payload for method, payload in sent if method == "sendMessage")
+    assert "123456789" in message["text"]
+    assert "Owner" in message["text"]
+
+    sent.clear()
+    asyncio.run(sales_bot._handle_message(
+        panel, token,
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Owner"}, "text": "/wallet"},
+    ))
+    assert "راه‌اندازی نشده" in next(payload["text"] for method, payload in sent if method == "sendMessage")
+
+
+def test_sales_bot_requires_owner_when_admin_roles_are_configured(runtime):
+    csrf = _admin_csrf(runtime)
+    token = "123456789:" + "A" * 35
+    response = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "123456789",
+            "admin_roles": "123456789=payments",
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert response.status_code == 422
