@@ -565,6 +565,7 @@ def test_receipt_file_cannot_be_reused_for_another_users_topup(runtime, monkeypa
 
 def test_customer_services_menu_includes_qr_url_for_each_owned_config(runtime, monkeypatch):
     _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
     with panel.db() as conn:
         conn.execute(
             "INSERT INTO clients(id,name,client_uuid,sub_token,enabled,created_at,note,expires_at,quota_bytes,used_bytes) "
@@ -597,6 +598,7 @@ def test_customer_services_menu_includes_qr_url_for_each_owned_config(runtime, m
 
 def test_topup_payment_instructions_use_real_line_breaks(runtime, monkeypatch):
     _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
     sales_bot._set_setting(panel, "sales_bot_payment_info", "راهنمای واریز")
     sales_bot._set_setting(panel, "sales_bot_payment_card_number", "4111111111111111")
     sales_bot._set_setting(panel, "sales_bot_payment_card_holder", "Void Test")
@@ -629,6 +631,7 @@ def test_topup_payment_instructions_use_real_line_breaks(runtime, monkeypatch):
 
 def test_sales_bot_start_uses_custom_welcome_message_and_name(runtime, monkeypatch):
     _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
     sales_bot._set_setting(panel, "sales_bot_welcome_message", "سلام {name}؛ به فروشگاه خوش آمدی.")
     sent = []
 
@@ -725,6 +728,7 @@ def test_sales_bot_notifications_follow_admin_roles(runtime, monkeypatch):
 
 def test_slash_wallet_command_opens_wallet_menu(runtime, monkeypatch):
     _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
     sent = []
 
     async def fake_send(token, method, payload):
