@@ -1081,23 +1081,32 @@ jobs:
               mobile.wait_for_timeout(350)
               capture_screenshot(mobile, out / "10-mobile-menu.png", full_page=False)
               drawer_layers = mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'), shade=document.getElementById('abyssMenuShade'), menu=document.getElementById('menuToggle');
-                const nav=sidebar.querySelector(':scope>.side-nav'), accountCaption=sidebar.querySelector(':scope>.sidebar-account-caption'),
-                  account=sidebar.querySelector(':scope>.sidebar-account-badge'), quickCaption=sidebar.querySelector(':scope>.sidebar-quick-caption'),
-                  actions=sidebar.querySelector(':scope>.sidebar-quick-actions'), maker=sidebar.querySelector(':scope>.sidebar-maker'),
-                  links=sidebar.querySelector('.abyss-utility-links');
-                const close=sidebar.querySelector(':scope>.side-brand .sidebar-close');
-                const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height}};
-                return {viewportHeight:innerHeight,sidebarBox:box(sidebar),
-                  shadeParent:shade?.parentElement?.className, shadeZ:shade?Number(getComputedStyle(shade).zIndex):null,
-                  sidebarZ:Number(getComputedStyle(sidebar).zIndex), sidebarFilter:getComputedStyle(sidebar).filter,
+                const sidebar=document.getElementById('sidebar'),
+                  scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent?.querySelector(':scope>.side-nav'),shade=document.getElementById('abyssMenuShade'),
+                  menu=document.getElementById('menuToggle');
+                const accountCaption=scrollContent?.querySelector(':scope>.sidebar-account-caption'),
+                  account=scrollContent?.querySelector(':scope>.sidebar-account-badge'),
+                  quickCaption=scrollContent?.querySelector(':scope>.sidebar-quick-caption'),
+                  actions=scrollContent?.querySelector(':scope>.sidebar-quick-actions'),
+                  maker=scrollContent?.querySelector(':scope>.sidebar-maker'),
+                  links=scrollContent?.querySelector(':scope>.abyss-utility-links'),
+                  header=sidebar.querySelector(':scope>.side-brand');
+                const close=header?.querySelector('.sidebar-close');
+                const box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,left:r.left,right:r.right,width:r.width}};
+                return {viewportHeight:innerHeight,sidebarBox:box(sidebar),headerBox:box(header),scrollContentBox:box(scrollContent),
+                  headerOutsideScroll:!!header&&!!scrollContent&&header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1,
+                  shadeParent:shade?.parentElement?.className,shadeZ:shade?Number(getComputedStyle(shade).zIndex):null,
+                  sidebarZ:Number(getComputedStyle(sidebar).zIndex),sidebarFilter:getComputedStyle(sidebar).filter,
                   nav:box(nav),accountCaption:box(accountCaption),account:box(account),quickCaption:box(quickCaption),
                   actions:box(actions),maker:box(maker),links:box(links),
                   projectLinks:[...(links?.querySelectorAll('a')||[])].map(e=>({label:e.textContent.trim(),...box(e),visible:getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'})),
-                  close:box(close),closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement.classList.contains('side-brand'),
+                  close:box(close),closeDisplay:close?getComputedStyle(close).display:null,closeInHeader:!!close&&close.parentElement===header,
                   menuVisibility:getComputedStyle(menu).visibility,menuLabel:menu.textContent.trim(),sidebarLogoCount:sidebar.querySelectorAll('.abyss-logo-mark,.abyss-logo-image').length,
-                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,sidebarScrollHeight:sidebar.scrollHeight,sidebarClientHeight:sidebar.clientHeight,
-                  navOverflowY:getComputedStyle(nav).overflowY,navScrollHeight:nav.scrollHeight,navClientHeight:nav.clientHeight,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,scrollContentOverflowY:scrollContent?getComputedStyle(scrollContent).overflowY:'missing',
+                  scrollContentScrollHeight:scrollContent?.scrollHeight||0,scrollContentClientHeight:scrollContent?.clientHeight||0,
+                  scrollContentHorizontalOverflow:!!scrollContent&&scrollContent.scrollWidth>scrollContent.clientWidth+1,
+                  navOverflowY:nav?getComputedStyle(nav).overflowY:'missing',navScrollHeight:nav?.scrollHeight||0,navClientHeight:nav?.clientHeight||0,
                   menuOpen:document.body.classList.contains('abyss-menu-open')};
               }""")
               print("MOBILE_DRAWER_LAYERS=" + repr(drawer_layers))
@@ -1124,9 +1133,9 @@ jobs:
                   raise SystemExit("The close button must appear once inside the drawer header: " + repr(drawer_layers))
               if drawer_layers["sidebarLogoCount"] != 0:
                   raise SystemExit("The sidebar repeats the login logo: " + repr(drawer_layers))
-              if (drawer_layers["sidebarOverflowY"] not in ("auto","scroll")
-                  or drawer_layers["navOverflowY"] in ("auto","scroll")
-                  or drawer_layers["sidebarScrollHeight"] <= drawer_layers["sidebarClientHeight"]+2):
+              if (drawer_layers["sidebarOverflowY"] not in ("hidden","clip") or drawer_layers["scrollContentOverflowY"] not in ("auto","scroll")
+                  or drawer_layers["scrollContentScrollHeight"] <= drawer_layers["scrollContentClientHeight"]+2
+                  or not drawer_layers["headerOutsideScroll"] or drawer_layers["scrollContentHorizontalOverflow"]):
                   raise SystemExit("The fixed mobile drawer must be independently scrollable as one panel, without a nested navigation scroller: " + repr(drawer_layers))
               expected_project_links=("GitHub","ستاره دادن","حمایت","تلگرام","نمایش دوبارهٔ پیام حمایت")
               if (not drawer_layers["links"] or len(drawer_layers["projectLinks"])!=5
@@ -1134,58 +1143,85 @@ jobs:
                   or not all(any(label in link["label"] for link in drawer_layers["projectLinks"]) for label in expected_project_links)):
                   raise SystemExit("Project links are missing or hidden inside the scrollable drawer: " + repr(drawer_layers))
               nav_accessibility = mobile.evaluate("""() => {
-                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav');
+                const sidebar=document.getElementById('sidebar'),
+                  scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector(':scope>.side-nav');
                 const style=e=>getComputedStyle(e),items=[...nav.querySelectorAll('.nav-item')].filter(e=>
                   style(e).display!=='none'&&style(e).visibility!=='hidden'&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0);
-                sidebar.scrollTop=0;const firstTop=sidebar.getBoundingClientRect().top;
-                const maxScroll=Math.max(0,sidebar.scrollHeight-sidebar.clientHeight);
-                sidebar.scrollTop=Math.min(160,maxScroll);
-                const scrollWorked=maxScroll>2&&sidebar.scrollTop>0;
-                sidebar.scrollTop=0;
+                scrollContent.scrollTop=0;
+                const firstFrame=sidebar.getBoundingClientRect(),header=sidebar.querySelector(':scope>.side-brand'),
+                  headerTopBefore=header.getBoundingClientRect().top,scrollBoxBefore=scrollContent.getBoundingClientRect();
+                const maxScroll=Math.max(0,scrollContent.scrollHeight-scrollContent.clientHeight);
+                scrollContent.scrollTop=Math.min(160,maxScroll);
+                const scrollWorked=maxScroll>2&&scrollContent.scrollTop>0;
+                const frameAfterProbe=sidebar.getBoundingClientRect(),scrollBoxAfterProbe=scrollContent.getBoundingClientRect();
+                scrollContent.scrollTop=0;
                 const reachable=[];
                 for(const item of items){
                   item.scrollIntoView({block:'nearest',inline:'nearest'});
-                  const r=item.getBoundingClientRect(),s=sidebar.getBoundingClientRect();
-                  reachable.push(r.top>=s.top-1&&r.bottom<=s.bottom+1);
+                  const r=item.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();
+                  reachable.push(r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1);
                 }
-                const last=items[items.length-1],lr=last?.getBoundingClientRect(),sr=sidebar.getBoundingClientRect();
+                const itemRects=items.map(e=>e.getBoundingClientRect());
+                const itemsNonOverlapping=itemRects.every((r,i)=>i===0||itemRects[i-1].bottom<=r.top+1);
+                const clippedItems=items.filter((e)=>{
+                  const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();
+                  return e.scrollWidth>e.clientWidth+1||r.width<1||r.height<1||r.left<s.left-1||r.right>s.right+1;
+                }).map(e=>e.textContent.trim());
+                const last=items[items.length-1],lr=last?.getBoundingClientRect(),sr=scrollContent.getBoundingClientRect();
                 const lastReachable=!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1;
-                return {count:items.length,labels:items.map(e=>e.textContent.trim()),sidebarScrollHeight:sidebar.scrollHeight,
-                  sidebarClientHeight:sidebar.clientHeight,sidebarScrollTop:sidebar.scrollTop,scrollWorked,
-                  allReachable:reachable.length===items.length&&reachable.every(Boolean),lastReachable,
-                  sidebarOverflowY:style(sidebar).overflowY,navOverflowY:style(nav).overflowY,
-                  frameTop:sr.top,frameBottom:sr.bottom,frameStayedFixed:Math.abs(sr.top-firstTop)<1};
+                const topChildren=[...scrollContent.children].filter(e=>style(e).display!=='none'&&style(e).visibility!=='hidden')
+                  .map(e=>({name:e.className||e.tagName,top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom}));
+                const childrenNonOverlapping=topChildren.every((r,i)=>i===0||topChildren[i-1].bottom<=r.top+1);
+                scrollContent.scrollTop=0;
+                return {count:items.length,labels:items.map(e=>e.textContent.trim()),scrollContentScrollHeight:scrollContent.scrollHeight,
+                  scrollContentClientHeight:scrollContent.clientHeight,scrollContentScrollTop:scrollContent.scrollTop,scrollWorked,
+                  allReachable:reachable.length===items.length&&reachable.every(Boolean),lastReachable,itemsNonOverlapping,
+                  childrenNonOverlapping,topChildren,clippedItems,scrollContentOverflowY:style(scrollContent).overflowY,
+                  navOverflowY:style(nav).overflowY,frameStayedFixed:Math.abs(frameAfterProbe.top-firstFrame.top)<1&&Math.abs(frameAfterProbe.bottom-firstFrame.bottom)<1,
+                  scrollportStayedInFrame:Math.abs(scrollBoxAfterProbe.top-scrollBoxBefore.top)<1&&Math.abs(scrollBoxAfterProbe.bottom-scrollBoxBefore.bottom)<1,
+                  headerStayedFixed:Math.abs(header.getBoundingClientRect().top-headerTopBefore)<1,
+                  headerSeparated:header.getBoundingClientRect().bottom<=scrollContent.getBoundingClientRect().top+1};
               }""")
               print("MOBILE_DRAWER_NAV_ACCESSIBILITY=" + repr(nav_accessibility), flush=True)
               if (nav_accessibility["count"] < 8 or not nav_accessibility["scrollWorked"]
                   or not nav_accessibility["allReachable"] or not nav_accessibility["lastReachable"]
-                  or not nav_accessibility["frameStayedFixed"]):
+                  or not nav_accessibility["frameStayedFixed"] or not nav_accessibility["scrollportStayedInFrame"]
+                  or not nav_accessibility["headerStayedFixed"] or not nav_accessibility["headerSeparated"]
+                  or not nav_accessibility["itemsNonOverlapping"] or not nav_accessibility["childrenNonOverlapping"]
+                  or nav_accessibility["clippedItems"] or nav_accessibility["scrollContentOverflowY"] not in ("auto","scroll")
+                  or nav_accessibility["navOverflowY"] in ("auto","scroll")):
                   raise SystemExit("The menu panel cannot scroll through every item while the fixed drawer frame stays in place: " + repr(nav_accessibility))
               mobile.evaluate("const s=document.getElementById('sidebar');s.scrollTop=Math.round(s.scrollHeight/2)")
               capture_screenshot(mobile, out / "10-mobile-menu-middle.png", full_page=False)
               drawer_bottom = mobile.evaluate(r"""() => {
-                const sidebar=document.getElementById('sidebar'),nav=sidebar.querySelector('.side-nav'),
-                  links=sidebar.querySelector('.abyss-utility-links'),account=sidebar.querySelector('.sidebar-account-badge'),
-                  actions=sidebar.querySelector('.sidebar-quick-actions'),maker=sidebar.querySelector('.sidebar-maker'),
-                  header=sidebar.querySelector('.side-brand'),headerTopBefore=header?.getBoundingClientRect().top??0;
-                sidebar.scrollTop=sidebar.scrollHeight;
-                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=sidebar.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1};
+                const sidebar=document.getElementById('sidebar'),
+                  scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
+                  nav=scrollContent.querySelector('.side-nav'),links=scrollContent.querySelector('.abyss-utility-links'),
+                  account=scrollContent.querySelector('.sidebar-account-badge'),actions=scrollContent.querySelector('.sidebar-quick-actions'),
+                  maker=scrollContent.querySelector('.sidebar-maker'),header=sidebar.querySelector(':scope>.side-brand'),
+                  headerTopBefore=header.getBoundingClientRect().top;
+                scrollContent.scrollTop=scrollContent.scrollHeight;
+                const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1};
                 const lastNav=nav.querySelector('.nav-item:last-child'),
-                  headerStyle=header?getComputedStyle(header):null,hr=header?.getBoundingClientRect(),
-                  sr=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
-                return {scrollTop:sidebar.scrollTop,scrollHeight:sidebar.scrollHeight,clientHeight:sidebar.clientHeight,
-                  reachedEnd:sidebar.scrollTop+sidebar.clientHeight>=sidebar.scrollHeight-2,
+                  headerStyle=getComputedStyle(header),hr=header.getBoundingClientRect(),
+                  sr=scrollContent.getBoundingClientRect(),sidebarRect=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
+                return {scrollTop:scrollContent.scrollTop,scrollHeight:scrollContent.scrollHeight,clientHeight:scrollContent.clientHeight,
+                  reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
                   footerVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
                   lastNavVisible:!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
                   visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
-                  headerPosition:headerStyle?.position||'missing',headerPinned:!!hr&&headerStyle?.position==='sticky'&&Math.abs(hr.top-headerTopBefore)<2,
-                  sidebarTop:sr.top,sidebarBottom:sr.bottom,sidebarHeight:sr.height,viewportHeight:innerHeight,
-                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,navOverflowY:getComputedStyle(nav).overflowY};
+                  headerPosition:headerStyle.position,headerSeparated:hr.bottom<=sr.top+1,
+                  headerPinned:Math.abs(hr.top-headerTopBefore)<1,
+                  sidebarTop:sidebarRect.top,sidebarBottom:sidebarRect.bottom,sidebarHeight:sidebarRect.height,viewportHeight:innerHeight,
+                  sidebarOverflowY:getComputedStyle(sidebar).overflowY,scrollContentOverflowY:getComputedStyle(scrollContent).overflowY,
+                  navOverflowY:getComputedStyle(nav).overflowY};
               }""")
               print("MOBILE_DRAWER_BOTTOM=" + repr(drawer_bottom))
               if (not drawer_bottom["reachedEnd"] or not drawer_bottom["footerVisible"] or not drawer_bottom["lastNavVisible"]
-                  or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"]
-                  or drawer_bottom["sidebarOverflowY"] not in ("auto","scroll") or drawer_bottom["navOverflowY"] in ("auto","scroll")
+                  or drawer_bottom["visibleProjectLinks"]!=5 or not drawer_bottom["headerPinned"] or not drawer_bottom["headerSeparated"]
+                  or drawer_bottom["sidebarOverflowY"] not in ("hidden","clip")
+                  or drawer_bottom["scrollContentOverflowY"] not in ("auto","scroll") or drawer_bottom["navOverflowY"] in ("auto","scroll")
                   or drawer_bottom["sidebarTop"]>1 or drawer_bottom["sidebarBottom"]<drawer_bottom["viewportHeight"]-1):
                   raise SystemExit("The fixed menu must scroll to its final options and footer without moving its frame: " + repr(drawer_bottom))
               capture_screenshot(mobile, out / "10-mobile-menu-bottom.png", full_page=False)
