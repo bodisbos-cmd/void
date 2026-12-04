@@ -26,6 +26,19 @@ MENU_WALLET = "💳 کیف پول"
 MENU_REFERRAL = "👥 دعوت دوستان"
 MENU_SUPPORT = "🆘 پشتیبانی"
 
+DEFAULT_BOT_DESCRIPTION = "فروشگاه سرویس Void؛ طرح‌های فعال را ببین، سرویس بخر، کیف پولت را شارژ کن و لینک اشتراک و QR سرویس‌هایت را مدیریت کن. برای راهنمایی از دستور /help استفاده کن."
+DEFAULT_BOT_SHORT_DESCRIPTION = "خرید سرویس، کیف پول، اشتراک و پشتیبانی"
+DEFAULT_WELCOME_MESSAGE = "سلام {name} 👋\nبه فروشگاه سرویس خوش آمدی.\nاز دکمه‌های پایین برای دیدن طرح‌ها، خرید، مدیریت سرویس‌ها، شارژ کیف پول یا ارتباط با پشتیبانی استفاده کن.\nراهنمای کامل: /help"
+BOT_COMMANDS = [
+    {"command": "start", "description": "شروع، ثبت حساب و نمایش منوی اصلی"},
+    {"command": "buy", "description": "مشاهده طرح‌های فعال و خرید سرویس"},
+    {"command": "services", "description": "مشاهده اشتراک‌ها، تمدید و QR"},
+    {"command": "wallet", "description": "مشاهده موجودی و شارژ کیف پول"},
+    {"command": "referral", "description": "دریافت لینک دعوت و تعداد معرفی‌ها"},
+    {"command": "support", "description": "ارسال پیام به پشتیبانی"},
+    {"command": "help", "description": "راهنمای استفاده از فروشگاه"},
+]
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -295,6 +308,33 @@ async def _send_menu(token: str, chat_id: str, text: str = "به فروشگاه 
         "reply_markup": _keyboard(),
         "disable_web_page_preview": True,
     })
+
+
+async def _sync_bot_profile(token: str, panel) -> bool:
+    """Publish the Persian profile, command menu and command descriptions in Telegram."""
+    description = _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
+    short_description = _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION).strip() or DEFAULT_BOT_SHORT_DESCRIPTION
+    methods = (
+        ("setMyDescription", {"description": description}),
+        ("setMyShortDescription", {"short_description": short_description}),
+        ("setMyCommands", {"commands": BOT_COMMANDS}),
+    )
+    success = True
+    for method, payload in methods:
+        try:
+            result = await asyncio.to_thread(_api, token, method, payload, 12)
+        except Exception as exc:
+            result = {"ok": False, "description": str(exc)}
+        if not isinstance(result, dict) or result.get("ok") is not True:
+            success = False
+            detail = str((result or {}).get("description") or "Telegram API rejected the profile update")[:120]
+            panel.event("WARNING", f"Telegram bot profile update ({method}) failed: {detail}")
+    return success
+
+
+def _welcome_text(panel, first_name: str) -> str:
+    template = _setting(panel, "sales_bot_welcome_message", DEFAULT_WELCOME_MESSAGE).strip() or DEFAULT_WELCOME_MESSAGE
+    return template.replace("{name}", str(first_name or "دوست عزیز")[:64])
 
 
 async def _create_plan_client(panel, telegram_id: str, plan: dict, source_message_id: int) -> dict:
@@ -630,8 +670,27 @@ async def _handle_message(panel, token: str, message: dict) -> None:
         payload = text.partition(" ")[2].strip()
         ref = payload[4:] if payload.startswith("ref_") else ""
         account = _ensure_user(panel, user, ref)
-        await _send_menu(token, chat_id, "سلام " + (account.get("first_name") or "دوست عزیز") + "؛ از منوی پایین استفاده کن.")
+        await _send_menu(token, chat_id, _welcome_text(panel, account.get("first_name") or "دوست عزیز"))
         return
+
+    command = text.partition(" ")[0].split("@", 1)[0].lower()
+    if command == "/help":
+        await _send_menu(token, chat_id,
+            "راهنمای فروشگاه سرویس\n\n"
+            "🛒 خرید سرویس یا /buy: طرح و قیمت را ببین و با موجودی کیف پول خرید کن.\n"
+            "📦 سرویس‌های من یا /services: لینک اشتراک، QR، تمدید و افزایش حجم سرویس‌های خریداری‌شده.\n"
+            "💳 کیف پول یا /wallet: موجودی و روش‌های شارژ؛ حداقل شارژ ۵۰٬۰۰۰ تومان است و برداشت نقدی نداریم.\n"
+            "👥 دعوت دوستان یا /referral: لینک دعوت و تعداد ثبت‌نام‌های معرفی‌شده.\n"
+            "🆘 پشتیبانی یا /support: پیام خودت را همین‌جا بنویس تا برای تیم پشتیبانی ارسال شود.\n\n"
+            "برای شارژ کیف پول، مبلغ را انتخاب کن، واریز را انجام بده و تصویر رسید یا فایل PDF را ارسال کن. اعتبار کیف پول فقط پس از بررسی و تأیید مدیر اضافه می‌شود.")
+        return
+    text = {
+        "/buy": MENU_BUY,
+        "/services": MENU_SERVICES,
+        "/wallet": MENU_WALLET,
+        "/referral": MENU_REFERRAL,
+        "/support": MENU_SUPPORT,
+    }.get(command, text)
 
     if text == MENU_BUY:
         plans = _plans(panel)
@@ -989,6 +1048,9 @@ def install_sales_bot(app, panel):
             "admin_telegram_id": _setting(panel, "sales_bot_admin_id"),
             "admin_telegram_ids": _admin_ids(panel),
             "admin_roles": _setting(panel, "sales_bot_admin_roles", "{}"),
+            "bot_description": _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION),
+            "bot_short_description": _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION),
+            "welcome_message": _setting(panel, "sales_bot_welcome_message", DEFAULT_WELCOME_MESSAGE),
             "payment_info": _setting(panel, "sales_bot_payment_info"),
             "payment_card_number": _setting(panel, "sales_bot_payment_card_number"),
             "payment_card_holder": _setting(panel, "sales_bot_payment_card_holder"),
@@ -1003,7 +1065,7 @@ def install_sales_bot(app, panel):
     async def save_sales_bot_settings(request: Request):
         owner(request)
         body = await request.json()
-        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
+        if not isinstance(body, dict) or set(body) - {"token", "admin_telegram_id", "admin_roles", "bot_description", "bot_short_description", "welcome_message", "payment_info", "payment_card_number", "payment_card_holder", "plans"}:
             raise HTTPException(422, "Unsupported sales bot settings")
         token = str(body.get("token") or "").strip()
         current = _setting(panel, "sales_bot_token")
@@ -1021,6 +1083,15 @@ def install_sales_bot(app, panel):
             admin_roles = _parse_admin_roles(str(body.get("admin_roles") or ""), admin_ids)
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+        bot_description = str(body.get("bot_description") or DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
+        bot_short_description = str(body.get("bot_short_description") or DEFAULT_BOT_SHORT_DESCRIPTION).strip() or DEFAULT_BOT_SHORT_DESCRIPTION
+        welcome_message = str(body.get("welcome_message") or DEFAULT_WELCOME_MESSAGE).strip() or DEFAULT_WELCOME_MESSAGE
+        if len(bot_description) > 512:
+            raise HTTPException(422, "Telegram bot description must be 512 characters or fewer")
+        if len(bot_short_description) > 120:
+            raise HTTPException(422, "Telegram bot short description must be 120 characters or fewer")
+        if len(welcome_message) > 2000:
+            raise HTTPException(422, "Telegram bot welcome message must be 2000 characters or fewer")
         payment_info = str(body.get("payment_info") or "").strip()
         if len(payment_info) > 2000:
             raise HTTPException(422, "Payment instructions are too long")
@@ -1064,6 +1135,9 @@ def install_sales_bot(app, panel):
             _set_setting(panel, "sales_bot_username", "")
         _set_setting(panel, "sales_bot_admin_id", admin_id)
         _set_setting(panel, "sales_bot_admin_roles", json.dumps(admin_roles, separators=(",", ":")))
+        _set_setting(panel, "sales_bot_bot_description", bot_description)
+        _set_setting(panel, "sales_bot_bot_short_description", bot_short_description)
+        _set_setting(panel, "sales_bot_welcome_message", welcome_message)
         _set_setting(panel, "sales_bot_payment_info", payment_info)
         _set_setting(panel, "sales_bot_payment_card_number", card_number)
         _set_setting(panel, "sales_bot_payment_card_holder", card_holder)
@@ -1097,6 +1171,7 @@ def install_sales_bot(app, panel):
     async def worker():
         offset = 0
         active_token = None
+        active_profile_signature = None
         while True:
             token = _setting(panel, "sales_bot_token")
             if token != active_token:
@@ -1106,6 +1181,14 @@ def install_sales_bot(app, panel):
                 except (TypeError, ValueError):
                     offset = 0
             admin_id = _setting(panel, "sales_bot_admin_id")
+            profile_signature = (
+                token,
+                _setting(panel, "sales_bot_bot_description", DEFAULT_BOT_DESCRIPTION),
+                _setting(panel, "sales_bot_bot_short_description", DEFAULT_BOT_SHORT_DESCRIPTION),
+            )
+            if token and profile_signature != active_profile_signature:
+                if await _sync_bot_profile(token, panel):
+                    active_profile_signature = profile_signature
             if not token or not admin_id:
                 await asyncio.sleep(5)
                 continue
