@@ -1289,6 +1289,13 @@ jobs:
                     const boxes=buttons.filter(b=>b.box).map(b=>b.box);
                     const overlaps=(a,b)=>!(a.right<=b.x+1||b.right<=a.x+1||a.bottom<=b.y+1||b.bottom<=a.y+1);
                     const buttonOverlap=boxes.some((a,i)=>boxes.slice(i+1).some(b=>overlaps(a,b)));
+                    const menu=document.getElementById('menuToggle'),menuRect=menu?.getBoundingClientRect();
+                    const menuButtonOverlap=!!menuRect&&[...card.querySelectorAll('input,textarea,select,button')].some(e=>{
+                      const c=getComputedStyle(e),r=e.getBoundingClientRect();
+                      return c.display!=='none'&&c.visibility!=='hidden'&&r.width>0&&r.height>0&&overlaps(
+                        {x:menuRect.x,y:menuRect.y,right:menuRect.right,bottom:menuRect.bottom},
+                        {x:r.x,y:r.y,right:r.right,bottom:r.bottom});
+                    });
                     const columns=selector=>{const e=card.querySelector(selector);return e?getComputedStyle(e).gridTemplateColumns.split(' ').length:0};
                     return {viewport:innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,
                       visible:getComputedStyle(card).display!=='none',token:!!document.getElementById('salesBotToken'),
@@ -1298,8 +1305,9 @@ jobs:
                       copies:copies.map(id=>{const e=document.getElementById(id);return !!e&&getComputedStyle(e).direction==='rtl'&&getComputedStyle(e).unicodeBidi==='plaintext'&&e.getBoundingClientRect().width>0;}),
                       ownerSeparate:!!card.querySelector('.sales-bot-owner-group'),plans:!!document.getElementById('salesBotPlans'),
                       fieldsColumns:columns('.sales-bot-fields'),copyFieldsColumns:columns('.sales-bot-copy-fields'),
-                      roleColumns:columns('.sales-bot-role-groups'),buttons,buttonOverlap,clipped,
-                      salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
+                      roleColumns:columns('.sales-bot-role-groups'),buttons,buttonOverlap,menuButtonOverlap,
+                      menuButtonBox:menuRect?{x:menuRect.x,y:menuRect.y,right:menuRect.right,bottom:menuRect.bottom,width:menuRect.width,height:menuRect.height}:null,
+                      clipped,salesBotSections:document.querySelectorAll('[data-section-page="salesbot"]').length};
                   }""")
               mobile_sales_bot=inspect_sales_bot_layout(mobile)
               print("SALES_BOT_MOBILE=" + repr(mobile_sales_bot))
@@ -1309,7 +1317,7 @@ jobs:
                   or mobile_sales_bot["clipped"] or not mobile_sales_bot["plans"] or mobile_sales_bot["salesBotSections"]!=1
                   or any(mobile_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
                   or not all(button["visible"] and button["fontSize"]>="11px" and button["borderStyle"]!="none" for button in mobile_sales_bot["buttons"])
-                  or mobile_sales_bot["buttonOverlap"]):
+                  or mobile_sales_bot["buttonOverlap"] or mobile_sales_bot["menuButtonOverlap"]):
                   capture_screenshot(mobile, out / "22-salesbot-mobile-debug.png", full_page=True)
                   raise SystemExit("Mobile Telegram sales-bot form/actions are clipped, overlapping, or hard to identify: " + repr(mobile_sales_bot))
               mobile.locator("#salesBotPlanAddButton").click()
@@ -1326,7 +1334,7 @@ jobs:
               if (max(mobile_compact_sales_bot["documentWidth"],mobile_compact_sales_bot["bodyWidth"])>320
                   or any(mobile_compact_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
                   or any(not button["visible"] for button in mobile_compact_sales_bot["buttons"])
-                  or mobile_compact_sales_bot["buttonOverlap"] or mobile_compact_sales_bot["clipped"]):
+                  or mobile_compact_sales_bot["buttonOverlap"] or mobile_compact_sales_bot["menuButtonOverlap"] or mobile_compact_sales_bot["clipped"]):
                   raise SystemExit("Compact 320px sales-bot layout clips or overlaps controls: " + repr(mobile_compact_sales_bot))
               capture_screenshot(mobile, out / "24-salesbot-compact-320.png", full_page=False)
               mobile.set_viewport_size({"width":390,"height":844})
@@ -1433,7 +1441,7 @@ jobs:
               if (max(portrait_sales_bot["documentWidth"],portrait_sales_bot["bodyWidth"])>768
                   or any(portrait_sales_bot[k]!=1 for k in ("fieldsColumns","copyFieldsColumns","roleColumns"))
                   or not all(button["visible"] for button in portrait_sales_bot["buttons"])
-                  or portrait_sales_bot["buttonOverlap"] or portrait_sales_bot["clipped"]):
+                  or portrait_sales_bot["buttonOverlap"] or portrait_sales_bot["menuButtonOverlap"] or portrait_sales_bot["clipped"]):
                   raise SystemExit("iPad portrait sales-bot layout clips, overlaps, or compresses its controls: " + repr(portrait_sales_bot))
               capture_screenshot(tablet, out / "25-salesbot-ipad-portrait-768.png", full_page=True)
               tablet.close()
