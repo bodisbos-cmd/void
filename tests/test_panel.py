@@ -1573,75 +1573,47 @@ def test_client_profile_selection_rejects_empty_or_unknown_profiles(client):
     assert unknown.status_code == 422
 
 
-def test_profile_account_capacity_is_enforced_on_create_and_edit(client):
+def test_profiles_have_no_per_profile_account_capacity(client):
     csrf = admin_client(client)
     headers = {"X-CSRF-Token": csrf}
 
-    configured = client.patch(
+    settings = client.get("/api/settings")
+    assert settings.status_code == 200
+    assert all("max_clients" not in profile and "assigned_clients" not in profile for profile in settings.json()["profiles"])
+
+    # Legacy capacity payloads are no longer accepted by the profile settings API.
+    legacy = client.patch(
         "/api/settings/profiles",
         json={"max_clients": {"ws": 1}},
         headers=headers,
     )
-    assert configured.status_code == 200, configured.text
-    ws = next(profile for profile in configured.json()["profiles"] if profile["key"] == "ws")
-    assert ws["max_clients"] == 1
-    assert ws["assigned_clients"] == 0
+    assert legacy.status_code == 422
 
     first = client.post(
         "/api/clients",
-        json={"name": "WS capacity slot", "profiles": ["ws"]},
+        json={"name": "WS account one", "profiles": ["ws"]},
+        headers=headers,
+    )
+    second = client.post(
+        "/api/clients",
+        json={"name": "WS account two", "profiles": ["ws"]},
         headers=headers,
     )
     assert first.status_code == 200, first.text
-
-    full = client.post(
-        "/api/clients",
-        json={"name": "WS capacity overflow", "profiles": ["ws"]},
-        headers=headers,
-    )
-    assert full.status_code == 409
-    assert "at capacity" in full.json()["detail"]
+    assert second.status_code == 200, second.text
 
     other = client.post(
         "/api/clients",
-        json={"name": "Uncapped profile", "profiles": ["httpupgrade"]},
+        json={"name": "Other profile account", "profiles": ["httpupgrade"]},
         headers=headers,
     )
     assert other.status_code == 200, other.text
-    cannot_move = client.patch(
+    moved = client.patch(
         "/api/clients/" + other.json()["id"],
         json={"profiles": ["ws"]},
         headers=headers,
     )
-    assert cannot_move.status_code == 409
-
-    current = client.get("/api/settings")
-    assert current.status_code == 200
-    ws = next(profile for profile in current.json()["profiles"] if profile["key"] == "ws")
-    assert ws["max_clients"] == 1
-    assert ws["assigned_clients"] == 1
-
-    reset = client.patch(
-        "/api/settings/profiles",
-        json={"max_clients": {"ws": 0}},
-        headers=headers,
-    )
-    assert reset.status_code == 200, reset.text
-    ws = next(profile for profile in reset.json()["profiles"] if profile["key"] == "ws")
-    assert ws["max_clients"] == 0
-
-
-def test_profile_account_capacity_rejects_invalid_limits(client):
-    csrf = admin_client(client)
-    headers = {"X-CSRF-Token": csrf}
-    for value in (-1, 100001, 1.5, True, "2"):
-        response = client.patch(
-            "/api/settings/profiles",
-            json={"max_clients": {"ws": value}},
-            headers=headers,
-        )
-        assert response.status_code == 422, (value, response.text)
-
+    assert moved.status_code == 200, moved.text
 
 
 def test_bootstrap_file_never_resets_a_changed_admin_password(client, tmp_path):
