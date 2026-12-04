@@ -118,14 +118,19 @@ def _admin_ids(panel) -> list[str]:
 
 
 def _admin_role(panel, admin_id: str) -> str:
-    if admin_id not in _admin_ids(panel):
+    admin_ids = _admin_ids(panel)
+    if admin_id not in admin_ids:
         return ""
     try:
         roles = json.loads(_setting(panel, "sales_bot_admin_roles", "{}"))
     except (TypeError, ValueError):
         roles = {}
     role = roles.get(admin_id) if isinstance(roles, dict) else None
-    return role if role in {"owner", "payments", "support", "viewer"} else ("owner" if role is None else "viewer")
+    if role in {"owner", "payments", "support", "viewer"}:
+        return role
+    # Keep the legacy single-admin setup working; never silently promote an
+    # unassigned member of a multi-admin team to Owner.
+    return "owner" if role is None and len(admin_ids) == 1 else "viewer"
 
 
 def _admin_can(panel, admin_id: str, permission: str) -> bool:
@@ -1187,7 +1192,12 @@ def install_sales_bot(app, panel):
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         if admin_ids and not admin_roles:
-            admin_roles = {configured_id: "owner" for configured_id in admin_ids}
+            if len(admin_ids) == 1:
+                admin_roles = {admin_ids[0]: "owner"}
+            else:
+                raise HTTPException(422, "Assign a role to every Telegram admin")
+        if admin_ids and set(admin_roles) != set(admin_ids):
+            raise HTTPException(422, "Assign exactly one role to every Telegram admin")
         if admin_ids and "owner" not in admin_roles.values():
             raise HTTPException(422, "At least one Telegram admin must have the owner role")
         bot_description = str(body.get("bot_description") or DEFAULT_BOT_DESCRIPTION).strip() or DEFAULT_BOT_DESCRIPTION
