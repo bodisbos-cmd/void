@@ -908,6 +908,11 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">مدیریت کلیدهای API پنل</div><div class="small">این صفحه برای ساخت، تعیین مجوز، تاریخ انقضا و لغو کلیدهای دسترسی برنامه‌های خارجی به API پنل است. «مستندات API» در منوی اصلی، راهنمای مسیرها و روش فراخوانی همین API است و مستندات کلید نمی‌سازد. این کلیدها با توکن ربات تلگرام از BotFather کاملاً جدا هستند. مقدار کامل کلید فقط یک بار نمایش داده می‌شود؛ آن را امن نگه دار و در GitHub قرار نده.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
 <section class="card" id="salesBotCard" data-section-page="salesbot" data-owner-only>
   <div class="reference-page-head"><div><div class="section-title">بات فروش تلگرام</div><div class="small">فروش سرویس همین پنل از طریق یک ربات تلگرام؛ اتصال با توکن BotFather و long polling انجام می‌شود و به هاست ربات جداگانه نیاز ندارد.</div></div><span class="state-chip neutral" id="salesBotStatus" data-loaded="false">در حال دریافت وضعیت…</span></div>
+  <div class="tools sales-bot-tools" id="salesBotActionBar">
+    <button type="button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
+    <button type="button" class="primary" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
+    <span id="salesBotActionStatus" class="small" role="status" aria-live="polite"></span>
+  </div>
   <div class="sales-bot-summary">
     <article class="sales-bot-stat"><span class="small">نام کاربری ربات</span><strong id="salesBotUsername">—</strong></article>
     <article class="sales-bot-stat"><span class="small">کاربران ربات</span><strong id="salesBotUserCount">—</strong></article>
@@ -952,10 +957,11 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
     <label class="field sales-bot-payment-field" for="salesBotPaymentInfo"><span>اطلاعات تکمیلی پرداخت و راهنمای واریز</span><textarea id="salesBotPaymentInfo" rows="4" maxlength="2000" placeholder="راهنما: پس از واریز، تصویر رسید را در بات ارسال کن."></textarea></label>
   </div>
   <div class="small" id="salesBotTokenHint">توکن ذخیره‌شده هرگز دوباره به مرورگر برگردانده نمی‌شود. برای تغییر، توکن جدید را وارد کن؛ برای نگه‌داشتن توکن فعلی، این کادر را خالی بگذار.</div>
-  <div class="sales-bot-panel-section"><div class="section-title">پیام‌ها و معرفی بات در تلگرام</div><p class="small">این متن‌ها در صفحه معرفی ربات و هنگام شروع گفت‌وگو نمایش داده می‌شوند. متغیر <code dir="ltr">{name}</code> در پیام خوش‌آمد با نام مشتری جایگزین می‌شود. منوی فرمان‌های تلگرام نیز هنگام اتصال و هر بار تغییر این متن‌ها به‌روز می‌شود.</p><div class="fields sales-bot-copy-fields">
+  <div class="sales-bot-panel-section"><div class="section-title">پیام‌ها و معرفی بات در تلگرام</div><p class="small">این متن‌ها در صفحه معرفی ربات و هنگام شروع گفت‌وگو نمایش داده می‌شوند. متغیر <code dir="ltr">{name}</code> با نام مشتری و <code dir="ltr">{bot_name}</code> با نام نمایشی بات جایگزین می‌شود. منوی فرمان‌های تلگرام نیز پس از ذخیره و اتصال به‌روز می‌شود.</p><div class="fields sales-bot-copy-fields">
+    <label class="field sales-bot-payment-field" for="salesBotDisplayName"><span>نام نمایشی بات در تلگرام</span><input id="salesBotDisplayName" maxlength="64" dir="auto" autocomplete="off" placeholder="مثلاً AbyssTunnel"><small>این نام در عنوان خود بات، معرفی تلگرام و پیام خوش‌آمد استفاده می‌شود؛ نام کاربری @ ربات جداست و از BotFather می‌آید.</small></label>
     <label class="field" for="salesBotDescription"><span>توضیحات اصلی بات · حداکثر ۵۱۲ نویسه</span><textarea id="salesBotDescription" rows="5" maxlength="512" placeholder="توضیح کوتاه و روشن درباره خرید، کیف پول و پشتیبانی"></textarea></label>
     <label class="field" for="salesBotShortDescription"><span>توضیح کوتاه پروفایل · حداکثر ۱۲۰ نویسه</span><input id="salesBotShortDescription" maxlength="120" placeholder="خرید سرویس، کیف پول، اشتراک و پشتیبانی"></label>
-    <label class="field sales-bot-payment-field" for="salesBotWelcomeMessage"><span>پیام خوش‌آمدگویی پس از /start</span><textarea id="salesBotWelcomeMessage" rows="6" maxlength="2000" placeholder="سلام {name} 👋&#10;به فروشگاه سرویس خوش آمدی."></textarea><small>پیام پیش‌فرض قابل تغییر است؛ برای نمایش نام مشتری از {name} استفاده کن.</small></label>
+    <label class="field sales-bot-payment-field" for="salesBotWelcomeMessage"><span>پیام خوش‌آمدگویی پس از /start</span><textarea id="salesBotWelcomeMessage" rows="6" maxlength="2000" placeholder="سلام {name} 👋&#10;به فروشگاه سرویس خوش آمدی."></textarea><small>برای نمایش نام مشتری از <code dir="ltr">{name}</code> و نام نمایشی ربات از <code dir="ltr">{bot_name}</code> استفاده کن.</small></label>
   </div></div>
   <div class="sales-bot-panel-section"><div class="section-title">منوی مشتری و سوالات متداول</div><p class="small">عنوان دکمه‌های منوی پایین بات را خودت تعیین کن. این عنوان‌ها در تلگرام نمایش داده می‌شوند و مشتری با زدن هر دکمه همان بخش را باز می‌کند. برای راهنمایی دکمهٔ FAQ یا فرمان <code dir="ltr">/faq</code> را بفرست.</p><div class="fields sales-bot-copy-fields sales-bot-menu-fields">
     <label class="field" for="salesBotMenuBuy"><span>عنوان دکمهٔ خرید سرویس</span><input id="salesBotMenuBuy" maxlength="64" placeholder="🛒 خرید سرویس"></label>
@@ -966,11 +972,6 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
     <label class="field" for="salesBotMenuFaq"><span>عنوان دکمهٔ راهنما / FAQ</span><input id="salesBotMenuFaq" maxlength="64" placeholder="❓ راهنما و سوالات متداول"></label>
     <label class="field sales-bot-payment-field" for="salesBotFaqText"><span>متن راهنما و سوالات متداول مشتری · حداکثر ۴۰۰۰ نویسه</span><textarea id="salesBotFaqText" rows="10" maxlength="4000" placeholder="توضیح خرید، کیف پول، سرویس‌ها، QR، تمدید، دعوت دوستان و پشتیبانی"></textarea><small>این متن با دکمهٔ FAQ، فرمان <code dir="ltr">/faq</code> و <code dir="ltr">/help</code> برای مشتری ارسال می‌شود.</small></label>
   </div></div>
-  <div class="tools sales-bot-tools">
-    <button type="button" onclick="testSalesBot()">بررسی اتصال تلگرام</button>
-    <button type="button" class="primary" onclick="saveSalesBotSettings()">ذخیره تنظیمات</button>
-    <span id="salesBotActionStatus" class="small" role="status" aria-live="polite"></span>
-  </div>
   <div class="section-title" style="margin-top:22px">طرح‌های فروش</div>
   <div class="small">حجم، اعتبار و قیمت باید عدد صحیح باشند. شناسه هر طرح برای تشخیص دکمه‌های خرید ساخته می‌شود.</div>
   <div id="salesBotPlans" class="sales-bot-plans"><div class="small">در حال دریافت طرح‌ها…</div></div>
@@ -1323,6 +1324,7 @@ async function loadSalesBotSettings(){
   document.getElementById('salesBotViewerAdminIds').value=roleGroups.viewer.join('\n');
   document.getElementById('salesBotAdminId').value=adminIds.join(',');
   document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||fallbackAdminRole)).join('\n');
+  document.getElementById('salesBotDisplayName').value=d.bot_display_name||'Void';
   document.getElementById('salesBotDescription').value=d.bot_description||'';
   document.getElementById('salesBotShortDescription').value=d.bot_short_description||'';
   document.getElementById('salesBotWelcomeMessage').value=d.welcome_message||'';
@@ -1364,7 +1366,7 @@ function salesBotAdminAssignments(){
 async function saveSalesBotSettings(){
  const status=document.getElementById('salesBotActionStatus'),token=document.getElementById('salesBotToken').value.trim();
  let admins;try{admins=salesBotAdminAssignments()}catch(e){if(status)status.textContent=e.message;return}
- const payload={token,...admins,bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),menu_labels:{buy:document.getElementById('salesBotMenuBuy').value.trim(),services:document.getElementById('salesBotMenuServices').value.trim(),wallet:document.getElementById('salesBotMenuWallet').value.trim(),referral:document.getElementById('salesBotMenuReferral').value.trim(),support:document.getElementById('salesBotMenuSupport').value.trim(),faq:document.getElementById('salesBotMenuFaq').value.trim()},faq_text:document.getElementById('salesBotFaqText').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
+ const payload={token,...admins,bot_display_name:document.getElementById('salesBotDisplayName').value.trim(),bot_description:document.getElementById('salesBotDescription').value.trim(),bot_short_description:document.getElementById('salesBotShortDescription').value.trim(),welcome_message:document.getElementById('salesBotWelcomeMessage').value.trim(),menu_labels:{buy:document.getElementById('salesBotMenuBuy').value.trim(),services:document.getElementById('salesBotMenuServices').value.trim(),wallet:document.getElementById('salesBotMenuWallet').value.trim(),referral:document.getElementById('salesBotMenuReferral').value.trim(),support:document.getElementById('salesBotMenuSupport').value.trim(),faq:document.getElementById('salesBotMenuFaq').value.trim()},faq_text:document.getElementById('salesBotFaqText').value.trim(),payment_info:document.getElementById('salesBotPaymentInfo').value,payment_card_number:document.getElementById('salesBotCardNumber').value.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g,''),payment_card_holder:document.getElementById('salesBotCardHolder').value.trim(),plans:salesBotPlansFromForm()};
  if(payload.plans.some(p=>!p.name||!Number.isInteger(p.volume_gb)||!Number.isInteger(p.duration_days)||!Number.isInteger(p.price_toman)||p.volume_gb<1||p.duration_days<1||p.price_toman<1)){if(status)status.textContent='نام، حجم، اعتبار و قیمت صحیح همه طرح‌ها را کامل کن.';return}
  if(status)status.textContent='در حال ذخیره تنظیمات…';
  try{await api('/api/sales-bot/settings',{method:'PUT',body:JSON.stringify(payload)});document.getElementById('salesBotToken').value='';if(status)status.textContent='تنظیمات ذخیره شد. برای تأیید واقعی توکن، «بررسی اتصال تلگرام» را بزن.';await loadSalesBotSettings()}
@@ -4505,10 +4507,189 @@ html[data-abyss-theme="paper"] .workspace>#dashboardUsageCard>.section-title{
 }
 </style>"""
 
+ABYSS_FINAL_REVIEW_CSS = r"""<style id="abyss-final-review-polish">
+/* One viewport-bounded sidebar: the navigation scrolls, account/actions stay visible. */
+html body main.app-shell>aside.sidebar{
+ display:flex!important;flex-direction:column!important;align-self:stretch!important;
+ box-sizing:border-box!important;height:100vh!important;height:100dvh!important;
+ min-height:0!important;max-height:100dvh!important;overflow:hidden!important;
+}
+html body main.app-shell>aside.sidebar>.side-brand{
+ flex:0 0 auto!important;min-height:52px!important;margin:0 0 7px!important;
+ padding:9px 34px 10px 9px!important;position:relative!important;top:auto!important;
+}
+html body main.app-shell>aside.sidebar>.side-nav{
+ display:flex!important;flex:1 1 auto!important;flex-direction:column!important;
+ min-height:0!important;height:auto!important;max-height:none!important;
+ overflow-x:hidden!important;overflow-y:auto!important;
+ -webkit-overflow-scrolling:touch!important;overscroll-behavior:contain!important;
+ scrollbar-width:thin!important;scrollbar-color:color-mix(in srgb,var(--ab-muted) 45%,transparent) transparent!important;
+ gap:3px!important;padding:2px 0 10px!important;
+}
+html body main.app-shell>aside.sidebar>.side-nav>.nav-item{
+ flex:0 0 auto!important;min-height:34px!important;margin:0!important;
+ padding:7px 8px!important;gap:8px!important;font-size:11.5px!important;line-height:1.35!important;
+}
+html body main.app-shell>aside.sidebar>.side-caption,
+html body main.app-shell>aside.sidebar>.sidebar-account-badge,
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions,
+html body main.app-shell>aside.sidebar>.sidebar-maker{flex:0 0 auto!important}
+html body main.app-shell>aside.sidebar>.side-caption{margin-top:8px!important;padding-top:0!important}
+html body main.app-shell>aside.sidebar>.sidebar-account-badge{margin-top:8px!important}
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions{
+ margin:7px 3px 0!important;padding-top:8px!important;gap:6px!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-quick-actions button{
+ min-height:34px!important;padding:7px 6px!important;font-size:10.5px!important
+}
+html body main.app-shell>aside.sidebar>.sidebar-maker{
+ margin-top:9px!important;padding:9px 8px calc(8px + env(safe-area-inset-bottom))!important;
+ line-height:1.55!important
+}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar{width:5px}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-track{background:transparent}
+html body main.app-shell>aside.sidebar>.side-nav::-webkit-scrollbar-thumb{
+ background:color-mix(in srgb,var(--ab-muted) 36%,transparent);border-radius:8px
+}
+html body main.app-shell>#abyssMenuShade{
+ background:rgba(5,6,8,.46)!important;z-index:10010!important;
+ backdrop-filter:blur(1.5px)!important;-webkit-backdrop-filter:blur(1.5px)!important
+}
+html body main.app-shell>aside.sidebar{z-index:10011!important}
+@media(max-width:850px){
+ html body main.app-shell>aside.sidebar{
+  position:fixed!important;top:0!important;right:0!important;left:auto!important;bottom:0!important;
+  width:min(320px,88vw)!important;height:100vh!important;height:100dvh!important;
+  max-height:100dvh!important;min-height:0!important;transform:translateX(105%)!important;
+  visibility:hidden!important;pointer-events:none!important;
+  transition:transform .2s ease,visibility .2s ease!important;
+  box-shadow:-18px 0 55px rgba(0,0,0,.26)!important
+ }
+ html body.abyss-menu-open main.app-shell>aside.sidebar{
+  transform:translateX(0)!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body:not(.abyss-menu-open) main.app-shell>aside.sidebar{
+  transform:translateX(105%)!important;visibility:hidden!important;pointer-events:none!important
+ }
+ html body main.app-shell>aside.sidebar>.side-brand{
+  position:relative!important;top:auto!important;z-index:auto!important;
+  min-height:48px!important;padding-top:calc(8px + env(safe-area-inset-top))!important
+ }
+ html body main.app-shell>#abyssMenuShade{display:block!important}
+ html body main.app-shell>#menuToggle{
+  position:fixed!important;top:max(12px,env(safe-area-inset-top))!important;
+  right:max(12px,env(safe-area-inset-right))!important;left:auto!important;
+  z-index:10021!important;width:44px!important;min-width:44px!important;
+  height:44px!important;min-height:44px!important;padding:0!important
+ }
+ html body.abyss-menu-open main.app-shell>#menuToggle{
+  visibility:hidden!important;opacity:0!important;pointer-events:none!important
+ }
+}
+@media(min-width:851px){
+ html body main.app-shell>aside.sidebar{
+  position:sticky!important;top:0!important;right:auto!important;left:auto!important;
+  transform:none!important;visibility:visible!important;pointer-events:auto!important
+ }
+ html body main.app-shell>#abyssMenuShade{display:none!important}
+}
+/* Keep light themes soft, warm/cool-neutral, and readable without glaring white surfaces. */
+html[data-abyss-theme="angel"]{
+ --ab-bg:#e9e5dc!important;--ab-panel:rgba(246,243,235,.985)!important;
+ --ab-line:rgba(91,72,39,.27)!important;--ab-accent:#70572d!important;
+ --ab-accent-hi:#41372a!important;--ab-text:#332e25!important;--ab-muted:#625a4d!important;
+ --ab-glass:rgba(102,81,44,.065)!important;--ab-glow:rgba(145,116,60,.055)!important;
+ --ab-input:#f8f6ef!important;color-scheme:light
+}
+html[data-abyss-theme="paper"]{
+ --ab-bg:#e6e9ec!important;--ab-panel:rgba(245,247,248,.99)!important;
+ --ab-line:rgba(54,66,79,.22)!important;--ab-accent:#4f6171!important;
+ --ab-accent-hi:#344453!important;--ab-text:#252e37!important;--ab-muted:#56616d!important;
+ --ab-glass:rgba(58,73,88,.045)!important;--ab-glow:rgba(91,106,122,.045)!important;
+ --ab-input:#f7f8f9!important;color-scheme:light
+}
+html[data-abyss-theme="angel"] body{
+ background-color:#e9e5dc!important;
+ background-image:linear-gradient(145deg,#eeeae1,#e2dccf 58%,#e9e4d9)!important
+}
+html[data-abyss-theme="paper"] body{
+ background-color:#e6e9ec!important;
+ background-image:linear-gradient(145deg,#eef0f2,#dfe4e8 58%,#e7eaed)!important
+}
+html[data-abyss-theme="angel"] .workspace .card,
+html[data-abyss-theme="angel"] .workspace .panel,
+html[data-abyss-theme="angel"] .workspace .box,
+html[data-abyss-theme="angel"] .workspace .hero,
+html[data-abyss-theme="angel"] .workspace .metric,
+html[data-abyss-theme="angel"] .workspace .client,
+html[data-abyss-theme="angel"] .sidebar{
+ background:linear-gradient(145deg,#f6f3eb,#eae4d8)!important;
+ border-color:rgba(91,72,39,.25)!important;color:#332e25!important
+}
+html[data-abyss-theme="paper"] .workspace .card,
+html[data-abyss-theme="paper"] .workspace .panel,
+html[data-abyss-theme="paper"] .workspace .box,
+html[data-abyss-theme="paper"] .workspace .hero,
+html[data-abyss-theme="paper"] .workspace .metric,
+html[data-abyss-theme="paper"] .workspace .client,
+html[data-abyss-theme="paper"] .sidebar{
+ background:linear-gradient(145deg,#f5f7f8,#e7ebef)!important;
+ border-color:rgba(54,66,79,.22)!important;color:#252e37!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-item:not(.active),
+html[data-abyss-theme="angel"] .sidebar .nav-item:not(.active) .nav-icon,
+html[data-abyss-theme="angel"] .sidebar .nav-item:not(.active) .nav-icon svg{
+ color:#493e2d!important;opacity:1!important
+}
+html[data-abyss-theme="paper"] .sidebar .nav-item:not(.active),
+html[data-abyss-theme="paper"] .sidebar .nav-item:not(.active) .nav-icon,
+html[data-abyss-theme="paper"] .sidebar .nav-item:not(.active) .nav-icon svg{
+ color:#3e4b57!important;opacity:1!important
+}
+html[data-abyss-theme="angel"] .sidebar .nav-item svg,
+html[data-abyss-theme="paper"] .sidebar .nav-item svg{stroke:currentColor!important}
+html[data-abyss-theme="angel"] .workspace input,
+html[data-abyss-theme="angel"] .workspace select,
+html[data-abyss-theme="angel"] .workspace textarea{background:#f8f6ef!important;color:#332e25!important}
+html[data-abyss-theme="paper"] .workspace input,
+html[data-abyss-theme="paper"] .workspace select,
+html[data-abyss-theme="paper"] .workspace textarea{background:#f7f8f9!important;color:#252e37!important}
+html[data-abyss-theme] body:before{opacity:.13!important}
+html[data-abyss-theme] body:after{opacity:.065!important}
+html[data-abyss-theme] #abyssParticleCanvas{opacity:.18!important}
+/* Stable, immediately visible Telegram settings actions on every screen size. */
+#salesBotCard #salesBotActionBar{
+ display:flex!important;align-items:center!important;flex-wrap:wrap!important;
+ gap:8px!important;margin:12px 0 18px!important;padding:9px!important;
+ border:1px solid var(--ab-line)!important;border-radius:13px!important;
+ background:var(--ab-glass)!important
+}
+#salesBotCard #salesBotActionBar button{
+ flex:0 0 auto!important;width:auto!important;min-width:170px!important;
+ min-height:43px!important;margin:0!important;white-space:normal!important
+}
+#salesBotCard #salesBotActionStatus{flex:1 1 100%!important;width:auto!important;min-height:20px!important}
+#salesBotCard #salesBotDisplayName{
+ width:100%!important;min-width:0!important;text-align:start!important;
+ unicode-bidi:plaintext!important
+}
+@media(max-width:700px){
+ #salesBotCard #salesBotActionBar{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:stretch!important;gap:8px!important;padding:8px!important
+ }
+ #salesBotCard #salesBotActionBar button{
+  width:100%!important;min-width:0!important;min-height:46px!important;
+  padding:9px 7px!important;font-size:12px!important
+ }
+ #salesBotCard #salesBotActionStatus{grid-column:1/-1!important}
+}
+</style>"""
 
 
-LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + ABYSS_THEME_ACCESSIBILITY_CSS + "</body>")
-DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + '</body>')
+
+LOGIN = LOGIN.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_LOGIN_RESPONSIVE_CSS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + "</body>")
+DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + '</body>')
 
 PWA_HEAD = '<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
 PWA_BOOT = '<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/service-worker.js",{scope:"/"}).catch(()=>{}))}</script>'
