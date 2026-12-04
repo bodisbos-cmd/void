@@ -1313,13 +1313,14 @@ async function loadSalesBotSettings(){
   const adminRoles=typeof d.admin_roles==='string'?JSON.parse(d.admin_roles||'{}'):(d.admin_roles||{});
   const adminIds=Array.isArray(d.admin_telegram_ids)?d.admin_telegram_ids:(d.admin_telegram_id||'').split(/[;,\s]+/).filter(Boolean);
   const roleGroups={owner:[],payments:[],support:[],viewer:[]};
-  adminIds.forEach(id=>{const role=adminRoles[id]||'owner';(roleGroups[role]||roleGroups.viewer).push(id)});
+  const fallbackAdminRole=adminIds.length===1?'owner':'viewer';
+  adminIds.forEach(id=>{const role=adminRoles[id]||fallbackAdminRole;(roleGroups[role]||roleGroups.viewer).push(id)});
   document.getElementById('salesBotOwnerIds').value=roleGroups.owner.join('\n');
   document.getElementById('salesBotPaymentAdminIds').value=roleGroups.payments.join('\n');
   document.getElementById('salesBotSupportAdminIds').value=roleGroups.support.join('\n');
   document.getElementById('salesBotViewerAdminIds').value=roleGroups.viewer.join('\n');
   document.getElementById('salesBotAdminId').value=adminIds.join(',');
-  document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||'owner')).join('\n');
+  document.getElementById('salesBotAdminRoles').value=adminIds.map(id=>id+'='+(adminRoles[id]||fallbackAdminRole)).join('\n');
   document.getElementById('salesBotDescription').value=d.bot_description||'';
   document.getElementById('salesBotShortDescription').value=d.bot_short_description||'';
   document.getElementById('salesBotWelcomeMessage').value=d.welcome_message||'';
