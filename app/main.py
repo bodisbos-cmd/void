@@ -4946,6 +4946,12 @@ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
   min-height:28px!important;padding:4px!important;font-size:9px!important;line-height:1.2!important
  }
 }
+@media(max-width:850px) and (max-height:420px){
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{padding-bottom:0!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
+  margin:0 3px!important;padding:3px 6px!important;line-height:1.3!important
+ }
+}
 @media(min-width:851px){
  html body main.app-shell{display:grid!important;min-height:100dvh!important}
  html body main.app-shell>aside.sidebar{
