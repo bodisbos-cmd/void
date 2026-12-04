@@ -12,7 +12,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: write
+  contents: read
 jobs:
   capture:
     runs-on: ubuntu-latest
@@ -1916,21 +1916,17 @@ jobs:
           python scripts/publish_visual_gallery.py --source visual-preview --output visual-preview-gallery
           test -s visual-preview-gallery/void-showcase.gif
           test -s visual-preview-gallery/social-preview.jpg
-          test -s visual-preview-gallery/dashboard-live.png
-      - name: Publish real screenshots to README and repository preview
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+          test -s visual-preview-gallery/dashboard-desktop.jpg
+      - name: Validate committed documentation screenshots
         run: |
-          mkdir -p docs/assets
-          cp -f visual-preview-gallery/* docs/assets/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/assets
-          if git diff --cached --quiet; then
-            echo "Documentation screenshots are unchanged."
-            exit 0
-          fi
-          git commit -m "Refresh README screenshots and social preview [skip ci]"
-          git push origin HEAD:main
+          set -eu
+          for asset in \
+            void-showcase.gif social-preview.jpg login-desktop.jpg dashboard-desktop.jpg \
+            users-desktop.jpg create-service-desktop.jpg profiles-desktop.jpg settings-desktop.jpg \
+            dashboard-mobile.jpg menu-compact-320.jpg dashboard-tablet.jpg \
+            android-desktop-site-salesbot.jpg sales-bot-desktop.jpg sales-bot-mobile.jpg; do
+            test -s "docs/assets/$asset"
+          done
       - name: Upload visual preview
         if: always()
         uses: actions/upload-artifact@v7
