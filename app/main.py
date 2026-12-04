@@ -267,29 +267,6 @@ def get_profile_flags():
         saved={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
     return {p["key"]:saved.get("profile:"+p["key"],"0" if p.get("experimental") else "1")=="1" for p in PROFILES}
 
-def profile_capacity_state(c, exclude_client_id=None):
-    """Return profile flags, account limits, and assigned-account counts inside a DB transaction."""
-    saved_flags={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile:%'")}
-    flags={p["key"]:saved_flags.get("profile:"+p["key"],"0" if p.get("experimental") else "1")=="1" for p in PROFILES}
-    saved_limits={row["key"]:row["value"] for row in c.execute("SELECT key,value FROM settings WHERE key LIKE 'profile_max_clients:%'")}
-    limits={}
-    for profile in PROFILES:
-        key=profile["key"]
-        try: value=int(saved_limits.get("profile_max_clients:"+key,"0"))
-        except (TypeError,ValueError): value=0
-        limits[key]=value if 0<=value<=100000 else 0
-    counts={p["key"]:0 for p in PROFILES}
-    query="SELECT id,profile_keys FROM clients"; params=()
-    if exclude_client_id is not None:
-        query+=" WHERE id<>?"; params=(exclude_client_id,)
-    for row in c.execute(query,params):
-        try: selected=json.loads(row["profile_keys"]) if row["profile_keys"] else None
-        except (TypeError,ValueError): selected=None
-        if not isinstance(selected,list): selected=[key for key,enabled in flags.items() if enabled]
-        for key in {item for item in selected if isinstance(item,str)}:
-            if key in counts: counts[key]+=1
-    return flags,limits,counts
-
 def get_ss2022_server_password():
     with db() as c:
         row=c.execute("SELECT value FROM settings WHERE key='ss2022_server_password'").fetchone()
@@ -924,7 +901,7 @@ input,select,textarea{max-width:100%;min-width:0}table{display:block;max-width:1
 <button type="button" class="settings-tab" data-settings-tab="apikeys" onclick="showSection('apikeys')">کلیدهای API</button>
 <button type="button" class="settings-tab" data-settings-tab="admins" onclick="showSection('admins')">مدیران</button>
 <button type="button" class="settings-tab" data-settings-tab="metrics" onclick="showSection('metrics')">پایش</button>
-</div><div class="small" data-i18n="settingsHelp">پروفایل‌های قابل ارائه در اشتراک و Xray را فعال یا غیرفعال کن.</div><div class="small" style="margin-top:8px">پروفایل‌های XHTTP با حالت‌های stream-up/stream-one و مسیرهای جایگزین آزمایشی‌اند؛ چون در آزمون تونل از درگاه HTTP/1.1 تایم‌اوت داشتند، پیش‌فرض خاموش‌اند. فقط برای آزمون دستی فعال‌شان کن.</div><div class="small profile-capacity-note">سقف تعداد حساب‌های اختصاص‌یافته به هر پروفایل را اینجا مشخص کن؛ ۰ یعنی بدون سقف. این عدد تعداد حساب‌ها را محدود می‌کند، نه تعداد دستگاه یا IP هم‌زمان هر حساب.</div><div id="profileSettings" class="profile-grid"></div></section><section class="card" id="diagnosticsCard" data-section-page="diagnostics"><div class="section-title">عیب‌یابی هوشمند و پیشنهاد اتصال</div><div class="small">اعتبارسنجی Xray و Nginx، بررسی مسیرهای داخلی و پیشنهاد پروفایل بر پایهٔ گزارش واقعی کاربران هر اپراتور. این بررسی داخلی به‌تنهایی پینگ واقعی تونل را ثابت نمی‌کند.</div><div class="tools" style="margin-top:12px"><label class="small" for="diagnosticCarrier">اپراتور</label><select id="diagnosticCarrier"><option value="auto">نامشخص / انتخاب خودکار</option><option value="mci">همراه اول</option><option value="irancell">ایرانسل</option><option value="rightel">رایتل</option><option value="wifi">وای‌فای</option></select><button class="primary" onclick="runDiagnostics()">بررسی همه پروفایل‌ها</button><button data-owner-only class="danger" onclick="repairDiagnostics()">تعمیر امن و راه‌اندازی مجدد</button></div><div id="diagnosticSummary" class="small" style="margin-top:12px">هنوز بررسی اجرا نشده است.</div><div id="diagnosticResults" class="diag-grid"></div><div class="small" style="margin-top:12px">گزارش‌های تست از صفحهٔ اشتراک بر اساس اپراتور جمع می‌شوند؛ پیشنهادها پس از رسیدن به حداقل ۳ گزارش نمایش داده می‌شوند.</div></section><section class="card" id="metricsCard" data-section-page="metrics"><div class="section-title">پایش زنده سرویس</div><div class="small">آمار منابع همین کانتینر و ترافیک ثبت‌شده؛ سرعت و پینگ واقعی اینترنت کاربر نیست.</div><div class="stats"><div class="card"><span>CPU</span><div class="num" id="metricCpu">—</div></div><div class="card"><span>RAM</span><div class="num" id="metricRam">—</div></div><div class="card"><span>دیسک</span><div class="num" id="metricDisk">—</div></div><div class="card"><span>سرعت ثبت‌شده</span><div class="num" id="metricSpeed">—</div></div><div class="card"><span>Load</span><div class="num" id="metricLoad">—</div></div><div class="card"><span>مصرف ثبت‌شده</span><div class="num" id="metricTraffic">—</div></div></div><div class="tools"><button onclick="loadMetrics()">به‌روزرسانی آمار</button></div><div id="profileChecks" class="small" style="margin-top:12px">بررسی هنوز اجرا نشده است. وضعیت مسیر HTTP با اتصال واقعی تونل متفاوت است.</div></section>
+</div><div class="small" data-i18n="settingsHelp">پروفایل‌های قابل ارائه در اشتراک و Xray را فعال یا غیرفعال کن.</div><div class="small" style="margin-top:8px">پروفایل‌های XHTTP با حالت‌های stream-up/stream-one و مسیرهای جایگزین آزمایشی‌اند؛ چون در آزمون تونل از درگاه HTTP/1.1 تایم‌اوت داشتند، پیش‌فرض خاموش‌اند. فقط برای آزمون دستی فعال‌شان کن.</div><div id="profileSettings" class="profile-grid"></div></section><section class="card" id="diagnosticsCard" data-section-page="diagnostics"><div class="section-title">عیب‌یابی هوشمند و پیشنهاد اتصال</div><div class="small">اعتبارسنجی Xray و Nginx، بررسی مسیرهای داخلی و پیشنهاد پروفایل بر پایهٔ گزارش واقعی کاربران هر اپراتور. این بررسی داخلی به‌تنهایی پینگ واقعی تونل را ثابت نمی‌کند.</div><div class="tools" style="margin-top:12px"><label class="small" for="diagnosticCarrier">اپراتور</label><select id="diagnosticCarrier"><option value="auto">نامشخص / انتخاب خودکار</option><option value="mci">همراه اول</option><option value="irancell">ایرانسل</option><option value="rightel">رایتل</option><option value="wifi">وای‌فای</option></select><button class="primary" onclick="runDiagnostics()">بررسی همه پروفایل‌ها</button><button data-owner-only class="danger" onclick="repairDiagnostics()">تعمیر امن و راه‌اندازی مجدد</button></div><div id="diagnosticSummary" class="small" style="margin-top:12px">هنوز بررسی اجرا نشده است.</div><div id="diagnosticResults" class="diag-grid"></div><div class="small" style="margin-top:12px">گزارش‌های تست از صفحهٔ اشتراک بر اساس اپراتور جمع می‌شوند؛ پیشنهادها پس از رسیدن به حداقل ۳ گزارش نمایش داده می‌شوند.</div></section><section class="card" id="metricsCard" data-section-page="metrics"><div class="section-title">پایش زنده سرویس</div><div class="small">آمار منابع همین کانتینر و ترافیک ثبت‌شده؛ سرعت و پینگ واقعی اینترنت کاربر نیست.</div><div class="stats"><div class="card"><span>CPU</span><div class="num" id="metricCpu">—</div></div><div class="card"><span>RAM</span><div class="num" id="metricRam">—</div></div><div class="card"><span>دیسک</span><div class="num" id="metricDisk">—</div></div><div class="card"><span>سرعت ثبت‌شده</span><div class="num" id="metricSpeed">—</div></div><div class="card"><span>Load</span><div class="num" id="metricLoad">—</div></div><div class="card"><span>مصرف ثبت‌شده</span><div class="num" id="metricTraffic">—</div></div></div><div class="tools"><button onclick="loadMetrics()">به‌روزرسانی آمار</button></div><div id="profileChecks" class="small" style="margin-top:12px">بررسی هنوز اجرا نشده است. وضعیت مسیر HTTP با اتصال واقعی تونل متفاوت است.</div></section>
 <section class="card" id="adminUsersCard" data-section-page="admins" data-owner-only><div class="section-title">مدیریت حساب‌های مدیر</div><div class="small">مدیرکل/مالک اصلی: حساب مالک پنل و مدیریت کامل تنظیمات. مدیر: مدیریت کاربران و سرویس‌ها و بخش‌های مجاز، بدون دسترسی به امکانات مالک. مشاهده‌گر: فقط مشاهده؛ ساخت، ویرایش، حذف و تغییر تنظیمات برای او مسدود است. مدیرکل از همین قسمت ساخته نمی‌شود.</div><div class="fields"><input id="adminUsername" maxlength="32" placeholder="نام کاربری"><input id="adminPassword" type="password" placeholder="رمز قوی، حداقل ۱۴ نویسه"><select id="adminRole"><option value="admin">مدیر</option><option value="viewer">مشاهده‌گر</option></select><button class="primary" onclick="createPanelAdmin()">ساخت حساب</button></div><div id="adminUsersList" style="margin-top:12px"></div></section>
 <section class="card" id="apiKeysCard" data-section-page="apikeys" data-owner-only><div class="section-title">مدیریت کلیدهای API پنل</div><div class="small">این صفحه برای ساخت، تعیین مجوز، تاریخ انقضا و لغو کلیدهای دسترسی برنامه‌های خارجی به API پنل است. «مستندات API» در منوی اصلی، راهنمای مسیرها و روش فراخوانی همین API است و مستندات کلید نمی‌سازد. این کلیدها با توکن ربات تلگرام از BotFather کاملاً جدا هستند. مقدار کامل کلید فقط یک بار نمایش داده می‌شود؛ آن را امن نگه دار و در GitHub قرار نده.</div><div class="fields"><input id="apiKeyName" maxlength="48" placeholder="نام کلید API"><select id="apiKeyExpiry"><option value="">بدون انقضا</option><option value="30">۳۰ روز</option><option value="90">۹۰ روز</option><option value="365">یک سال</option></select><button class="primary" onclick="createApiKey()">ساخت کلید API</button></div><div class="small" style="margin-top:8px">مجوزها: <label><input type="checkbox" class="apiScope" value="clients:read" checked> مشاهده کاربران</label> <label><input type="checkbox" class="apiScope" value="clients:write" checked> مدیریت کاربران</label> <label><input type="checkbox" class="apiScope" value="subscriptions:read" checked> لینک اشتراک</label> <label><input type="checkbox" class="apiScope" value="metrics:read" checked> آمار</label></div><div id="apiKeysList" style="margin-top:12px"></div><a class="button-link" href="/api-docs" target="_blank" rel="noopener">مستندات تعاملی API ↗</a><div class="small">GET/POST /api/v1/clients · PATCH/DELETE /api/v1/clients/{id} · GET /api/v1/system/metrics</div></section>
 <section class="card" id="salesBotCard" data-section-page="salesbot" data-owner-only>
@@ -1091,7 +1068,7 @@ function setClientPage(delta){const term=(document.getElementById('search')?.val
 async function copyClientSub(id,button){const before=button.innerHTML;try{const d=await api('/api/clients/'+id+'/subscription');const url=d.subscription_url||d.url||d.page_url;await navigator.clipboard.writeText(url);button.classList.add('copied');button.innerHTML='✓';button.title='کپی شد';setTimeout(()=>{button.classList.remove('copied');button.innerHTML=before;button.title='کپی لینک اشتراک'},1200)}catch(e){if(e.name==='NotAllowedError'){sub(id)}else alert(tr('subscriptionError')+e.message)}}
 function renderSettings(profiles){
  const labels={ws:'profileWs',httpupgrade:'profileUpgrade',xhttp_auto:'profileXhttpAuto',xhttp_packet_up:'profileXhttpPacket'};
- document.getElementById('profileSettings').innerHTML=(profiles||[]).map(p=>'<article class="profile-setting profile-capacity-setting"><label class="profile-capacity-head"><input type="checkbox" data-profile="'+esc(p.key)+'" '+(p.enabled?'checked':'')+' onchange="setProfile(this.dataset.profile,this.checked)"><span>'+esc(tr(labels[p.key]||p.label))+'</span></label><label class="profile-capacity-limit"><span>سقف حساب‌ها (۰ = نامحدود)</span><input type="number" min="0" max="100000" step="1" inputmode="numeric" data-profile="'+esc(p.key)+'" value="'+Number(p.max_clients||0)+'" aria-label="سقف حساب برای '+esc(p.label)+'" onchange="setProfileCapacity(this.dataset.profile,this.value)"></label><small class="profile-capacity-count">اختصاص‌یافته: '+Number(p.assigned_clients||0)+' حساب</small></article>').join('');
+ document.getElementById('profileSettings').innerHTML=(profiles||[]).map(p=>'<article class="profile-setting"><label><input type="checkbox" data-profile="'+esc(p.key)+'" '+(p.enabled?'checked':'')+' onchange="setProfile(this.dataset.profile,this.checked)"><span>'+esc(tr(labels[p.key]||p.label))+'</span></label></article>').join('');
 }
 
 function renderProtocolCatalog(profiles){
@@ -1107,7 +1084,6 @@ async function loadReports(){const summary=document.getElementById('reportSummar
 function renderClientProfileChoices(profiles){const el=document.getElementById('clientProfileChoices');if(!el)return;el.innerHTML=(profiles||[]).map(p=>'<label class="profile-setting" title="'+esc(p.label)+'"><input type="checkbox" name="clientProfile" value="'+esc(p.key)+'" '+(p.enabled?'checked':'')+(p.enabled?'':' disabled')+'><span>'+esc(p.label)+(p.enabled?'':' · غیرفعال')+'</span><span class="help-dot" title="این گزینه فقط همین پروفایل را برای این سرویس فعال می‌کند؛ پروفایل‌های خاموش سراسری قابل انتخاب نیستند.">؟</span></label>').join('')}
 
 async function setProfile(key,enabled){try{const d=await api('/api/settings/profiles',{method:'PATCH',body:JSON.stringify({profiles:{[key]:enabled}})});renderSettings(d.profiles);renderProtocolCatalog(d.profiles);renderClientProfileChoices(d.profiles);await load()}catch(e){alert(e.message);await load()}}
-async function setProfileCapacity(key,value){const maximum=Number(value);if(!Number.isInteger(maximum)||maximum<0||maximum>100000){alert('سقف باید عدد صحیح بین ۰ تا ۱۰۰٬۰۰۰ باشد.');await loadProtocolCatalog();return}try{const d=await api('/api/settings/profiles',{method:'PATCH',body:JSON.stringify({max_clients:{[key]:maximum}})});renderSettings(d.profiles);renderProtocolCatalog(d.profiles)}catch(e){alert('ذخیره سقف حساب‌ها ناموفق بود: '+e.message);await loadProtocolCatalog()}}
 let editingProfileClientId='';
 async function editClientProfiles(id){const c=allClients.find(x=>x.id===id);if(!c)return;editingProfileClientId=id;document.getElementById('profilesClientName').textContent=c.name;try{const d=await api('/api/settings');let selected=null;try{selected=c.profile_keys?JSON.parse(c.profile_keys):null}catch(e){}document.getElementById('editClientProfileChoices').innerHTML=(d.profiles||[]).map(p=>'<label class="profile-setting"><input type="checkbox" name="editClientProfile" value="'+esc(p.key)+'" '+((selected===null?p.enabled:selected.includes(p.key))&&p.enabled?'checked':'')+(p.enabled?'':' disabled')+'><span>'+esc(p.label)+(p.enabled?'':' · غیرفعال')+'</span><span class="help-dot" title="این پروفایل برای همین سرویس فعال یا غیرفعال می‌شود.">؟</span></label>').join('');document.getElementById('profilesDialog').showModal()}catch(e){alert('دریافت پروفایل‌ها ناموفق بود: '+e.message)}}
 async function saveClientProfiles(){const profiles=[...document.querySelectorAll('input[name="editClientProfile"]:checked')].map(x=>x.value);if(!profiles.length){alert('حداقل یک پروفایل فعال را انتخاب کن.');return}try{await api('/api/clients/'+editingProfileClientId,{method:'PATCH',body:JSON.stringify({profiles})});document.getElementById('profilesDialog').close();await load()}catch(e){alert('ذخیرهٔ پروفایل‌ها ناموفق بود: '+e.message)}}
@@ -1745,11 +1721,6 @@ html[data-abyss-theme] body .sidebar .nav-item.active{background:var(--ab-glow)!
 .sidebar-maker{margin-top:auto;padding:14px 9px 2px;border-top:1px solid var(--ab-line);color:var(--ab-muted);font-size:10px;line-height:1.8;text-align:center}
 .sidebar-maker b{display:block;color:var(--ab-text);font-size:11px;letter-spacing:.08em}.sidebar-maker small{display:block;letter-spacing:.22em;font-size:9px}
 .sidebar-account-caption,.sidebar-quick-caption{margin-top:12px!important}
-.profile-capacity-note{margin:8px 0 12px;padding:10px 12px;border:1px solid var(--ab-line);border-radius:11px;background:var(--ab-glass);line-height:1.9}
-.profile-capacity-setting{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(125px,.75fr);gap:8px 12px;align-items:center;min-width:0}
-.profile-capacity-head{display:flex;align-items:center;gap:9px;min-width:0}.profile-capacity-head input{flex:0 0 18px;width:18px;height:18px}.profile-capacity-head span{overflow-wrap:anywhere}
-.profile-capacity-limit{display:grid;gap:4px;min-width:0;color:var(--ab-muted);font-size:10px}.profile-capacity-limit input{width:100%;min-width:0}
-.profile-capacity-count{grid-column:1/-1;color:var(--ab-muted);font-size:10px}
 .sales-bot-guide{display:grid;gap:8px;margin:12px 0 18px;padding:13px 15px;border:1px solid var(--ab-line);border-radius:13px;background:var(--ab-glass);line-height:1.9}
 .sales-bot-guide p{margin:0;font-size:12px;color:var(--ab-text);overflow-wrap:anywhere}
 .sales-bot-guide code{display:inline-block;direction:ltr;unicode-bidi:isolate;padding:2px 6px;border:1px solid var(--ab-line);border-radius:6px;background:var(--ab-input);font-size:11px}
@@ -1770,8 +1741,6 @@ html[data-abyss-theme] body .sidebar .nav-item.active{background:var(--ab-glow)!
  html body .workspace #clients .clients-table .actions .client-action span:last-child{display:inline!important;font-size:10px!important}
  html body main.app-shell .workspace .clients-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
  html body main.app-shell .workspace #clientDetailsPanel{grid-row:2!important;margin-top:0!important}
- html body main.app-shell .workspace .profile-capacity-setting{grid-template-columns:minmax(0,1fr)!important}
- html body main.app-shell .workspace .profile-capacity-limit{grid-template-columns:1fr minmax(90px,.8fr);align-items:center}
  html body main.app-shell .workspace .sales-bot-guide{padding:11px!important}
 }
 @media(min-width:701px) and (max-width:1150px){
@@ -4486,55 +4455,45 @@ async def dismiss_telegram_support_prompt(r:Request):
 @app.get("/api/settings")
 async def read_settings(r:Request):
     require_admin(r)
-    with db() as c:
-        flags,limits,counts=profile_capacity_state(c)
+    flags=get_profile_flags()
     return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],
         "protocol":p.get("protocol","vless"),"network":p.get("network","—"),
         "path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),
-        "experimental":bool(p.get("experimental",False)),
-        "max_clients":limits[p["key"]],"assigned_clients":counts[p["key"]]} for p in PROFILES]}
+        "experimental":bool(p.get("experimental",False))} for p in PROFILES]}
 
 @app.patch("/api/settings/profiles")
 async def update_profile_settings(r:Request):
     require_role(r,"owner","admin"); require_csrf(r); body=await r.json()
-    if not isinstance(body,dict) or not body or set(body)-{"profiles","max_clients"}:
-        raise HTTPException(422,"Provide profile flags and/or account limits only")
-    profiles=body.get("profiles",{}); limits=body.get("max_clients",{}); keys={p["key"] for p in PROFILES}
+    if not isinstance(body,dict) or not body or set(body)-{"profiles"}:
+        raise HTTPException(422,"Provide profile flags only")
+    profiles=body.get("profiles",{}); keys={p["key"] for p in PROFILES}
     if not isinstance(profiles,dict) or set(profiles)-keys or any(not isinstance(v,bool) for v in profiles.values()):
         raise HTTPException(422,"profiles must contain supported profile keys and boolean values")
-    if not isinstance(limits,dict) or set(limits)-keys or any(not isinstance(v,int) or isinstance(v,bool) or not 0<=v<=100000 for v in limits.values()):
-        raise HTTPException(422,"max_clients must contain whole numbers from 0 to 100000")
-    if not profiles and not limits: raise HTTPException(422,"No profile setting was provided")
+    if not profiles: raise HTTPException(422,"No profile setting was provided")
     current=get_profile_flags(); updated={**current,**profiles}
-    if profiles and not any(updated.values()): raise HTTPException(422,"At least one connection profile must remain enabled")
+    if not any(updated.values()): raise HTTPException(422,"At least one connection profile must remain enabled")
     previous={}
     with db() as c:
         for key,value in profiles.items():
             setting="profile:"+key; row=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()
             previous[setting]=row["value"] if row else None
             c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(setting,"1" if value else "0"))
-        for key,value in limits.items():
-            setting="profile_max_clients:"+key; row=c.execute("SELECT value FROM settings WHERE key=?",(setting,)).fetchone()
-            previous[setting]=row["value"] if row else None
-            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(setting,str(value)))
-    if profiles:
+    try: await start_xray()
+    except Exception as e:
+        with db() as c:
+            for setting,value in previous.items():
+                if value is None: c.execute("DELETE FROM settings WHERE key=?",(setting,))
+                else: c.execute("UPDATE settings SET value=? WHERE key=?",(value,setting))
         try: await start_xray()
-        except Exception as e:
-            with db() as c:
-                for setting,value in previous.items():
-                    if value is None: c.execute("DELETE FROM settings WHERE key=?",(setting,))
-                    else: c.execute("UPDATE settings SET value=? WHERE key=?",(value,setting))
-            try: await start_xray()
-            except Exception as restore_error: event("ERROR",f"Xray recovery after failed profile update also failed: {restore_error}")
-            event("ERROR",f"Profile update rolled back because Xray update failed: {e}")
-            raise HTTPException(503,"Profile settings were not saved because Xray could not apply the configuration")
-    event("INFO","Updated connection profiles and/or per-profile account capacity.")
-    with db() as c: flags,capacity,counts=profile_capacity_state(c)
+        except Exception as restore_error: event("ERROR",f"Xray recovery after failed profile update also failed: {restore_error}")
+        event("ERROR",f"Profile update rolled back because Xray update failed: {e}")
+        raise HTTPException(503,"Profile settings were not saved because Xray could not apply the configuration")
+    event("INFO","Updated enabled connection profiles.")
+    flags=get_profile_flags()
     return {"profiles":[{"key":p["key"],"label":p["label"],"enabled":flags[p["key"]],
         "protocol":p.get("protocol","vless"),"network":p.get("network","—"),
         "path":p.get("path","—"),"mode":p.get("mode"),"port":p.get("port"),
-        "experimental":bool(p.get("experimental",False)),
-        "max_clients":capacity[p["key"]],"assigned_clients":counts[p["key"]]} for p in PROFILES]}
+        "experimental":bool(p.get("experimental",False))} for p in PROFILES]}
 
 @app.post("/api/clients")
 async def create_client(r:Request):
@@ -4553,15 +4512,8 @@ async def create_client(r:Request):
         raise HTTPException(422,"Resellers must assign a finite quota to every client")
     cid,uid,token=str(uuid.uuid4()),str(uuid.uuid4()),secrets.token_urlsafe(32)
     with db() as c:
-        # Serialize quota and profile capacity checks with the client insert.
+        # Serialize reseller quota allocation with the client insert.
         c.execute("BEGIN IMMEDIATE")
-        active_flags,capacity,assigned=profile_capacity_state(c)
-        capacity_profiles=selected_profiles if selected_profiles is not None else [key for key,enabled in active_flags.items() if enabled]
-        profile_labels={p["key"]:p["label"] for p in PROFILES}
-        for profile_key in capacity_profiles:
-            maximum=capacity.get(profile_key,0)
-            if maximum and assigned.get(profile_key,0)>=maximum:
-                raise HTTPException(409,f"{profile_labels.get(profile_key,profile_key)} is at capacity ({assigned.get(profile_key,0)}/{maximum} accounts)")
         if owner is not None:
             assert_reseller_chain_enabled(c,owner)
             parent=c.execute("SELECT quota_bytes FROM resellers WHERE id=?",(owner,)).fetchone()
@@ -4602,13 +4554,6 @@ async def update_client(cid:str,r:Request):
         if not row: raise HTTPException(404,"Client not found")
         previous=dict(row)
         updates={}
-        if "profiles" in b:
-            active_flags,capacity,assigned=profile_capacity_state(c,exclude_client_id=cid)
-            profile_labels={p["key"]:p["label"] for p in PROFILES}
-            for profile_key in b["profiles"]:
-                maximum=capacity.get(profile_key,0)
-                if maximum and assigned.get(profile_key,0)>=maximum:
-                    raise HTTPException(409,f"{profile_labels.get(profile_key,profile_key)} is at capacity ({assigned.get(profile_key,0)}/{maximum} accounts)")
         if "enabled" in b: updates["enabled"]=int(b["enabled"])
         if "name" in b: updates["name"]=b["name"]
         if "note" in b: updates["note"]=b["note"].strip()
