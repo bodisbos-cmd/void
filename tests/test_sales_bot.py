@@ -812,7 +812,7 @@ def test_sales_bot_menu_labels_and_faq_are_configurable(runtime):
         "support": "🆘 ارتباط با ما",
         "faq": "❔ راهنمای مشتری",
     }
-    faq = "راهنمای اختصاصی فروشگاه\\n\\nبرای خرید از دکمهٔ خرید استفاده کن."
+    faq = "راهنمای اختصاصی فروشگاه\n\nبرای خرید از دکمهٔ خرید استفاده کن."
     saved = runtime.put(
         "/api/sales-bot/settings",
         json={
@@ -829,6 +829,7 @@ def test_sales_bot_menu_labels_and_faq_are_configurable(runtime):
     settings = runtime.get("/api/sales-bot/settings").json()
     assert settings["menu_labels"] == labels
     assert settings["faq_text"] == faq
+    assert faq.splitlines() == ["راهنمای اختصاصی فروشگاه", "", "برای خرید از دکمهٔ خرید استفاده کن."]
     keyboard = sales_bot._keyboard(panel)["keyboard"]
     assert [[button["text"] for button in row] for row in keyboard] == [
         [labels["buy"], labels["services"]],
@@ -844,7 +845,7 @@ def test_sales_bot_faq_button_and_command_use_custom_faq_text(runtime, monkeypat
     labels = dict(sales_bot.DEFAULT_MENU_LABELS)
     labels["faq"] = "❔ راهنمای اختصاصی"
     sales_bot._set_setting(panel, "sales_bot_menu_labels", __import__("json").dumps(labels, ensure_ascii=False))
-    faq = "راهنمای سفارشی مشتری\\nخط دوم راهنما"
+    faq = "راهنمای سفارشی مشتری\nخط دوم راهنما"
     sales_bot._set_setting(panel, "sales_bot_faq_text", faq)
     sent = []
 
@@ -859,6 +860,7 @@ def test_sales_bot_faq_button_and_command_use_custom_faq_text(runtime, monkeypat
          "from": {"id": 123456789, "first_name": "Customer"}, "text": "❔ راهنمای اختصاصی"},
     ))
     faq_message = next(payload for method, payload in sent if method == "sendMessage" and payload.get("text") == faq)
+    assert faq_message["text"].splitlines() == ["راهنمای سفارشی مشتری", "خط دوم راهنما"]
     assert faq_message["reply_markup"]["keyboard"][-1][-1]["text"] == "❔ راهنمای اختصاصی"
 
     sent.clear()
