@@ -1212,7 +1212,7 @@ jobs:
                   raise SystemExit("The menu panel cannot scroll through every item while the fixed drawer frame stays in place: " + repr(nav_accessibility))
               mobile.evaluate("const s=document.querySelector('#sidebar>.sidebar-scroll-content');s.scrollTop=Math.round(s.scrollHeight/2)")
               capture_screenshot(mobile, out / "10-mobile-menu-middle.png", full_page=False)
-              drawer_bottom = mobile.evaluate(r"""() => {
+              drawer_bottom = mobile.evaluate(r"""async () => {
                 const sidebar=document.getElementById('sidebar'),
                   scrollContent=sidebar.querySelector(':scope>.sidebar-scroll-content'),
                   nav=scrollContent.querySelector('.side-nav'),links=scrollContent.querySelector('.abyss-utility-links'),
@@ -1220,14 +1220,19 @@ jobs:
                   maker=scrollContent.querySelector('.sidebar-maker'),header=sidebar.querySelector(':scope>.side-brand'),
                   headerTopBefore=header.getBoundingClientRect().top;
                 scrollContent.scrollTop=scrollContent.scrollHeight;
+                await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
                 const inside=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=scrollContent.getBoundingClientRect();return r.top>=s.top-1&&r.bottom<=s.bottom+1&&r.left>=s.left-1&&r.right<=s.right+1};
+                const navItems=[...nav.querySelectorAll('.nav-item')].filter(e=>getComputedStyle(e).display!=='none');
+                const sr=scrollContent.getBoundingClientRect();
+                const clippedNavItems=navItems.filter(e=>{const r=e.getBoundingClientRect();return (r.top<sr.top-1&&r.bottom>sr.top+1)||(r.top<sr.bottom-1&&r.bottom>sr.bottom+1)}).map(e=>e.textContent.trim());
                 const lastNav=nav.querySelector('.nav-item:last-child'),
                   headerStyle=getComputedStyle(header),hr=header.getBoundingClientRect(),
-                  sr=scrollContent.getBoundingClientRect(),sidebarRect=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
+                  sidebarRect=sidebar.getBoundingClientRect(),lr=lastNav?.getBoundingClientRect();
                 return {scrollTop:scrollContent.scrollTop,scrollHeight:scrollContent.scrollHeight,clientHeight:scrollContent.clientHeight,
                   reachedEnd:scrollContent.scrollTop+scrollContent.clientHeight>=scrollContent.scrollHeight-2,
                   footerVisible:inside(actions)&&inside(links)&&inside(account)&&inside(maker),
                   lastNavVisible:!!lr&&lr.top>=sr.top-1&&lr.bottom<=sr.bottom+1,
+                  clippedNavItems,
                   visibleProjectLinks:[...(links?.querySelectorAll('a')||[])].filter(e=>inside(e)&&getComputedStyle(e).visibility!=='hidden').length,
                   headerPosition:headerStyle.position,headerSeparated:hr.bottom<=sr.top+1,
                   headerPinned:Math.abs(hr.top-headerTopBefore)<1,
