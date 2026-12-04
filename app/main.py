@@ -4880,10 +4880,10 @@ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
   min-height:52px!important;margin:0 0 5px!important;padding:7px 34px 8px 9px!important
  }
  html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
-  flex:1 1 0%!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important
+  flex:1 1 0%!important;min-height:0!important;overflow-x:hidden!important;overflow-y:auto!important;padding-top:8px!important;scroll-snap-type:none!important;scroll-padding-block:0!important;scroll-behavior:auto!important
  }
  html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-caption.side-caption-top{
-  display:block!important;margin-top:3px!important
+  display:block!important;position:relative!important;top:auto!important;transform:none!important;margin:0 0 5px!important;padding:4px 5px!important;line-height:1.5!important
  }
  html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{
   min-height:38px!important;padding:8px 9px!important;font-size:11.5px!important
@@ -4973,19 +4973,13 @@ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
   font-size:9px!important;padding-inline:3px!important
  }
 }
-/* Avoid leaving a menu row sliced at the edge after a finger scroll. The single
-   scroll surface snaps gently to complete navigation/section starts, never nested panes. */
+/* Do not snap section starts against the scrollport edge: it can shift the
+   first label underneath the fixed brand and leave it visibly sliced. */
 html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
- scroll-snap-type:y proximity!important;scroll-padding-block:8px!important
+ scroll-snap-type:none!important;scroll-padding-block:0!important;scroll-behavior:auto!important
 }
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item,
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links,
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-caption,
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge,
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-caption,
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions,
-html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{
- scroll-snap-align:start!important;scroll-margin-block:8px!important
+html body main.app-shell>aside.sidebar>.sidebar-scroll-content>*{
+ scroll-snap-align:none!important;scroll-margin-block:0!important
 }
 @media(prefers-reduced-motion:reduce){
  html body main.app-shell>aside.sidebar,html body main.app-shell>aside.sidebar>.sidebar-scroll-content{
