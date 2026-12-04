@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/void-header-core.svg" alt="Void" width="100%">
+<img src="docs/assets/void-header-original.svg" alt="Void" width="100%">
 
 # Void
 
