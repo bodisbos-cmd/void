@@ -1112,9 +1112,11 @@ def test_sales_bot_display_name_is_saved_and_used_in_welcome(runtime):
     settings = runtime.get("/api/sales-bot/settings").json()
     assert settings["bot_display_name"] == "Abyss Store"
     assert "{bot_name}" in settings["welcome_message"]
-    assert sales_bot._welcome_text(panel, "Armin").startswith(
-        "سلام Armin 👋\\nبه Abyss Store خوش آمدی."
-    )
+    welcome = sales_bot._welcome_text(panel, "Armin")
+    assert welcome.splitlines()[:2] == [
+        "سلام Armin 👋",
+        "به Abyss Store خوش آمدی.",
+    ]
 
 
 def test_telegram_profile_sync_sets_custom_name_and_renders_name_placeholders(runtime, monkeypatch):
