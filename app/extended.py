@@ -470,6 +470,27 @@ def install_extended(app, namespace):
         results=await asyncio.gather(*(asyncio.to_thread(_probe_profile,profile,diagnostic_base_url) for profile in profiles))
         return {"checks":results,"note":"سه نمونه از سمت سرور اندازه‌گیری می‌شود. مقدار میانه، تخمین تأخیر مسیر عمومی همین سرور است؛ پینگ دستگاه یا سرعت کامل تونل نیست."}
 
+    @app.get("/api/system/health")
+    async def system_health(request:Request):
+        """Fast dashboard status: do not run the full multi-profile route diagnostics here."""
+        _admin(request,p)
+        proc=_global(p,"xray_proc")
+        installed=Path(str(_global(p,"XRAY_BIN") or "")).is_file()
+        running=bool(proc and proc.poll() is None)
+        nginx_probe=await asyncio.to_thread(_nginx_config_test)
+        # A successful authenticated request plus SELECT 1 verifies the dashboard DB path.
+        with p.db() as c:
+            c.execute("SELECT 1").fetchone()
+        return {
+            "nginx_installed":bool(nginx_probe["installed"]),
+            "nginx_ok":nginx_probe["ok"],
+            "nginx_error":nginx_probe["error"],
+            "xray_installed":installed,
+            "xray_running":running,
+            "database_ok":True,
+            "panel_ok":True,
+        }
+
     @app.get("/api/system/diagnostics")
     async def system_diagnostics(request:Request, carrier:str="mci"):
         _admin(request,p)
