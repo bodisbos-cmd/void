@@ -662,7 +662,7 @@ def test_telegram_command_menu_and_profile_are_synced(runtime, monkeypatch):
     assert methods["setMyDescription"]["description"] == "توضیح آزمایشی فروشگاه"
     assert methods["setMyShortDescription"]["short_description"] == "فروشگاه آزمایشی"
     commands = {item["command"]: item["description"] for item in methods["setMyCommands"]["commands"]}
-    assert set(commands) >= {"start", "buy", "services", "wallet", "referral", "support", "help", "myid"}
+    assert set(commands) >= {"start", "buy", "services", "wallet", "referral", "support", "help", "faq", "myid"}
     assert all(commands[name] for name in commands)
 
 
@@ -799,3 +799,72 @@ def test_sales_bot_requires_owner_when_admin_roles_are_configured(runtime):
         headers={"X-CSRF-Token": csrf},
     )
     assert response.status_code == 422
+
+
+def test_sales_bot_menu_labels_and_faq_are_configurable(runtime):
+    csrf = _admin_csrf(runtime)
+    token = "123456789:" + "A" * 35
+    labels = {
+        "buy": "🛍 خرید",
+        "services": "📦 سرویس‌های من",
+        "wallet": "💰 موجودی",
+        "referral": "👥 دعوت",
+        "support": "🆘 ارتباط با ما",
+        "faq": "❔ راهنمای مشتری",
+    }
+    faq = "راهنمای اختصاصی فروشگاه\\n\\nبرای خرید از دکمهٔ خرید استفاده کن."
+    saved = runtime.put(
+        "/api/sales-bot/settings",
+        json={
+            "token": token,
+            "admin_telegram_id": "123456789",
+            "admin_roles": "123456789=owner",
+            "menu_labels": labels,
+            "faq_text": faq,
+            "plans": [],
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert saved.status_code == 200, saved.text
+    settings = runtime.get("/api/sales-bot/settings").json()
+    assert settings["menu_labels"] == labels
+    assert settings["faq_text"] == faq
+    keyboard = sales_bot._keyboard(panel)["keyboard"]
+    assert [[button["text"] for button in row] for row in keyboard] == [
+        [labels["buy"], labels["services"]],
+        [labels["wallet"], labels["referral"]],
+        [labels["support"], labels["faq"]],
+    ]
+
+
+def test_sales_bot_faq_button_and_command_use_custom_faq_text(runtime, monkeypatch):
+    _new_user()
+    sales_bot._set_setting(panel, "sales_bot_admin_id", "987654321")
+    sales_bot._set_setting(panel, "sales_bot_admin_roles", '{"987654321":"owner"}')
+    labels = dict(sales_bot.DEFAULT_MENU_LABELS)
+    labels["faq"] = "❔ راهنمای اختصاصی"
+    sales_bot._set_setting(panel, "sales_bot_menu_labels", __import__("json").dumps(labels, ensure_ascii=False))
+    faq = "راهنمای سفارشی مشتری\\nخط دوم راهنما"
+    sales_bot._set_setting(panel, "sales_bot_faq_text", faq)
+    sent = []
+
+    async def fake_send(token, method, payload):
+        sent.append((method, dict(payload)))
+        return {"ok": True}
+
+    monkeypatch.setattr(sales_bot, "_send", fake_send)
+    asyncio.run(sales_bot._handle_message(
+        panel, "synthetic-test-token",
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Customer"}, "text": "❔ راهنمای اختصاصی"},
+    ))
+    faq_message = next(payload for method, payload in sent if method == "sendMessage" and payload.get("text") == faq)
+    assert faq_message["reply_markup"]["keyboard"][-1][-1]["text"] == "❔ راهنمای اختصاصی"
+
+    sent.clear()
+    asyncio.run(sales_bot._handle_message(
+        panel, "synthetic-test-token",
+        {"chat": {"id": 123456789, "type": "private"},
+         "from": {"id": 123456789, "first_name": "Customer"}, "text": "/faq@void_test_bot"},
+    ))
+    assert any(payload.get("text") == faq for method, payload in sent if method == "sendMessage")
