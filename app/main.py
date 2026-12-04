@@ -4647,7 +4647,12 @@ html[data-abyss-theme="angel"]{
 }
 html[data-abyss-theme="paper"]{
  --ab-bg:#e6e9ec!important;--ab-panel:rgba(245,247,248,.99)!important;
- --ab-line:rgba(54,66,79,.22)/* Telegram sales-bot forms and actions: one readable flow across phone and tablet widths. */
+ --ab-line:rgba(54,66,79,.22)!important;--ab-accent:#4f6171!important;
+ --ab-accent-hi:#344453!important;--ab-text:#252e37!important;--ab-muted:#56616d!important;
+ --ab-glass:rgba(58,73,88,.045)!important;--ab-glow:rgba(91,106,122,.045)!important;
+ --ab-input:#f7f8f9!important;color-scheme:light
+}
+/* Telegram sales-bot forms and actions: one readable flow across phone and tablet widths. */
 #salesBotCard #salesBotActionBar{
  display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;
  margin:12px 0 18px!important;padding:9px!important;border:1px solid var(--ab-line)!important;
@@ -4666,9 +4671,10 @@ html[data-abyss-theme="paper"]{
 #salesBotCard label.field>small{display:block!important;min-width:0!important;line-height:1.7!important;overflow-wrap:anywhere!important}
 #salesBotCard input,#salesBotCard textarea,#salesBotCard select{box-sizing:border-box!important;max-width:100%!important;min-width:0!important;font-size:13px!important;line-height:1.7!important}
 #salesBotCard button{
- box-sizing:border-box!important;min-width:0!important;max-width:100%!important;min-height:44px!important;
- padding:9px 12px!important;border-radius:11px!important;font-size:12px!important;font-weight:700!important;
- line-height:1.4!important;white-space:normal!important;overflow-wrap:anywhere!important
+ box-sizing:border-box!important;min-width:0!important;max-width:100%!important;
+ min-height:56px!important;height:auto!important;transform:none!important;zoom:1!important;
+ padding:11px 13px!important;border-radius:11px!important;font-size:13px!important;font-weight:700!important;
+ line-height:1.45!important;white-space:normal!important;overflow-wrap:anywhere!important
 }
 #salesBotCard #salesBotActionBar button.sales-bot-test-button,#salesBotCard .sales-bot-refresh-payments{
  background:linear-gradient(145deg,rgba(120,126,136,.22),rgba(55,59,66,.16))!important;
@@ -4700,10 +4706,10 @@ html[data-abyss-theme="paper"]{
  #salesBotCard .sales-bot-payment-row{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
  #salesBotCard .sales-bot-payment-row .sales-bot-payment-state{grid-column:1!important}
  #salesBotCard #salesBotActionBar{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:9px!important;padding:10px!important;align-items:stretch!important}
- #salesBotCard #salesBotActionBar button{display:flex!important;width:100%!important;min-width:0!important;min-height:48px!important;align-items:center!important;justify-content:center!important;text-align:center!important;font-size:13px!important;padding:11px 12px!important}
+ #salesBotCard #salesBotActionBar button{display:flex!important;width:100%!important;min-width:0!important;min-height:56px!important;height:auto!important;align-items:center!important;justify-content:center!important;text-align:center!important;font-size:13px!important;padding:12px 13px!important}
  #salesBotCard #salesBotActionStatus{grid-column:1!important;min-width:0!important;text-align:center!important}
  #salesBotCard .sales-bot-plan-actions,#salesBotCard .sales-bot-payment-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important}
- #salesBotCard .sales-bot-plan-actions button,#salesBotCard .sales-bot-payment-actions button{width:100%!important;min-width:0!important;min-height:46px!important}
+ #salesBotCard .sales-bot-plan-actions button,#salesBotCard .sales-bot-payment-actions button{width:100%!important;min-width:0!important;min-height:54px!important;height:auto!important}
  #salesBotCard .sales-bot-guide,#salesBotCard .sales-bot-panel-section{padding:12px!important;gap:10px!important;margin:10px 0 14px!important}
  #salesBotCard .sales-bot-steps li{padding:10px!important}
  #salesBotCard .sales-bot-plan input,#salesBotCard .sales-bot-plan select,
