@@ -791,7 +791,7 @@ async def _handle_message(panel, token: str, message: dict) -> None:
             try:
                 await _send(token, "sendMessage", {
                     "chat_id": admin_id,
-                    "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\\n\\n{body}",
+                    "text": f"پیام پشتیبانی جدید\\nکاربر: {first_name} (@{username})\\nشناسه: {telegram_id}\n\n{body}",
                     "reply_markup": {"inline_keyboard": [[{"text": "پاسخ به کاربر", "callback_data": "support:reply:" + telegram_id}]]},
                 })
             except Exception as exc:
@@ -907,9 +907,9 @@ async def _handle_callback(panel, token: str, callback: dict) -> None:
         card_number = _setting(panel, "sales_bot_payment_card_number", "").strip()
         card_holder = _setting(panel, "sales_bot_payment_card_holder", "").strip()
         if card_number:
-            payment_info = (payment_info + "\\n\\n" if payment_info else "") + "شماره کارت: " + card_number
+            payment_info = (payment_info + "\n\n" if payment_info else "") + "شماره کارت: " + card_number
         if card_holder:
-            payment_info += "\\nبه نام: " + card_holder
+            payment_info += "\nبه نام: " + card_holder
         if not payment_info:
             with panel.db() as conn:
                 conn.execute("DELETE FROM sales_bot_payments WHERE id=?", (payment_id,))
