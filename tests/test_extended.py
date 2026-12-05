@@ -5,8 +5,9 @@ import os
 import re
 import sys
 import http.client
+import hashlib
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["DATA_DIR"] = "/tmp/abyss-panel-extended-test-import"
@@ -409,6 +410,95 @@ def test_all_protocol_profiles_generate_distinct_valid_uri_schemes(client):
     assert len({x["port"] for x in inbound}) == 9
     for item in inbound:
         assert item["streamSettings"]["network"] in {"ws", "httpupgrade", "xhttp"}
+
+    # Validate the exported subscription itself against the actual Xray config.
+    # These checks catch a valid-looking URI that points to the wrong listener,
+    # uses the wrong transport/path, or carries a mismatched client credential.
+    client_uuid = next(row["client_uuid"] for row in panel.get_clients(True) if row["id"] == cid)
+    profiles_by_key = {profile["key"]: profile for profile in panel.PROFILES}
+    expected_host = urlsplit(info["url"]).hostname
+    inbounds_by_tag = {item["tag"]: item for item in config["inbounds"]}
+    uri_keys = set()
+    for link in decoded:
+        if link.startswith("vmess://"):
+            vmess = json.loads(base64.b64decode(link[len("vmess://"):]))
+            key = "vmess_ws"
+            scheme = "vmess"
+            host = vmess["add"]
+            path = vmess["path"]
+            network = vmess["net"]
+            mode = None
+            assert vmess["id"] == client_uuid
+            assert vmess["port"] == "443"
+            assert vmess["tls"] == "tls"
+            assert vmess["host"] == expected_host
+            assert vmess["sni"] == expected_host
+        elif link.startswith("ss://"):
+            parsed = urlsplit(link)
+            plugin = parse_qs(parsed.query).get("plugin", [None])[0]
+            assert plugin, link
+            plugin_parts = plugin.split(";")
+            plugin_settings = {}
+            for part in plugin_parts[1:]:
+                field, separator, value = part.partition("=")
+                if separator:
+                    plugin_settings[field] = value
+            key = "ss_ws"
+            scheme = "shadowsocks"
+            host = parsed.hostname
+            path = plugin_settings.get("path")
+            network = "ws"
+            mode = None
+            expected_user_password = base64.b64encode(
+                hashlib.sha256(client_uuid.encode()).digest()[:16]
+            ).decode()
+            expected_combined_password = panel.get_ss2022_server_password() + ":" + expected_user_password
+            assert parsed.port == 443
+            assert parsed.username == "2022-blake3-aes-128-gcm"
+            assert unquote(parsed.password or "") == expected_combined_password
+            assert plugin_parts[0] == "v2ray-plugin"
+            assert "tls" in plugin_parts
+            assert plugin_settings.get("host") == expected_host
+        else:
+            parsed = urlsplit(link)
+            query = parse_qs(parsed.query)
+            path = query["path"][0]
+            network = query["type"][0]
+            mode = query.get("mode", [None])[0]
+            key = next(profile["key"] for profile in panel.PROFILES if profile["path"] == path)
+            scheme = parsed.scheme
+            host = parsed.hostname
+            assert parsed.port == 443
+            assert parsed.username == client_uuid
+            assert query["security"] == ["tls"]
+            assert query["sni"] == [expected_host]
+            assert query["host"] == [expected_host]
+            if scheme == "vless":
+                assert query["encryption"] == ["none"]
+        profile = profiles_by_key[key]
+        assert host == expected_host
+        assert path == profile["path"]
+        assert network == profile["network"]
+        assert mode == profile["mode"]
+        assert scheme == profile.get("protocol", "vless")
+        inbound_config = inbounds_by_tag["in-" + key]
+        assert inbound_config["protocol"] == scheme
+        assert inbound_config["port"] == profile["port"]
+        stream = inbound_config["streamSettings"]
+        assert stream["network"] == network
+        settings_key = {
+            "ws": "wsSettings",
+            "httpupgrade": "httpupgradeSettings",
+            "xhttp": "xhttpSettings",
+        }[network]
+        assert stream[settings_key]["path"] == path
+        if mode:
+            assert stream[settings_key]["mode"] == mode
+        uri_keys.add(key)
+    assert uri_keys == {
+        "ws", "httpupgrade", "xhttp_auto", "xhttp_packet_up",
+        "trojan_ws", "vmess_ws", "ws_alt", "httpupgrade_alt", "ss_ws",
+    }
 
 def test_diagnostics_never_use_untrusted_request_host_for_outbound_probes(client, monkeypatch):
     csrf = admin_login(client)

@@ -654,16 +654,53 @@ jobs:
                       page.locator('#clientProfileChoices input[name="clientProfile"]:enabled').first.check()
                       page.locator('#creationTabGeneral').click()
                       total_before=int(page.locator('#total').inner_text().strip())
-                      page.locator('.creation-submit-row button').click()
-                      page.wait_for_function("document.getElementById('dashboardActionStatus')?.textContent.includes('visual-created-client')", timeout=15000)
+                      with page.expect_response(lambda response: response.url.endswith('/api/clients') and response.request.method == 'POST', timeout=20000) as create_response_info:
+                          page.locator('.creation-submit-row button').click()
+                      create_response=create_response_info.value
+                      try:
+                          create_payload=create_response.json()
+                      except Exception:
+                          create_payload={"body":create_response.text()[:1000]}
+                      print("CREATE_CLIENT_API_RESULT="+repr({"http":create_response.status,"payload":create_payload}),flush=True)
+                      try:
+                          page.wait_for_function("""() => {
+                            const visible=[...document.querySelectorAll('[data-section-page]')].filter(e =>
+                              getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
+                            const details=document.querySelector('#clientDetailsPanel .client-detail-head b')?.textContent.trim();
+                            const selected=document.querySelector('#clients .clients-table tbody tr.selected .client-table-name')?.textContent.trim();
+                            return visible.length>0&&visible.every(e=>e.dataset.sectionPage==='clients')
+                              &&details==='visual-created-client'&&selected===details&&!!window.selectedClientId;
+                          }""", timeout=15000)
+                      except Exception:
+                          debug_state=page.evaluate("""() => ({
+                            visibleSections:[...document.querySelectorAll('[data-section-page]')].filter(e =>
+                              getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0
+                            ).map(e=>e.dataset.sectionPage),
+                            sectionStyles:[...document.querySelectorAll('[data-section-page]')].map(e=>({
+                              name:e.dataset.sectionPage,display:getComputedStyle(e).display,
+                              height:e.getBoundingClientRect().height
+                            })),
+                            selectedClientId:window.selectedClientId??null,
+                            clientSearchTerm:window.clientSearchTerm??null,
+                            searchValue:document.getElementById('search')?.value??null,
+                            detail:document.querySelector('#clientDetailsPanel')?.innerText??null,
+                            selectedRows:[...document.querySelectorAll('#clients .clients-table tbody tr.selected')].map(e=>e.innerText),
+                            clientRows:[...document.querySelectorAll('#clients .clients-table tbody tr')].map(e=>e.innerText),
+                            createHint:document.getElementById('creationFormHint')?.textContent??null,
+                            dashboardStatus:document.getElementById('dashboardActionStatus')?.textContent??null,
+                            clientsSectionText:document.getElementById('clients')?.innerText?.slice(0,1200)??null
+                          })""")
+                          print("CREATE_CLIENT_DEBUG="+repr(debug_state),flush=True)
+                          raise
                       page.wait_for_function("document.querySelector('#dashboardQuickDetails .quick-detail-row strong')?.textContent.trim()==='visual-created-client'", timeout=10000)
                       total_after=int(page.locator('#total').inner_text().strip())
                       if total_after != total_before + 1:
                           raise SystemExit("Creating a client did not refresh the dashboard total: " + repr({"before":total_before,"after":total_after}))
-                      capture_screenshot(page, out / "17-dashboard-after-create.png", full_page=False)
-                      page.locator('[data-nav="clients"]').first.click()
-                      page.wait_for_function("document.querySelector('#clients .clients-table tbody')?.innerText.includes('visual-created-client')", timeout=10000)
-                      capture_screenshot(page, out / "18-users-after-create-desktop.png", full_page=False)
+                      assert_active_section("clients")
+                      created_details=page.locator('#clientDetailsPanel .client-detail-head b').inner_text().strip()
+                      if created_details!="visual-created-client":
+                          raise SystemExit("The newly created client was not selected in user management: " + created_details)
+                      capture_screenshot(page, out / "17-users-after-create-desktop.png", full_page=False)
                       page.locator('[data-nav="create"]').first.click()
                       assert_active_section("create")
                       page.locator('#creationTabProfiles').click()
