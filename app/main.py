@@ -5041,7 +5041,7 @@ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{fo
  #dashboardUsageCard>.dashboard-live-extra>.card>span{font-size:9.5px!important}
  #dashboardUsageCard>.dashboard-live-extra .num{font-size:13px!important}
 }
-</style>
+</style>"""
 DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + ABYSS_DRAWER_SCROLL_CSS + ABYSS_SIDEBAR_FINAL_CSS + '</body>')
 
 PWA_HEAD = '<meta name="theme-color" content="#050505"><link rel="manifest" href="/site.webmanifest"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/brand/abyss-tunnel-logo.jpg">'
