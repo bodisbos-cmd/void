@@ -1670,7 +1670,10 @@ jobs:
               tablet.goto(base + "/login", wait_until="domcontentloaded")
               tablet.locator('input[name="username"]').fill("admin")
               tablet.locator('input[name="password"]').fill("admin")
-              tablet.locator("form button").last.evaluate("(e) => e.click()")
+              with tablet.expect_response(lambda response: response.url.endswith("/login") and response.request.method=="POST", timeout=10000) as tablet_login:
+                  tablet.locator("form").evaluate("(e) => e.requestSubmit()")
+              if tablet_login.value.status != 303:
+                  raise SystemExit("Tablet login failed: HTTP " + str(tablet_login.value.status) + " · " + tablet.locator(".err").inner_text())
               tablet.wait_for_url(lambda url: "/login" not in url, wait_until="domcontentloaded", timeout=10000)
               tablet.wait_for_function("""() => {
                 const e=document.getElementById('dashboardComponentStatus');
