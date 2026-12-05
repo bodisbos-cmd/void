@@ -225,7 +225,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert "ریست حجم" in dashboard_script.text
     assert 'oninput="scheduleClientRender()"' in response.text
     assert "function scheduleClientRender()" in dashboard_script.text
-    assert "activeSection==='dashboard'||activeSection==='metrics'" in dashboard_script.text
+    assert "activeSection==='dashboard')loadMetrics()},15000)" in dashboard_script.text
     assert "function renderDashboardQuickDetails(data=latestOverview)" in dashboard_script.text
     assert "const dashboardActivity=document.getElementById('dashboardActivityList')" in dashboard_script.text
     assert "dashboard-activity-item" in dashboard_script.text
@@ -253,7 +253,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert response.text.count('id="name"') == 1
     assert response.text.count('id="clientProfileChoices"') == 1
     assert 'data-section-page="clients"' in response.text
-    assert 'id="metricsCard"' in response.text
+    assert 'id="dashboardResourceGauges"' in response.text
     assert 'id="adminUsersCard"' in response.text
     assert 'id="apiKeysCard"' in response.text
     assert '<span class="abyss-logo-mark" aria-hidden="true"></span>' not in response.text
@@ -307,16 +307,23 @@ def test_embedded_dashboard_scripts_have_valid_javascript_syntax():
 
 
 
-def test_anonymous_root_shows_landing_to_browsers_and_redirects_other_clients(client):
+def test_anonymous_root_always_redirects_directly_to_login(client):
     browser = client.get(
         "/",
         headers={"Accept": "text/html"},
         follow_redirects=False,
     )
-    assert browser.status_code == 200
-    assert "<title>Abyss Tunnel</title>" in browser.text
-    assert "<h1>Abyss Tunnel</h1>" in browser.text
-    assert browser.headers["cache-control"] == "public, max-age=300"
+    assert browser.status_code == 303
+    assert browser.headers["location"] == "/login"
+    assert "no-store" in browser.headers["cache-control"]
+
+    login = client.get(browser.headers["location"])
+    assert login.status_code == 200
+    assert 'class="login-layout"' in login.text
+    assert 'class="login-visual"' in login.text
+    assert 'name="username"' in login.text
+    assert 'name="password"' in login.text
+    assert 'name="csrf_token"' in login.text
 
     non_browser = client.get(
         "/",
@@ -325,6 +332,88 @@ def test_anonymous_root_shows_landing_to_browsers_and_redirects_other_clients(cl
     )
     assert non_browser.status_code == 303
     assert non_browser.headers["location"] == "/login"
+
+
+def test_dashboard_has_one_live_monitoring_surface_and_clean_sidebar(client):
+    admin_client(client)
+    response = client.get("/")
+    assert response.status_code == 200
+    page = response.text
+
+    # Monitoring belongs to the dashboard; the duplicate page and its old drawer are gone.
+    assert page.count('id="dashboardUsageCard"') == 1
+    assert 'id="metricsCard"' not in page
+    assert 'data-nav="metrics"' not in page
+    assert 'data-settings-tab="metrics"' not in page
+    assert 'id="abyssDrawer"' not in page
+    assert 'id="metricsPanel"' not in page
+    assert 'setInterval(mt,5000)' not in page
+    for metric_id in ("dashCpu", "dashRam", "dashDisk", "dashSpeed", "dashLoad", "dashTraffic"):
+        assert page.count(f'id="{metric_id}"') == 1
+    for label in ("حساب‌های نمایندگی و سهمیه", "پشتیبان‌گیری", "مدیریت مدیران", "مدیریت کلیدهای API"):
+        assert f'<span class="nav-label">{label}</span>' in page
+    assert 'id="void-sidebar-final-layout"' in page
+    assert "font-size:12.5px!important" in page
+
+
+def test_stale_railway_base_url_uses_the_current_service_domain(client, monkeypatch):
+    old_domain = "old-service-production-123.up.railway.app"
+    current_domain = "void-production-6e89fccd.up.railway.app"
+    monkeypatch.setattr(panel, "BASE_URL", "https://" + old_domain)
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", current_domain)
+
+    assert panel.get_base_url() == "https://" + current_domain
+    panel_stub = type("PanelStub", (), {
+        "_globals": {"BASE_URL": "https://" + old_domain, "PUBLIC_DOMAIN": current_domain}
+    })()
+    assert extended._diagnostic_base_url(panel_stub) == "https://" + current_domain
+
+    csrf = admin_client(client)
+    created = client.post(
+        "/api/clients",
+        json={"name": "Railway domain refresh", "duration_days": 30, "quota_gb": 5},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 200, created.text
+    info = client.get(f"/api/clients/{created.json()['id']}/subscription")
+    assert info.status_code == 200, info.text
+    generated = urlsplit(info.json()["url"])
+    assert generated.hostname == current_domain
+    assert generated.path.startswith("/sub/")
+
+    # Verify the actual client payload is still plain base64 after the hostname fallback.
+    raw = client.get(generated.path, headers={"Accept": "*/*", "User-Agent": "v2rayNG"})
+    assert raw.status_code == 200, raw.text
+    configs = base64.b64decode(raw.text).decode().splitlines()
+    assert configs
+    hosts = {urlsplit(line).hostname for line in configs if "://" in line}
+    assert current_domain in hosts
+    assert old_domain not in hosts
+
+    # The same generated URL must still serve a browser page with the help and
+    # diagnostic content, rather than returning an empty/plain client payload.
+    browser = client.get(
+        generated.path,
+        headers={"Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0"},
+    )
+    assert browser.status_code == 200, browser.text
+    assert 'id="abyssTroubleshoot"' in browser.text
+    assert "دانلود برنامه‌های رسمی" in browser.text
+
+
+def test_explicit_custom_base_url_is_not_replaced_by_railway_domain(monkeypatch):
+    custom_domain = "https://vpn.example.com"
+    monkeypatch.setattr(panel, "BASE_URL", custom_domain)
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", "void-production-6e89fccd.up.railway.app")
+    assert panel.get_base_url() == custom_domain
+
+    panel_stub = type("PanelStub", (), {
+        "_globals": {
+            "BASE_URL": custom_domain,
+            "PUBLIC_DOMAIN": "void-production-6e89fccd.up.railway.app",
+        }
+    })()
+    assert extended._diagnostic_base_url(panel_stub) == custom_domain
 
 
 def test_dashboard_requires_login(client):
@@ -382,10 +471,17 @@ def test_service_creation_defaults_to_combined_general_panel(client):
 def test_dashboard_includes_pwa_and_shared_live_gauges(client):
     admin_client(client)
     response = client.get("/")
+    dashboard_script = client.get("/dashboard.js")
     assert response.status_code == 200
-    assert "dashboardResourceGauges" in response.text
+    assert dashboard_script.status_code == 200
+    assert 'id="dashboardResourceGauges"' in response.text
     for gauge_id in ("dashCpuGauge", "dashRamGauge", "dashDiskGauge", "dashSpeedGauge"):
-        assert gauge_id in response.text
+        assert f'id="{gauge_id}"' in response.text
+    for value_id in ("dashCpu", "dashRam", "dashDisk", "dashSpeed"):
+        assert f'id="{value_id}"' in response.text
+    assert 'id="dashLocation"' in response.text
+    assert "setGauge('dashCpuGauge'" in dashboard_script.text
+    assert "setGauge('dashSpeedGauge'" in dashboard_script.text
     assert 'rel="manifest" href="/site.webmanifest"' in response.text
     assert 'href="/favicon.svg"' in response.text
     assert '/service-worker.js' in response.text

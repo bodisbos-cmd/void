@@ -1670,7 +1670,10 @@ jobs:
               tablet.goto(base + "/login", wait_until="domcontentloaded")
               tablet.locator('input[name="username"]').fill("admin")
               tablet.locator('input[name="password"]').fill("admin")
-              tablet.locator("form button").last.evaluate("(e) => e.click()")
+              with tablet.expect_response(lambda response: response.url.endswith("/login") and response.request.method=="POST", timeout=10000) as tablet_login:
+                  tablet.locator("form").evaluate("(e) => e.requestSubmit()")
+              if tablet_login.value.status != 303:
+                  raise SystemExit("Tablet login failed: HTTP " + str(tablet_login.value.status) + " · " + tablet.locator(".err").inner_text())
               tablet.wait_for_url(lambda url: "/login" not in url, wait_until="domcontentloaded", timeout=10000)
               tablet.wait_for_function("""() => {
                 const e=document.getElementById('dashboardComponentStatus');
@@ -1769,19 +1772,21 @@ jobs:
               tablet.close()
               # Desktop-site mode: emulate a narrow touch screen with a wide CSS viewport.
               def test_desktop_site_mode(profile_name, viewport, physical_screen):
+                  # Authentication is already exercised above on desktop, tablet and touch
+                  # viewports. Reuse that valid session here so this case isolates the
+                  # narrow physical-screen / wide CSS-viewport layout behavior.
                   context=browser.new_context(viewport=viewport,screen=physical_screen,device_scale_factor=2,has_touch=True)
+                  session_cookies=page.context.cookies(base)
+                  if not any(cookie.get("name")=="abyss_session" for cookie in session_cookies):
+                      raise SystemExit(profile_name+" could not reuse the verified administrator session")
+                  context.add_cookies(session_cookies)
                   target=context.new_page()
                   target.set_default_timeout(6000)
                   target.set_default_navigation_timeout(12000)
                   target.on("pageerror",lambda e,name=profile_name:errors.append(name+": "+str(e)+" | "+str(getattr(e,"stack",""))))
-                  target.goto(base+"/login",wait_until="domcontentloaded")
-                  target.locator('input[name="username"]').fill("admin")
-                  target.locator('input[name="password"]').fill("admin")
-                  with target.expect_response(lambda r:r.url.endswith("/login") and r.request.method=="POST",timeout=10000) as login_info:
-                      target.locator("form").evaluate("(e)=>e.requestSubmit()")
-                  if login_info.value.status!=303:
-                      raise SystemExit(profile_name+" login failed: HTTP "+str(login_info.value.status))
-                  target.wait_for_url(lambda u:"/login" not in u,wait_until="domcontentloaded",timeout=10000)
+                  response=target.goto(base+"/",wait_until="domcontentloaded")
+                  if response is None or response.status!=200 or "/login" in target.url:
+                      raise SystemExit(profile_name+" authenticated dashboard failed: "+repr({"status":response.status if response else None,"url":target.url}))
                   target.wait_for_function("""() => {
                     const e=document.getElementById('dashboardComponentStatus');
                     return e&&e.querySelectorAll('.dashboard-component').length===4;
