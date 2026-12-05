@@ -415,6 +415,7 @@ def test_all_protocol_profiles_generate_distinct_valid_uri_schemes(client):
     # These checks catch a valid-looking URI that points to the wrong listener,
     # uses the wrong transport/path, or carries a mismatched client credential.
     client_uuid = next(row["client_uuid"] for row in panel.get_clients(True) if row["id"] == cid)
+    profiles_by_key = {profile["key"]: profile for profile in panel.PROFILES}
     expected_host = urlsplit(info["url"]).hostname
     inbounds_by_tag = {item["tag"]: item for item in config["inbounds"]}
     uri_keys = set()
