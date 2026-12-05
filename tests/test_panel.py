@@ -307,16 +307,23 @@ def test_embedded_dashboard_scripts_have_valid_javascript_syntax():
 
 
 
-def test_anonymous_root_shows_landing_to_browsers_and_redirects_other_clients(client):
+def test_anonymous_root_always_redirects_directly_to_login(client):
     browser = client.get(
         "/",
         headers={"Accept": "text/html"},
         follow_redirects=False,
     )
-    assert browser.status_code == 200
-    assert "<title>Abyss Tunnel</title>" in browser.text
-    assert "<h1>Abyss Tunnel</h1>" in browser.text
-    assert browser.headers["cache-control"] == "public, max-age=300"
+    assert browser.status_code == 303
+    assert browser.headers["location"] == "/login"
+    assert "no-store" in browser.headers["cache-control"]
+
+    login = client.get(browser.headers["location"])
+    assert login.status_code == 200
+    assert 'class="login-layout"' in login.text
+    assert 'class="login-visual"' in login.text
+    assert 'name="username"' in login.text
+    assert 'name="password"' in login.text
+    assert 'name="csrf_token"' in login.text
 
     non_browser = client.get(
         "/",
@@ -325,6 +332,28 @@ def test_anonymous_root_shows_landing_to_browsers_and_redirects_other_clients(cl
     )
     assert non_browser.status_code == 303
     assert non_browser.headers["location"] == "/login"
+
+
+def test_dashboard_has_one_live_monitoring_surface_and_clean_sidebar(client):
+    admin_client(client)
+    response = client.get("/")
+    assert response.status_code == 200
+    page = response.text
+
+    # Monitoring belongs to the dashboard; the duplicate page and its old drawer are gone.
+    assert page.count('id="dashboardUsageCard"') == 1
+    assert 'id="metricsCard"' not in page
+    assert 'data-nav="metrics"' not in page
+    assert 'data-settings-tab="metrics"' not in page
+    assert 'id="abyssDrawer"' not in page
+    assert 'id="metricsPanel"' not in page
+    assert 'setInterval(mt,5000)' not in page
+    for metric_id in ("dashCpu", "dashRam", "dashDisk", "dashSpeed", "dashLoad", "dashTraffic"):
+        assert page.count(f'id="{metric_id}"') == 1
+    for label in ("حساب‌های نمایندگی و سهمیه", "پشتیبان‌گیری", "مدیریت مدیران", "مدیریت کلیدهای API"):
+        assert f'<span class="nav-label">{label}</span>' in page
+    assert 'id="void-sidebar-final-layout"' in page
+    assert "font-size:12.5px!important" in page
 
 
 def test_dashboard_requires_login(client):
