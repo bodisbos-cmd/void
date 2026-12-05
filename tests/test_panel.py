@@ -390,6 +390,16 @@ def test_stale_railway_base_url_uses_the_current_service_domain(client, monkeypa
     assert current_domain in hosts
     assert old_domain not in hosts
 
+    # The same generated URL must still serve a browser page with the help and
+    # diagnostic content, rather than returning an empty/plain client payload.
+    browser = client.get(
+        generated.path,
+        headers={"Accept": "text/html,application/xhtml+xml", "User-Agent": "Mozilla/5.0"},
+    )
+    assert browser.status_code == 200, browser.text
+    assert 'id="abyssTroubleshoot"' in browser.text
+    assert "دانلود برنامه‌های رسمی" in browser.text
+
 
 def test_explicit_custom_base_url_is_not_replaced_by_railway_domain(monkeypatch):
     custom_domain = "https://vpn.example.com"
