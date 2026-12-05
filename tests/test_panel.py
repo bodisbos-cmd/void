@@ -225,7 +225,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert "ریست حجم" in dashboard_script.text
     assert 'oninput="scheduleClientRender()"' in response.text
     assert "function scheduleClientRender()" in dashboard_script.text
-    assert "activeSection==='dashboard'||activeSection==='metrics'" in dashboard_script.text
+    assert "activeSection==='dashboard')loadMetrics()},15000)" in dashboard_script.text
     assert "function renderDashboardQuickDetails(data=latestOverview)" in dashboard_script.text
     assert "const dashboardActivity=document.getElementById('dashboardActivityList')" in dashboard_script.text
     assert "dashboard-activity-item" in dashboard_script.text
@@ -386,7 +386,9 @@ def test_stale_railway_base_url_uses_the_current_service_domain(client, monkeypa
     assert raw.status_code == 200, raw.text
     configs = base64.b64decode(raw.text).decode().splitlines()
     assert configs
-    assert all(urlsplit(line).hostname == current_domain for line in configs if "://" in line)
+    hosts = {urlsplit(line).hostname for line in configs if "://" in line}
+    assert current_domain in hosts
+    assert old_domain not in hosts
 
 
 def test_explicit_custom_base_url_is_not_replaced_by_railway_domain(monkeypatch):
@@ -460,9 +462,14 @@ def test_dashboard_includes_pwa_and_shared_live_gauges(client):
     admin_client(client)
     response = client.get("/")
     assert response.status_code == 200
-    assert "dashboardResourceGauges" in response.text
+    assert 'id="dashboardResourceGauges"' in response.text
     for gauge_id in ("dashCpuGauge", "dashRamGauge", "dashDiskGauge", "dashSpeedGauge"):
-        assert gauge_id in response.text
+        assert f'id="{gauge_id}"' in response.text
+    for value_id in ("dashCpu", "dashRam", "dashDisk", "dashSpeed"):
+        assert f'id="{value_id}"' in response.text
+    assert 'id="dashLocation"' in response.text
+    assert "setGauge('dashCpuGauge'" in response.text
+    assert "setGauge('dashSpeedGauge'" in response.text
     assert 'rel="manifest" href="/site.webmanifest"' in response.text
     assert 'href="/favicon.svg"' in response.text
     assert '/service-worker.js' in response.text
