@@ -5310,7 +5310,20 @@ async def delete_client(cid:str,r:Request):
         raise HTTPException(503,"Client was not revoked because Xray could not apply the configuration")
     event("INFO",f"Revoked client {cid[:8]}."); return {"ok":True}
 def get_base_url(r=None):
-    if BASE_URL: return BASE_URL
+    if BASE_URL:
+        try:
+            configured_host=(urlsplit(BASE_URL).hostname or "").lower()
+        except ValueError:
+            configured_host=""
+        railway_host=PUBLIC_DOMAIN.lower()
+        # Railway assigns a new *.up.railway.app hostname when a service/domain is
+        # regenerated. Do not keep generating links to an old Railway hostname.
+        # Explicit custom domains remain authoritative.
+        if railway_host and (not configured_host or (
+            configured_host.endswith(".up.railway.app") and configured_host!=railway_host
+        )):
+            return "https://"+PUBLIC_DOMAIN
+        return BASE_URL
     if PUBLIC_DOMAIN: return "https://"+PUBLIC_DOMAIN
     if r: return f"{r.headers.get('x-forwarded-proto','https')}://{r.headers.get('x-forwarded-host') or r.headers.get('host','localhost')}"
     return "https://YOUR-RAILWAY-DOMAIN"
