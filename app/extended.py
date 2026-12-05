@@ -42,15 +42,23 @@ def _validated_origin(value):
 
 
 def _diagnostic_base_url(panel):
-    """Use only server-configured public origins; never trust a request Host header."""
+    """Use trusted server origins, but avoid probing a superseded Railway hostname."""
     configured=_validated_origin(_global(panel,"BASE_URL"))
-    if configured:
-        return configured
     domain=str(_global(panel,"PUBLIC_DOMAIN") or "").strip()
     if not domain:
-        return None
+        return configured
     candidate=domain if "://" in domain else "https://"+domain
-    return _validated_origin(candidate)
+    current=_validated_origin(candidate)
+    if not configured:
+        return current
+    if current:
+        configured_host=(urlsplit(configured).hostname or "").lower()
+        current_host=(urlsplit(current).hostname or "").lower()
+        if not configured_host or (
+            configured_host.endswith(".up.railway.app") and configured_host!=current_host
+        ):
+            return current
+    return configured
 
 def _db_path(panel):
     return Path(_global(panel, "DB_PATH"))
