@@ -223,17 +223,22 @@ def test_profile_feedback_accepts_and_validates_measured_latency(client):
     assert mismatch.status_code == 422
 
 
-def test_dashboard_injects_hamburger_api_backup_and_metrics(client):
+def test_dashboard_does_not_receive_duplicate_legacy_injection(client):
     admin_login(client)
     page = client.get("/")
     assert page.status_code == 200
-    assert 'id="abyssMenuButton"' in page.text
-    assert "api.id='apiPanel'" in page.text or "کلیدهای API پنل" in page.text
-    assert "پشتیبان‌گیری و بازیابی" in page.text
-    assert "پایش زنده سرویس" in page.text
-    assert 'id="gCpu"' in page.text and 'id="gRam"' in page.text
-    assert 'id="gDisk"' in page.text and 'id="gSpeed"' in page.text
-    assert 'id="abyssMenuButton"' in page.text and 'aria-expanded="false"' in page.text
+    # The main app owns a single sidebar and a single dashboard monitoring surface.
+    assert 'id="abyssMenuButton"' not in page.text
+    assert 'id="abyssDrawer"' not in page.text
+    assert 'id="metricsPanel"' not in page.text
+    assert 'id="apiPanel"' not in page.text
+    assert 'id="backupPanel"' not in page.text
+    assert 'id="adminPanel"' not in page.text
+    assert 'id="dashboardResourceGauges"' in page.text
+    assert 'id="dashCpuGauge"' in page.text and 'id="dashRamGauge"' in page.text
+    assert 'id="dashDiskGauge"' in page.text and 'id="dashSpeedGauge"' in page.text
+    assert 'setInterval(mt,5000)' not in page.text
+    assert 'data-nav="metrics"' not in page.text
 
 
 def test_subscription_html_escapes_names_and_shows_friendly_disabled_state(client):
