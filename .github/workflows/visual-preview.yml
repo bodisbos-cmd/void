@@ -655,15 +655,23 @@ jobs:
                       page.locator('#creationTabGeneral').click()
                       total_before=int(page.locator('#total').inner_text().strip())
                       page.locator('.creation-submit-row button').click()
-                      page.wait_for_function("document.getElementById('dashboardActionStatus')?.textContent.includes('visual-created-client')", timeout=15000)
+                      page.wait_for_function("""() => {
+                        const visible=[...document.querySelectorAll('[data-section-page]')].filter(e =>
+                          getComputedStyle(e).display!=='none'&&e.getBoundingClientRect().height>0);
+                        const details=document.querySelector('#clientDetailsPanel .client-detail-head b')?.textContent.trim();
+                        const selected=document.querySelector('#clients .clients-table tbody tr.selected .client-table-name')?.textContent.trim();
+                        return visible.length>0&&visible.every(e=>e.dataset.sectionPage==='clients')
+                          &&details==='visual-created-client'&&selected===details&&!!window.selectedClientId;
+                      }""", timeout=15000)
                       page.wait_for_function("document.querySelector('#dashboardQuickDetails .quick-detail-row strong')?.textContent.trim()==='visual-created-client'", timeout=10000)
                       total_after=int(page.locator('#total').inner_text().strip())
                       if total_after != total_before + 1:
                           raise SystemExit("Creating a client did not refresh the dashboard total: " + repr({"before":total_before,"after":total_after}))
-                      capture_screenshot(page, out / "17-dashboard-after-create.png", full_page=False)
-                      page.locator('[data-nav="clients"]').first.click()
-                      page.wait_for_function("document.querySelector('#clients .clients-table tbody')?.innerText.includes('visual-created-client')", timeout=10000)
-                      capture_screenshot(page, out / "18-users-after-create-desktop.png", full_page=False)
+                      assert_active_section("clients")
+                      created_details=page.locator('#clientDetailsPanel .client-detail-head b').inner_text().strip()
+                      if created_details!="visual-created-client":
+                          raise SystemExit("The newly created client was not selected in user management: " + created_details)
+                      capture_screenshot(page, out / "17-users-after-create-desktop.png", full_page=False)
                       page.locator('[data-nav="create"]').first.click()
                       assert_active_section("create")
                       page.locator('#creationTabProfiles').click()
