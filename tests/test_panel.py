@@ -471,7 +471,9 @@ def test_service_creation_defaults_to_combined_general_panel(client):
 def test_dashboard_includes_pwa_and_shared_live_gauges(client):
     admin_client(client)
     response = client.get("/")
+    dashboard_script = client.get("/dashboard.js")
     assert response.status_code == 200
+    assert dashboard_script.status_code == 200
     assert 'id="dashboardResourceGauges"' in response.text
     for gauge_id in ("dashCpuGauge", "dashRamGauge", "dashDiskGauge", "dashSpeedGauge"):
         assert f'id="{gauge_id}"' in response.text
