@@ -356,6 +356,54 @@ def test_dashboard_has_one_live_monitoring_surface_and_clean_sidebar(client):
     assert "font-size:12.5px!important" in page
 
 
+def test_stale_railway_base_url_uses_the_current_service_domain(client, monkeypatch):
+    old_domain = "old-service-production-123.up.railway.app"
+    current_domain = "void-production-6e89fccd.up.railway.app"
+    monkeypatch.setattr(panel, "BASE_URL", "https://" + old_domain)
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", current_domain)
+
+    assert panel.get_base_url() == "https://" + current_domain
+    panel_stub = type("PanelStub", (), {
+        "_globals": {"BASE_URL": "https://" + old_domain, "PUBLIC_DOMAIN": current_domain}
+    })()
+    assert extended._diagnostic_base_url(panel_stub) == "https://" + current_domain
+
+    csrf = admin_client(client)
+    created = client.post(
+        "/api/clients",
+        json={"name": "Railway domain refresh", "duration_days": 30, "quota_gb": 5},
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert created.status_code == 200, created.text
+    info = client.get(f"/api/clients/{created.json()['id']}/subscription")
+    assert info.status_code == 200, info.text
+    generated = urlsplit(info.json()["url"])
+    assert generated.hostname == current_domain
+    assert generated.path.startswith("/sub/")
+
+    # Verify the actual client payload is still plain base64 after the hostname fallback.
+    raw = client.get(generated.path, headers={"Accept": "*/*", "User-Agent": "v2rayNG"})
+    assert raw.status_code == 200, raw.text
+    configs = base64.b64decode(raw.text).decode().splitlines()
+    assert configs
+    assert all(urlsplit(line).hostname == current_domain for line in configs if "://" in line)
+
+
+def test_explicit_custom_base_url_is_not_replaced_by_railway_domain(monkeypatch):
+    custom_domain = "https://vpn.example.com"
+    monkeypatch.setattr(panel, "BASE_URL", custom_domain)
+    monkeypatch.setattr(panel, "PUBLIC_DOMAIN", "void-production-6e89fccd.up.railway.app")
+    assert panel.get_base_url() == custom_domain
+
+    panel_stub = type("PanelStub", (), {
+        "_globals": {
+            "BASE_URL": custom_domain,
+            "PUBLIC_DOMAIN": "void-production-6e89fccd.up.railway.app",
+        }
+    })()
+    assert extended._diagnostic_base_url(panel_stub) == custom_domain
+
+
 def test_dashboard_requires_login(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 303
