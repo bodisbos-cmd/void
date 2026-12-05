@@ -253,7 +253,7 @@ def test_dashboard_is_not_cached_and_has_section_navigation(client):
     assert response.text.count('id="name"') == 1
     assert response.text.count('id="clientProfileChoices"') == 1
     assert 'data-section-page="clients"' in response.text
-    assert 'id="metricsCard"' in response.text
+    assert 'id="dashboardResourceGauges"' in response.text
     assert 'id="adminUsersCard"' in response.text
     assert 'id="apiKeysCard"' in response.text
     assert '<span class="abyss-logo-mark" aria-hidden="true"></span>' not in response.text
@@ -478,8 +478,8 @@ def test_dashboard_includes_pwa_and_shared_live_gauges(client):
     for value_id in ("dashCpu", "dashRam", "dashDisk", "dashSpeed"):
         assert f'id="{value_id}"' in response.text
     assert 'id="dashLocation"' in response.text
-    assert "setGauge('dashCpuGauge'" in response.text
-    assert "setGauge('dashSpeedGauge'" in response.text
+    assert "setGauge('dashCpuGauge'" in dashboard_script.text
+    assert "setGauge('dashSpeedGauge'" in dashboard_script.text
     assert 'rel="manifest" href="/site.webmanifest"' in response.text
     assert 'href="/favicon.svg"' in response.text
     assert '/service-worker.js' in response.text
