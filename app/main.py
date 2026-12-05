@@ -5041,6 +5041,24 @@ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{fo
  #dashboardUsageCard>.dashboard-live-extra>.card>span{font-size:9.5px!important}
  #dashboardUsageCard>.dashboard-live-extra .num{font-size:13px!important}
 }
+/* Keep every part of the drawer reachable on short landscape phones. */
+@media(max-width:900px) and (max-height:500px){
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content{gap:4px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav{gap:2px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item{min-height:32px!important;padding:4px 8px!important;font-size:10.5px!important;line-height:1.25!important;gap:7px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item>.nav-icon{width:17px!important;height:17px!important;min-width:17px!important;flex-basis:17px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.side-nav>.nav-item>.nav-icon svg{width:15px!important;height:15px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links{gap:4px!important;margin-top:2px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.abyss-utility-links a{min-height:24px!important;padding:3px 5px!important;font-size:9px!important;line-height:1.25!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-caption,
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-caption{display:none!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge{min-height:38px!important;padding:4px 7px!important;gap:6px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge b{font-size:11.5px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-account-badge small{font-size:9px!important;line-height:1.25!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions{gap:4px!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-quick-actions button{min-height:27px!important;padding:3px 5px!important;font-size:9px!important;line-height:1.25!important}
+ html body main.app-shell>aside.sidebar>.sidebar-scroll-content>.sidebar-maker{font-size:8.5px!important;line-height:1.25!important;margin-top:2px!important}
+}
 </style>"""
 DASH = DASH.replace("<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>", ABYSS_THEME_CSS + ABYSS_THEME_POLISH_CSS + ABYSS_LAYOUT_REPAIR_CSS + "<style>html,body,button,input,select,textarea{font-family:'Vazirmatn',Tahoma,system-ui,sans-serif}</style></head>").replace("</body>", ABYSS_THEME_JS + ABYSS_LAYOUT_REPAIR_JS + ABYSS_FINAL_LAYOUT_CSS + ABYSS_TOUCH_RESPONSIVE_CSS + ABYSS_UX_FINAL_CSS + ABYSS_TOUCH_RESPONSIVE_JS + ABYSS_THEME_ACCESSIBILITY_CSS + ABYSS_FINAL_REVIEW_CSS + ABYSS_DRAWER_SCROLL_CSS + ABYSS_SIDEBAR_FINAL_CSS + '</body>')
 
